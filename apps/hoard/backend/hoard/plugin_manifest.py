@@ -819,12 +819,16 @@ DASHBOARDS: list[dict[str, Any]] = [
 #: address and its app's client ID and secret), and what Hoard's
 #: ``after_connect`` answers once the store accepts them: the store's own
 #: address, which routes its webhooks, and the secret they are signed with.
-#: Beside them, how an admin makes that app, and the permissions it needs
+#: Beside them, the permissions that app needs
 #: (:data:`~hoard.channels.shopify.store.REQUIRED_SCOPES`), which
 #: ``after_connect`` refuses a store's app without.
 SHOPIFY = Channel.SHOPIFY.value
-SHOPIFY_HELP = """\
-Hoard connects through an app you make for your store in Shopify's Dev Dashboard.
+
+#: Hoard's help, which Initiative shows above its connections when it is added
+#: and in its settings: how to make the store's app that connection asks for.
+HELP = """\
+Hoard connects to your Shopify store through an app you make for it in Shopify's \
+Dev Dashboard.
 
 1. In the [Dev Dashboard](https://dev.shopify.com/dashboard), signed in to the \
 organization that owns your store, choose **Create app**, then **Start from \
@@ -843,7 +847,6 @@ CONNECTIONS: list[dict[str, Any]] = [
         "id": SHOPIFY,
         "scope": "static",
         "label": {"en": "Shopify"},
-        "help": {"en": SHOPIFY_HELP},
         "after_connect": True,
         "fields": [
             {
@@ -936,6 +939,7 @@ def definition() -> dict[str, Any]:
             for widget, name, description, endpoint, sample in WIDGETS
         ],
         "dashboards": DASHBOARDS,
+        "help": {"en": HELP},
     }
 
 
