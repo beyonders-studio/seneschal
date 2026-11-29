@@ -48,7 +48,7 @@ All notable changes to Hoard are recorded here. The format follows
 
 ### Changed
 
-- **Connecting a Shopify store says how.** When you add Hoard or open its settings in Initiative, it lists the steps to make your store's app in Shopify's Dev Dashboard, the permissions to give it and where to find each value. When the store turns down what you saved, the message under the form says what to fix, such as the permissions the app is missing.
+- **Connecting a Shopify store says how.** When you add Hoard or open its settings in Initiative, the **?** beside its name lists the steps to make your store's app in Shopify's Dev Dashboard, the permissions to give it and where to find each value. When the store turns down what you saved, the message under the form says what to fix, such as the permissions the app is missing.
 - **The catalogue exports read as spreadsheets:** categories, types, units and suppliers by name, products with their variations, and recipes with their lines. They export as CSV only.
 - **An import carries on past a row it can't write,** such as one a store refuses, and lists it when it's done.
 

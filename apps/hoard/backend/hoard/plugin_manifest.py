@@ -824,8 +824,8 @@ DASHBOARDS: list[dict[str, Any]] = [
 #: ``after_connect`` refuses a store's app without.
 SHOPIFY = Channel.SHOPIFY.value
 
-#: Hoard's help, which Initiative shows above its connections when it is added
-#: and in its settings: how to make the store's app that connection asks for.
+#: Hoard's help, which Initiative shows behind a "?" where its connections are
+#: set up: how to make the store's app the Shopify connection asks for.
 HELP = """\
 Hoard connects to your Shopify store through an app you make for it in Shopify's \
 Dev Dashboard.
@@ -833,11 +833,11 @@ Dev Dashboard.
 1. In the [Dev Dashboard](https://dev.shopify.com/dashboard), signed in to the \
 organization that owns your store, choose **Create app**, then **Start from \
 Dev Dashboard**, and name it.
-2. Under **Versions**, give a new version the permissions listed below, then \
-**Release** it.
+2. Under **Versions**, give a new version the permissions the Shopify connection \
+lists, then **Release** it.
 3. Choose **Install app**, then pick your store.
 4. Under **Settings**, copy the **Client ID** and **Client secret** into the \
-fields here.
+Shopify connection.
 
 To grant a permission later, release a version with it, then approve it in your \
 store's Shopify admin.
