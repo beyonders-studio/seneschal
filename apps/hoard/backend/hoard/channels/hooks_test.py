@@ -15,9 +15,9 @@ from sqlalchemy import update
 from sqlmodel import col, select
 
 from hoard import channels, push, sync
-from hoard.channels import ConnectError, StoreOrder
+from hoard.channels import ConnectError, ConnectRefused, StoreOrder
 from hoard.channels.fake import FakeConnector
-from hoard.channels.hooks import webhook_address
+from hoard.channels.hooks import _what_to_fix, webhook_address
 from hoard.records import Channel, Store, StoreNudge
 from seneschal_core import jobs
 from seneschal_core.db import Database
@@ -94,7 +94,15 @@ async def test_a_connection_the_store_refuses_is_refused_and_why_is_kept(
 
     answer = await call("after_connect", {"connection": "shopify", "values": TYPED})
 
-    assert (answer.status_code, answer.json()) == (200, {"refuse": True})
+    assert (answer.status_code, answer.json()) == (
+        200,
+        {
+            "refuse": True,
+            "message": {
+                "en": "The store's app is missing permissions Hoard needs. Check it has each one listed."
+            },
+        },
+    )
     [kept] = await _stores(serving_database, organization_id)
     assert (kept.connected, kept.last_check_error) == (False, "STORE_SCOPES_MISSING")
 
@@ -102,6 +110,28 @@ async def test_a_connection_the_store_refuses_is_refused_and_why_is_kept(
     await call("after_connect", {"connection": "shopify", "values": TYPED})
     [kept] = await _stores(serving_database, organization_id)
     assert (kept.connected, kept.last_check_error) == (True, None)
+
+
+@pytest.mark.parametrize(
+    ("refused", "told"),
+    [
+        (
+            ConnectRefused(ConnectError.STORE_SCOPES_MISSING, "read_orders, write_inventory"),
+            "The store's app is missing permissions Hoard needs: read_orders, write_inventory.",
+        ),
+        # Too many to name in what Initiative shows.
+        (
+            ConnectRefused(ConnectError.STORE_SCOPES_MISSING, ", ".join(["read_customers"] * 8)),
+            "The store's app is missing permissions Hoard needs. Check it has each one listed.",
+        ),
+        (
+            ConnectRefused(ConnectError.STORE_CREDENTIALS_REFUSED, "shop_not_permitted"),
+            "The app has to be made in the Shopify organization that owns this store.",
+        ),
+    ],
+)
+def test_a_refusal_tells_the_admin_what_to_fix(refused: ConnectRefused, told: str):
+    assert _what_to_fix(refused) == told
 
 
 async def test_a_webhook_leaves_one_nudge_per_record_while_it_waits(
