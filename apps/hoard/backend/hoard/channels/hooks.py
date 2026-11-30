@@ -42,7 +42,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import col, select
 
 from hoard import channels, expiry, holds, plugin_manifest, push, sync
-from hoard.channels import Connected, ConnectRefused
+from hoard.channels import Connected, ConnectError, ConnectRefused
 from hoard.records import Channel, Store, StoreNudge
 from seneschal_core import jobs
 from seneschal_core.db import OrganizationSession, WriteSession
@@ -59,6 +59,33 @@ logger = logging.getLogger(__name__)
 #: How many times a webhook tries to leave its nudge while the worker takes
 #: the one waiting meanwhile.
 LEAVE_TRIES = 3
+
+#: The most of a refusal's message Initiative shows (the plug-in contract's
+#: ``textLength``).
+MESSAGE_LENGTH = 120
+
+#: What an admin who saved a store's connection is told to fix, by why the
+#: store refused it.
+WHAT_TO_FIX = {
+    ConnectError.STORE_ADDRESS_INVALID: (
+        "That isn't the store's own address. Use the one ending in myshopify.com."
+    ),
+    ConnectError.STORE_CREDENTIALS_REFUSED: (
+        "The store didn't accept the client ID and secret. Check the app is installed on it."
+    ),
+    ConnectError.STORE_SCOPES_MISSING: (
+        "The store's app is missing permissions Hoard needs. Check it has each one listed."
+    ),
+    ConnectError.STORE_UNREACHABLE: "The store couldn't be reached. Try again in a moment.",
+    ConnectError.STORE_SUBSCRIPTION_REFUSED: (
+        "The store didn't let Hoard hear about its orders and products."
+    ),
+    ConnectError.CHANNEL_UNSUPPORTED: "Hoard can't connect to this kind of store yet.",
+}
+
+#: What Shopify answers a token request for a store outside the app's
+#: organization.
+SHOP_NOT_PERMITTED = "shop_not_permitted"
 
 
 def webhook_address(public_api_url: str) -> str:
@@ -78,6 +105,20 @@ def _values(body: Mapping[str, Any]) -> Mapping[str, Any]:
     if not isinstance(values, dict):
         raise HookBodyInvalid("values is not an object")
     return values
+
+
+def _what_to_fix(refused: ConnectRefused) -> str:
+    """What the admin who saved the connection is told: the missing
+    permissions by name when they fit, and the organization the app must
+    belong to when the store is outside it."""
+    detail = refused.detail or ""
+    if refused.code is ConnectError.STORE_SCOPES_MISSING and detail:
+        named = f"The store's app is missing permissions Hoard needs: {detail}."
+        if len(named) <= MESSAGE_LENGTH:
+            return named
+    if refused.code is ConnectError.STORE_CREDENTIALS_REFUSED and SHOP_NOT_PERMITTED in detail:
+        return "The app has to be made in the Shopify organization that owns this store."
+    return WHAT_TO_FIX[refused.code]
 
 
 async def _store(db: OrganizationSession, channel: Channel, *, lock: bool = True) -> Store | None:
@@ -183,7 +224,7 @@ def hooks(address: str) -> dict[str, HookHandler]:
             async with write_session(call) as db:
                 await _keep(db, channel, refused=refused)
                 await db.commit()
-            return {"refuse": True}
+            return {"refuse": True, "message": {"en": _what_to_fix(refused)}}
         async with write_session(call) as db:
             await _keep(db, channel, connected=connected)
             await db.commit()

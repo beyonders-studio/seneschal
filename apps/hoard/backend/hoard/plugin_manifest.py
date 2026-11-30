@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from hoard import events
+from hoard.channels.shopify.store import REQUIRED_SCOPES
 from hoard.records import Allergen, Channel, RunStatus
 
 #: ``<publisher>.<slug>``: the name a deployment registers Hoard under, and the
@@ -818,7 +819,29 @@ DASHBOARDS: list[dict[str, Any]] = [
 #: address and its app's client ID and secret), and what Hoard's
 #: ``after_connect`` answers once the store accepts them: the store's own
 #: address, which routes its webhooks, and the secret they are signed with.
+#: Beside them, the permissions that app needs
+#: (:data:`~hoard.channels.shopify.store.REQUIRED_SCOPES`), which
+#: ``after_connect`` refuses a store's app without.
 SHOPIFY = Channel.SHOPIFY.value
+
+#: Hoard's help, which Initiative shows behind a "?" where its connections are
+#: set up: how to make the store's app the Shopify connection asks for.
+HELP = """\
+Hoard connects to your Shopify store through an app you make for it in Shopify's \
+Dev Dashboard.
+
+1. In the [Dev Dashboard](https://dev.shopify.com/dashboard), signed in to the \
+organization that owns your store, choose **Create app**, then **Start from \
+Dev Dashboard**, and name it.
+2. Under **Versions**, give a new version the permissions the Shopify connection \
+lists, then **Release** it.
+3. Choose **Install app**, then pick your store.
+4. Under **Settings**, copy the **Client ID** and **Client secret** into the \
+Shopify connection.
+
+To grant a permission later, release a version with it, then approve it in your \
+store's Shopify admin.
+"""
 CONNECTIONS: list[dict[str, Any]] = [
     {
         "id": SHOPIFY,
@@ -830,16 +853,37 @@ CONNECTIONS: list[dict[str, Any]] = [
                 "key": key,
                 "type": type_,
                 "label": {"en": label},
+                **({"description": {"en": description}} if description else {}),
                 **({"managed": True} if managed else {"required": True}),
             }
-            for key, type_, label, managed in (
-                ("shop", "string", "Store address (myshopify.com)", False),
-                ("client_id", "string", "Client ID", False),
-                ("client_secret", "secret", "Client secret", False),
-                ("shop_domain", "string", "Store domain", True),
-                ("signing_secret", "secret", "Webhook signing secret", True),
+            for key, type_, label, description, managed in (
+                (
+                    "shop",
+                    "string",
+                    "Store address (myshopify.com)",
+                    "In Shopify under Settings › Domains. It can be a code rather than "
+                    "your store's name.",
+                    False,
+                ),
+                (
+                    "client_id",
+                    "string",
+                    "Client ID",
+                    "In the Dev Dashboard, under your app's Settings.",
+                    False,
+                ),
+                (
+                    "client_secret",
+                    "secret",
+                    "Client secret",
+                    "Beside the client ID.",
+                    False,
+                ),
+                ("shop_domain", "string", "Store domain", None, True),
+                ("signing_secret", "secret", "Webhook signing secret", None, True),
             )
         ],
+        "access_hint": {"api": "Shopify Admin API", "scopes": list(REQUIRED_SCOPES)},
     }
 ]
 
@@ -895,6 +939,7 @@ def definition() -> dict[str, Any]:
             for widget, name, description, endpoint, sample in WIDGETS
         ],
         "dashboards": DASHBOARDS,
+        "help": {"en": HELP},
     }
 
 
