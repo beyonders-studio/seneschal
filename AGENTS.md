@@ -105,6 +105,11 @@ pages the image serves.
 - **The plug-in platform's routes** sit outside `/api/v1`, at the paths the
   protocol fixes: `POST /v1/endpoints` and `POST /v1/hooks/{name}`, each
   carrying an Initiative-signed context or lifecycle token.
+- **Backups:** Initiative asks an app for its own part of a community's
+  backup, and hands the part back to restore, through the `backup` and
+  `restore` hooks (`seneschal_core.parts`). Hoard's part is its organization's
+  rows (`hoard/backups.py`): a new organization table is either kept there,
+  with what its references and Initiative's ids are, or left out.
 - **Hoard's pages** are `/stock`, `/production` and `/reports` at initiative
   level and `/settings` at community level.
 - **Pages** receive Initiative's one-minute handoff over the parent bridge,
