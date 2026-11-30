@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.routing import APIRoute
 
-from hoard import plugin_manifest, push, store_fields, store_sync, sync, tracking
+from hoard import backups, plugin_manifest, push, store_fields, store_sync, sync, tracking
 from hoard.api import export
 from hoard.api import router as api_router
 from hoard.channels import hooks as store_hooks
@@ -20,7 +20,7 @@ from hoard.core.config import BACKEND_ROOT, Settings, get_settings
 from hoard.endpoints import ENDPOINTS
 from hoard.imports import IMPORTERS
 from hoard.mcp import build_mcp_server
-from seneschal_core import imports, jobs, mcp
+from seneschal_core import imports, jobs, mcp, parts
 from seneschal_core.api import Plugin, install
 from seneschal_core.csrf import SameOriginOnly
 from seneschal_core.db import Database
@@ -61,6 +61,7 @@ JOB_HANDLERS: dict[str, jobs.Handler] = {
     imports.IMPORT_JOB: imports.handler(IMPORTERS),
     store_sync.STORE_SYNC_JOB: store_sync.run,
     store_fields.STORE_FIELDS_JOB: store_sync.run_fields,
+    **parts.handlers(backups.PART),
 }
 
 
@@ -196,6 +197,7 @@ def create_app(settings: Settings | None = None, plugin: Plugin | None = None) -
         platform_router(
             hooks={
                 **ORGANIZATION_HOOKS,
+                **parts.hooks(backups.PART),
                 **store_hooks.hooks(webhook_address),
             },
             endpoints=ENDPOINTS,

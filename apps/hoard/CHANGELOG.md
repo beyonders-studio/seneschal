@@ -8,6 +8,7 @@ All notable changes to Hoard are recorded here. The format follows
 
 ### Added
 
+- **Hoard in Initiative's backups.** A community's backup now holds what Hoard keeps for it, and restoring the backup brings it back, matched to the restored initiatives, files, contacts, tasks and members. An initiative's backup holds what was bought, made, sold or used from that initiative, with the catalogue and setup it needs. Restoring into a community that already uses Hoard adds to what is there, keeping its own settings, units, locations and the like. Anything that names something the restore didn't bring back, such as an order whose customer didn't come across, is skipped and counted in the restore's report. A store comes back unconnected, to be connected again.
 - **A setup wizard.** The first time Hoard is opened, a kind of business that has questions asks them, one a step, before Hoard is set up: esthetics asks whether to record what each treatment uses (yes to start) and whether the studio sells retail.
   - Selling retail adds retail categories, flagged 90 days before they expire to leave time to sell them, turns on Orders, and adds the waste reasons *pulled for the back bar* and *given as a sample*. Retail sold at the studio's own till leaves Hoard's stock when the shelf is counted.
 - **Kits, and recording what was used up.** For a business that uses up supplies while it works, such as a facial using cleanser, cotton and gloves. A kit is what one piece of work uses; the work itself, its bookings and its clients stay in the software that runs them.

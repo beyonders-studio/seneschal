@@ -20,7 +20,9 @@ handoffs, context tokens and statements with them. It holds the app's own key
 too, issues installation tokens for assertions signed with it, and answers the
 community's routes of its plug-in API: member lookups and searches from
 :attr:`people`, the install's configuration from :attr:`connections`, and
-whatever a test adds to :attr:`routes`.
+whatever a test adds to :attr:`routes`. It holds the parts of backups and
+restores it asks an app for or hands one back (:attr:`parts`), and answers
+their routes as Initiative does.
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ import os
 import secrets
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qsl
@@ -69,6 +71,7 @@ from seneschal_core.initiative_api import (
     CONSENT_REQUESTS_PATH,
     INSTALLATION_PREFIX,
     MEMBER_GRANT,
+    PARTS_PATH,
     TOKEN_PATH,
     InitiativeApi,
     key_id,
@@ -200,6 +203,28 @@ def _s256(verifier: str) -> str:
 Route = Callable[[httpx2.Request], httpx2.Response]
 
 
+@dataclass
+class PartStandIn:
+    """A part of a backup or a restore, as Initiative's routes for it answer."""
+
+    token: str
+    restore: bool = False
+    #: A restore's bytes; a backup's once uploaded.
+    data: bytes | None = None
+    #: What a backup's part was uploaded with, or a restore's is handed back with.
+    format: str | None = None
+    schema_version: int | None = None
+    #: A restore's map of old ids to new.
+    id_map: dict[str, Any] = field(default_factory=dict)
+    #: What the restore's report said.
+    report: dict[str, Any] | None = None
+    #: Statuses calls are answered with instead, by route (``""`` for the
+    #: part itself, ``data``, ``id-map``, ``report``), the first first.
+    answers: dict[str, list[int]] = field(default_factory=dict)
+    #: Each call made for the part: its method and route.
+    calls: list[tuple[str, str]] = field(default_factory=list)
+
+
 class InitiativeStandIn:
     """Initiative's plug-in platform and its billing, as far as an app's tests need them."""
 
@@ -207,6 +232,8 @@ class InitiativeStandIn:
     #: The deployment's own address: Sign in with Initiative's issuer.
     ORIGIN = "http://initiative.test"
     KID = "platform-key"
+    #: The community whose route every part's address is under.
+    PART_COMMUNITY = 5
     #: How long an installation token lives.
     TOKEN_LIFETIME_SECONDS = 3600
 
@@ -257,6 +284,8 @@ class InitiativeStandIn:
         #: How many ID tokens each sign-in was answered with: its first, then
         #: one per renewal.
         self.renewals: dict[str, int] = {}
+        #: The parts of backups and restores, by id.
+        self.parts: dict[str, PartStandIn] = {}
 
     def jwks(self) -> dict[str, Any]:
         """The key set Initiative publishes."""
@@ -275,6 +304,8 @@ class InitiativeStandIn:
             ):
                 return self._issue(request)
             path = request.url.path.removeprefix(httpx2.URL(self.API_URL).path)
+            if path.startswith(f"/c/{self.PART_COMMUNITY}/{PARTS_PATH}/"):
+                return self._part(request, path)
             route = self.routes.get((request.method, path.removeprefix(COMMUNITY_PREFIX)))
             if route is None:
                 return httpx2.Response(404)
@@ -471,6 +502,101 @@ class InitiativeStandIn:
             algorithm=ALGORITHM,
             headers={"kid": self.KID, "typ": ID_TOKEN_TYPE},
         )
+
+    def part_url(self, part_id: str, leaf: str = "") -> str:
+        """Where Initiative says a part's route is."""
+        return f"{self.API_URL}/c/{self.PART_COMMUNITY}/{PARTS_PATH}/{part_id}{leaf}"
+
+    def _new_part(self, part: PartStandIn) -> str:
+        part_id = f"{len(self.parts) + 1}-{secrets.token_hex(8)}"
+        self.parts[part_id] = part
+        return part_id
+
+    def backup_hook(
+        self, *, initiative_id: int | None = None, deadline: datetime | None = None
+    ) -> dict[str, Any]:
+        """The ``backup`` hook's body, asking for a new part."""
+        token = secrets.token_urlsafe(32)
+        part_id = self._new_part(PartStandIn(token=token))
+        moment = deadline or datetime.now(UTC) + timedelta(minutes=30)
+        return {
+            "backup": {
+                "part_id": part_id,
+                "scope": {"initiative_id": initiative_id},
+                "deadline": moment.isoformat(),
+                "upload": {"url": self.part_url(part_id), "token": token},
+            }
+        }
+
+    def restore_hook(
+        self,
+        data: bytes,
+        *,
+        format: str,
+        schema_version: int,
+        id_map: Mapping[str, Any] | None = None,
+        initiative_id: int | None = None,
+        deadline: datetime | None = None,
+    ) -> dict[str, Any]:
+        """The ``restore`` hook's body, handing back ``data`` as a new part."""
+        token = secrets.token_urlsafe(32)
+        part_id = self._new_part(
+            PartStandIn(
+                token=token,
+                restore=True,
+                data=data,
+                format=format,
+                schema_version=schema_version,
+                id_map=dict(id_map or {}),
+            )
+        )
+        moment = deadline or datetime.now(UTC) + timedelta(hours=24)
+        return {
+            "restore": {
+                "part_id": part_id,
+                "deadline": moment.isoformat(),
+                "format": format,
+                "schema_version": schema_version,
+                "scope": {"initiative_id": initiative_id},
+                "download": {"url": self.part_url(part_id, "/data"), "token": token},
+                "id_map": {"url": self.part_url(part_id, "/id-map")},
+                "report": {"url": self.part_url(part_id, "/report")},
+            }
+        }
+
+    def _part(self, request: httpx2.Request, path: str) -> httpx2.Response:
+        """A part's route: 404, as for a part that does not exist, unless the
+        token is the part's."""
+        part_id, _, leaf = path.removeprefix(f"/c/{self.PART_COMMUNITY}/{PARTS_PATH}/").partition(
+            "/"
+        )
+        part = self.parts.get(part_id)
+        if part is None or request.headers.get("authorization") != f"Bearer {part.token}":
+            return httpx2.Response(404, json={"detail": "PLUGIN_PART_NOT_FOUND"})
+        part.calls.append((request.method, leaf))
+        if part.answers.get(leaf):
+            return httpx2.Response(part.answers[leaf].pop(0))
+        if (request.method, leaf, part.restore) == ("PUT", "", False):
+            if part.data is not None:
+                return httpx2.Response(409, json={"detail": "PLUGIN_PART_ALREADY_UPLOADED"})
+            part.data = request.content
+            part.format = request.headers.get("initiative-part-format")
+            version = request.headers.get("initiative-part-schema-version")
+            part.schema_version = int(version) if version is not None else None
+            return httpx2.Response(204)
+        if (request.method, leaf, part.restore) == ("GET", "data", True):
+            return httpx2.Response(200, content=part.data or b"")
+        if (request.method, leaf, part.restore) == ("GET", "id-map", True):
+            return httpx2.Response(200, json=part.id_map)
+        if (request.method, leaf, part.restore) == ("POST", "report", True):
+            if part.report is not None:
+                return httpx2.Response(409, json={"detail": "PLUGIN_PART_ALREADY_REPORTED"})
+            report = json.loads(request.content)
+            if report.get("status") not in ("done", "failed"):
+                return httpx2.Response(422, json={"detail": "PLUGIN_PART_INVALID_REPORT"})
+            part.report = report
+            return httpx2.Response(204)
+        return httpx2.Response(404, json={"detail": "PLUGIN_PART_NOT_FOUND"})
 
     def end_sign_in(self) -> None:
         """Every sign-in ends, as signing out of Initiative ends one: no

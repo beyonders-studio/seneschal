@@ -26,8 +26,9 @@ and the schedules, by ``body["schedule"]``, for each synced store:
 * ``upkeep``: each synced store's subscriptions finished, the push log
   pruned (``hoard.push``), the holds whose ready date has come noted
   (``hoard.holds``), the lots come to expire soon or expired noted
-  (``hoard.expiry``), and the jobs finished a week ago pruned
-  (``seneschal_core.jobs``).
+  (``hoard.expiry``), the jobs finished a week ago pruned
+  (``seneschal_core.jobs``), and the backups' parts past their deadline
+  (``seneschal_core.parts``).
 """
 
 from __future__ import annotations
@@ -44,7 +45,7 @@ from sqlmodel import col, select
 from hoard import channels, expiry, holds, plugin_manifest, push, sync
 from hoard.channels import Connected, ConnectError, ConnectRefused
 from hoard.records import Channel, Store, StoreNudge
-from seneschal_core import jobs
+from seneschal_core import jobs, parts
 from seneschal_core.db import OrganizationSession, WriteSession
 from seneschal_core.platform import (
     HookBodyInvalid,
@@ -286,6 +287,7 @@ def hooks(address: str) -> dict[str, HookHandler]:
                 await holds.upkeep(db)
                 await expiry.upkeep(db)
                 await jobs.prune(db)
+                await parts.prune(db)
                 await db.commit()
         for store in stores:
             connector = await channels.connect(

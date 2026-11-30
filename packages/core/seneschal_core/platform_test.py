@@ -235,6 +235,15 @@ async def test_a_hook_may_answer_with_an_object(client, initiative_stand_in, com
     )
 
 
+async def test_a_hook_may_answer_with_a_response_of_its_own(
+    client, initiative_stand_in, community_ref
+):
+    """Such as 202, for work it does later."""
+    answer = await _call(client, initiative_stand_in, "accepted", community_ref)
+
+    assert (answer.status_code, answer.content) == (202, b"")
+
+
 async def test_a_webhook_carries_a_stores_delivery_of_up_to_a_mebibyte(
     client, initiative_stand_in, community_ref
 ):

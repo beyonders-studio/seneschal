@@ -29,6 +29,13 @@ the events it emits and the values it keeps on items, are
 narrowing until shortly before they expire, and a call answered 401 is sent
 once more on a fresh token.
 
+A community backup's **part** (``seneschal_core.parts``) is reached at the
+addresses its hook names, ``<api>/c/{community}/plugin-parts/{part}…``, with
+the token the hook handed over rather than an installation token. An address
+is taken only for its own part under Initiative's public API
+(:meth:`InitiativeApi.part_url`), and called under the API address the app
+reaches Initiative at.
+
 See Initiative's ``backend/app/services/marketplace/plugin_oauth.py`` for the
 token endpoint, and the plug-in SDK's ``src/client.ts`` for a client of it.
 """
@@ -43,9 +50,10 @@ import logging
 import time
 import uuid
 from collections import defaultdict
-from collections.abc import Collection, Mapping
+from collections.abc import AsyncIterator, Collection, Mapping
 from dataclasses import dataclass
-from typing import Any
+from pathlib import Path
+from typing import Any, BinaryIO
 
 import httpx2
 import jwt
@@ -65,6 +73,16 @@ COMMUNITY_PREFIX = "/c/0"
 INSTALLATION_PREFIX = "/plugin-platform/installation"
 #: Where the install asks a member to let it act for them, under Initiative's API.
 CONSENT_REQUESTS_PATH = "/plugin-platform/consent-requests"
+#: Where a community's backup parts are, under one of its routes.
+PARTS_PATH = "plugin-parts"
+#: The longest part id and part token Initiative hands over.
+PART_ID_MAX_LENGTH = 64
+PART_TOKEN_MAX_LENGTH = 256
+#: How much of a part is read or sent at once.
+PART_CHUNK_BYTES = 1024 * 1024
+#: How long Initiative may take to answer a part's upload once it is sent,
+#: as it stores the part, or to send the next chunk of one.
+PART_READ_SECONDS = 300.0
 #: How a token request names the initiative it narrows the token to.
 INITIATIVE_RESOURCE_PREFIX = "urn:initiative:initiative:"
 ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
@@ -79,6 +97,7 @@ PEOPLE_PER_LOOKUP = 100
 #: The most members one search answers with.
 PEOPLE_PER_SEARCH = 20
 _TIMEOUT_SECONDS = 10.0
+_PART_TIMEOUT = httpx2.Timeout(_TIMEOUT_SECONDS, read=PART_READ_SECONDS)
 
 
 class InitiativeUnavailable(Exception):
@@ -100,6 +119,34 @@ class GrantRefused(Exception):
 class ConsentRequired(Exception):
     """The member a call would act for has not consented to the app acting
     for them, or no longer does."""
+
+
+class PartAddressRefused(ValueError):
+    """An address a hook named that is not its part's own route on
+    Initiative's public API."""
+
+
+def part_id_valid(part_id: object) -> bool:
+    """Whether ``part_id`` is a part id as Initiative makes one: letters,
+    digits and dashes."""
+    return (
+        isinstance(part_id, str)
+        and 0 < len(part_id) <= PART_ID_MAX_LENGTH
+        and part_id.isascii()
+        and all(character.isalnum() or character == "-" for character in part_id)
+    )
+
+
+def part_token_valid(token: object) -> bool:
+    """Whether ``token`` is a part token as Initiative makes one: printable
+    and without spaces."""
+    return (
+        isinstance(token, str)
+        and 0 < len(token) <= PART_TOKEN_MAX_LENGTH
+        and token.isascii()
+        and token.isprintable()
+        and " " not in token
+    )
 
 
 class InitiativeRefused(Exception):
@@ -158,9 +205,12 @@ class InitiativeApi:
         http: httpx2.AsyncClient | None = None,
     ) -> None:
         self.api_url = api_url.rstrip("/")
+        #: Initiative's API at its public address, which the addresses it hands
+        #: over are under.
+        self.public_api_url = (public_api_url or api_url).rstrip("/")
         # Initiative holds an assertion's ``aud`` to its own public token URL,
         # while the calls may go to an address only the deployment reaches.
-        self.token_audience = f"{(public_api_url or api_url).rstrip('/')}{TOKEN_PATH}"
+        self.token_audience = f"{self.public_api_url}{TOKEN_PATH}"
         self.public_id = public_id
         self._key = load_private_key(key_pem) if key_pem else None
         self._kid = key_id(self._key) if self._key else None
@@ -196,6 +246,92 @@ class InitiativeApi:
             params,
             body,
         )
+
+    def part_url(self, url: object, part_id: str, leaf: str = "") -> str:
+        """Where the app calls the route of the part ``part_id`` that Initiative
+        named as ``url``: ``""`` for the part itself, or its ``/data``,
+        ``/id-map`` or ``/report``. ``url`` must be that route, of one
+        community, under Initiative's public API; the call goes to the same
+        route under the API address the app reaches Initiative at. Raises
+        :class:`PartAddressRefused` for any other address."""
+        prefix = f"{self.public_api_url}/c/"
+        if not isinstance(url, str) or not part_id_valid(part_id) or not url.startswith(prefix):
+            raise PartAddressRefused(url)
+        community, _, route = url.removeprefix(prefix).partition("/")
+        if (
+            not (community.isascii() and community.isdigit() and len(community) <= 18)
+            or route != f"{PARTS_PATH}/{part_id}{leaf}"
+        ):
+            raise PartAddressRefused(url)
+        return f"{self.api_url}/c/{community}/{route}"
+
+    async def upload_part(
+        self, url: str, token: str, *, format: str, schema_version: int, source: Path
+    ) -> int:
+        """Upload the file at ``source`` as a backup part to ``url`` (from
+        :meth:`part_url`), streamed, with its format and schema version, and
+        answer Initiative's status. Raises :class:`InitiativeUnavailable` when
+        there is no answer."""
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/octet-stream",
+            "Content-Length": str(source.stat().st_size),
+            "Initiative-Part-Format": format,
+            "Initiative-Part-Schema-Version": str(schema_version),
+        }
+        try:
+            response = await self._http.put(
+                url, content=_chunks(source), headers=headers, timeout=_PART_TIMEOUT
+            )
+        except httpx2.HTTPError as exc:
+            logger.warning("could not upload a part to Initiative: %s", exc)
+            raise InitiativeUnavailable(str(exc)) from exc
+        return response.status_code
+
+    async def download_part(self, url: str, token: str, into: BinaryIO) -> int:
+        """Write a restored part's bytes from ``url`` (from :meth:`part_url`)
+        into ``into`` as they arrive, and answer Initiative's status; nothing
+        is written unless it is 200. Raises :class:`InitiativeUnavailable`
+        when there is no answer, or the answer breaks off."""
+        try:
+            async with self._http.stream(
+                "GET", url, headers={"Authorization": f"Bearer {token}"}, timeout=_PART_TIMEOUT
+            ) as response:
+                if response.status_code == 200:
+                    async for chunk in response.aiter_bytes(PART_CHUNK_BYTES):
+                        await asyncio.to_thread(into.write, chunk)
+                return response.status_code
+        except httpx2.HTTPError as exc:
+            logger.warning("could not download a part from Initiative: %s", exc)
+            raise InitiativeUnavailable(str(exc)) from exc
+
+    async def read_part(self, url: str, token: str) -> tuple[int, Any]:
+        """Initiative's status for ``url`` (from :meth:`part_url`), such as a
+        restore's id map, and its body read as JSON (None when it is not).
+        Raises :class:`InitiativeUnavailable` when there is no answer."""
+        try:
+            response = await self._http.get(
+                url, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"}
+            )
+        except httpx2.HTTPError as exc:
+            logger.warning("could not read a part's route from Initiative: %s", exc)
+            raise InitiativeUnavailable(str(exc)) from exc
+        return response.status_code, _json(response)
+
+    async def report_part(self, url: str, token: str, status: str, detail: str | None) -> int:
+        """Report to ``url`` (from :meth:`part_url`) how writing a restored
+        part ended, and answer Initiative's status. Raises
+        :class:`InitiativeUnavailable` when there is no answer."""
+        try:
+            response = await self._http.post(
+                url,
+                json={"status": status, "detail": detail},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+        except httpx2.HTTPError as exc:
+            logger.warning("could not report a part to Initiative: %s", exc)
+            raise InitiativeUnavailable(str(exc)) from exc
+        return response.status_code
 
     async def ask_consent(
         self,
@@ -467,6 +603,13 @@ class InitiativeApi:
             algorithm=ALGORITHM,
             headers={"kid": self._kid, "typ": "JWT"},
         )
+
+
+async def _chunks(source: Path) -> AsyncIterator[bytes]:
+    """The file at ``source``, read a chunk at a time."""
+    with source.open("rb") as file:
+        while chunk := await asyncio.to_thread(file.read, PART_CHUNK_BYTES):
+            yield chunk
 
 
 def _json(response: httpx2.Response) -> Any:
