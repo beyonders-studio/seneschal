@@ -12,8 +12,10 @@ through Initiative. A handler reads the call's organization through
 :func:`organization_session`, and changes it through :func:`write_session`.
 A hook it does not handle is answered 404, and Initiative stops sending it. A
 handler answering nothing is answered 204; one answering an object, such as
-``after_connect``'s managed values, is answered 200 with it. The community's
-own hooks, which keep the organization registry, are :data:`ORGANIZATION_HOOKS`:
+``after_connect``'s managed values, is answered 200 with it; and one answering
+a response, such as ``backup``'s 202 for a part it will upload, is answered
+with that response. The community's own hooks, which keep the organization
+registry, are :data:`ORGANIZATION_HOOKS`:
 
 * ``installed``: the organization, made on first sight;
 * ``uninstalled``: nothing changes, and the community may come back to it all;
@@ -78,7 +80,9 @@ class EndpointCall:
         return None
 
 
-HookHandler = Callable[[HookCall], Awaitable[Mapping[str, Any] | None]]
+#: What a hook's handler answers: nothing (204), an object (200), or a response.
+HookAnswer = Mapping[str, Any] | Response | None
+HookHandler = Callable[[HookCall], Awaitable[HookAnswer]]
 EndpointHandler = Callable[[EndpointCall], Awaitable[Any]]
 
 
@@ -178,6 +182,8 @@ def platform_router(
             ) from refused
         if answer is None:
             return Response(status_code=status.HTTP_204_NO_CONTENT)
+        if isinstance(answer, Response):
+            return answer
         return JSONResponse(dict(answer))
 
     @router.post("/v1/endpoints")

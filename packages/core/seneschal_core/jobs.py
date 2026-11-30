@@ -326,6 +326,8 @@ class JobContext:
     kind: str
     started_by: str | None
     args: dict[str, Any]
+    #: Which try this is, the first being 1; the last is :data:`MOST_ATTEMPTS`.
+    attempts: int
     #: What the handler last saved, or None on its first try.
     checkpoint: Any
     _job: Job = field(repr=False)
@@ -422,6 +424,7 @@ async def run(plugin: Plugin, job: Job, handler: Handler) -> None:
         kind=job.kind,
         started_by=job.started_by,
         args=dict(job.args),
+        attempts=job.attempts,
         checkpoint=job.checkpoint,
         _job=job,
     )

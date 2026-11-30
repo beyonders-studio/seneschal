@@ -1,26 +1,29 @@
 """The core's tests run against a database holding the registry, the jobs
-table, the search index, and organization tables of their own: ``widgets`` and
-a ledger of their moves, and ``gadgets`` and their parts to search, made by the
-same helpers an app's migrations call."""
+table, the backup parts, the search index, and organization tables of their
+own: ``widgets`` and a ledger of their moves, and ``gadgets`` and their parts
+to search, made by the same helpers an app's migrations call. The test app's
+own part of a backup is its widgets' names (:data:`WIDGET_PART`)."""
 
 from __future__ import annotations
 
 import secrets
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
+from typing import BinaryIO
 
 import pytest
 import sqlalchemy as sa
 from alembic import op
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from httpx2 import ASGITransport, AsyncClient
+from sqlalchemy import text
 
-from seneschal_core import jobs, ledger, mcp, migrations, search, sign_in
+from seneschal_core import jobs, ledger, mcp, migrations, parts, search, sign_in
 from seneschal_core.api import Plugin, install
 from seneschal_core.auth import router as auth_router
 from seneschal_core.csrf import SameOriginOnly
-from seneschal_core.db import Database
+from seneschal_core.db import Database, OrganizationSession, WriteSession
 from seneschal_core.platform import (
     ORGANIZATION_HOOKS,
     EndpointCall,
@@ -50,6 +53,7 @@ def _migrate(database: AppDatabase) -> None:
             migrations.create_registry()
             migrations.add_plugin_status()
             jobs.create_table()
+            parts.create_table()
             op.create_table(
                 "widgets",
                 sa.Column("id", sa.BigInteger(), sa.Identity(), primary_key=True),
@@ -182,6 +186,63 @@ async def _received(call: HookCall) -> None:
     """A hook that answers nothing."""
 
 
+async def _accepted(call: HookCall) -> Response:
+    """A hook that answers that it will do what it was asked later."""
+    return Response(status_code=202)
+
+
+async def _holds_widgets(db: OrganizationSession, initiative_id: int | None) -> bool:
+    """Widgets belong to no initiative."""
+    if initiative_id is not None:
+        return False
+    return bool(await db.scalar(text("SELECT EXISTS (SELECT 1 FROM widgets)")))
+
+
+async def _dump_widgets(db: OrganizationSession, initiative_id: int | None, into: BinaryIO) -> None:
+    names = (await db.execute(text("SELECT name FROM widgets ORDER BY id"))).scalars()
+    into.write("\n".join(names).encode())
+
+
+async def _restore_widgets(
+    db: WriteSession, source: BinaryIO, restoring: parts.Restoring
+) -> Mapping[str, int]:
+    """Each name a widget; ``member:<ref>`` names the member the id map
+    maps the reference to, and is skipped when it maps to nobody. A name
+    starting ``!`` is no widget's."""
+    names = source.read().decode().splitlines()
+    if any(name.startswith("!") for name in names):
+        raise parts.PartInvalid("not a widget's name")
+    skipped = 0
+    for name in names:
+        if name.startswith("member:"):
+            member = restoring.ids.member(name.removeprefix("member:"))
+            if member is None:
+                skipped += 1
+                continue
+            name = f"member:{member}"
+        await db.execute(
+            text("INSERT INTO widgets (organization_id, name) VALUES (:org, :name)"),
+            {"org": db.organization_id, "name": name},
+        )
+    return {"widgets": skipped}
+
+
+#: The test app's own part of a backup: its widgets' names, a line each.
+WIDGET_PART = parts.PartFormat(
+    name="widgets",
+    schema_version=1,
+    holds=_holds_widgets,
+    dump=_dump_widgets,
+    restore=_restore_widgets,
+)
+
+
+@pytest.fixture
+def job_handlers() -> Mapping[str, jobs.Handler]:
+    """The jobs the test app's hooks queue."""
+    return parts.handlers(WIDGET_PART)
+
+
 @pytest.fixture
 def app(plugin: Plugin) -> FastAPI:
     app = FastAPI()
@@ -196,7 +257,13 @@ def app(plugin: Plugin) -> FastAPI:
     app.include_router(jobs.router, prefix="/api/v1")
     app.include_router(
         platform_router(
-            hooks={**ORGANIZATION_HOOKS, "after_connect": _answer, "webhook": _received},
+            hooks={
+                **ORGANIZATION_HOOKS,
+                **parts.hooks(WIDGET_PART),
+                "after_connect": _answer,
+                "webhook": _received,
+                "accepted": _accepted,
+            },
             endpoints={WHO: _who, PUBLIC_WHO: _who},
             public={PUBLIC_WHO},
         )
