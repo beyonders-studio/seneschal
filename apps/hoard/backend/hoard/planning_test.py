@@ -404,5 +404,4 @@ async def test_sales_by_week_are_what_each_product_sells_now_over_twelve_weeks(
         "product": ["Cold brew"] * 12,
         "week": [week.isoformat() for week in weeks],
         "units": ["0.000000"] * 10 + ["4.000000", "5.000000"],
-        "view": "sales",
     }
