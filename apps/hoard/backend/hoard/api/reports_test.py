@@ -88,6 +88,7 @@ async def test_only_a_member_who_sees_costs_reads_what_the_goods_cost(
         "starting": "0.000000",
         "purchases": "10.000000",
         "personal_use": "0.000000",
+        "supplies_used": "0.000000",
         "closing": "10.000000",
         "cost_of_goods": "0.000000",
         "shipped": "0.000000",

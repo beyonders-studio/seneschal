@@ -1,16 +1,18 @@
 """Tracing a lot: back to the lots and suppliers that went into it, and
-forward to what was made from it and where it went.
+forward to what was made from it and where it went, what was used up included.
 
 **Back**, a production run's lines lead to the lots it consumed, a bought lot
 to its purchase line and supplier, and a lot moved in to the lot it was moved
 from, at every level. **Forward** is two lists: what went out with the lot as
-someone recorded it (the runs, shipments and transfers that name it, not
-assumed, at every level), and what may have (the lines that assume it, and the
+someone recorded it (the runs, shipments, transfers and uses that name it,
+not assumed, at every level), and what may have (the lines that assume it, and the
 draws naming no lot of its item at its location while it held stock). A
 transfer leads on to the lot it moved into, at the location it moved to,
-which it names by that location's contact, a consignee's included. A
-**recall** traces forward from a lot, or from every lot of an item dated
-within a range.
+which it names by that location's contact, a consignee's included; an
+opening, to the lot opened from it (``hoard.opening``), whose own draws are
+then followed. A use (``hoard.kits``) ends a path: what it drew was used
+up on a day, at a location, by a member. A **recall** traces forward from a
+lot, or from every lot of an item dated within a range.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from hoard.records import (
     Adjustment,
+    AdjustmentKind,
     Location,
     Lot,
     Order,
@@ -39,6 +42,8 @@ from hoard.records import (
     Shipment,
     ShipmentLine,
     ShipmentStatus,
+    Use,
+    UseLine,
 )
 
 
@@ -53,19 +58,24 @@ class StepKind(StrEnum):
     PURCHASE = "purchase"
     #: A transfer that moved a lot to another location.
     TRANSFER = "transfer"
+    #: Opening some of a lot into a lot of its own, at the same location.
+    OPENING = "opening"
+    #: A use that used some of a lot up.
+    USE = "use"
 
 
 @dataclass(frozen=True)
 class TraceStep:
     """One movement a trace follows: a lot consumed by a run, shipped,
-    received, or moved to another location."""
+    received, moved to another location, opened, or used up."""
 
     kind: StepKind
-    #: The run, shipment, purchase or transfer.
+    #: The run, shipment, purchase, transfer, opening or use.
     record_id: int
     #: The lot that moved; None for a draw that named none.
     lot_id: int | None
-    #: The lot a run made of it, or the lot a transfer moved it into.
+    #: The lot a run made of it, the lot a transfer moved it into, or the lot
+    #: opened from it.
     made_lot_id: int | None
     item_id: int
     quantity: Decimal
@@ -83,7 +93,7 @@ class TraceStep:
     from_lot_id: int | None = None
     #: The location a transfer moved it to.
     location_id: int | None = None
-    #: The shipment's line it went out on, for a shipment.
+    #: The shipment's or the use's line it went out on.
     line_id: int | None = None
 
 
@@ -177,9 +187,9 @@ def _within(day: date, spans: list[tuple[date, date | None]]) -> bool:
 
 
 async def _transfers(db: AsyncSession, lot: Lot, *, into: bool) -> Moves:
-    """The transfers out of ``lot``, and out of no lot of its item at its
-    location, or, ``into``, those into it: each a step from the lot moved out
-    to the lot moved into, at the location it went to."""
+    """The transfers and openings out of ``lot``, and the transfers out of no
+    lot of its item at its location, or, ``into``, those into it: each a step
+    from the lot moved out to the lot moved into, at the location it went to."""
     this, other = aliased(Adjustment), aliased(Adjustment)
     query = (
         select(this, other, Location.contact_id)
@@ -199,15 +209,16 @@ async def _transfers(db: AsyncSession, lot: Lot, *, into: bool) -> Moves:
     moves: Moves = []
     for half, pair, contact_id in (await db.exec(query)).all():
         out, went = (pair, half) if into else (half, pair)
+        opening = half.kind is AdjustmentKind.OPENING
         step = _step(
-            StepKind.TRANSFER,
+            StepKind.OPENING if opening else StepKind.TRANSFER,
             half.transfer_id or 0,
             lot_id=out.lot_id,
             made_lot_id=went.lot_id,
             item_id=half.item_id,
             quantity=went.change,
             dated_on=half.dated_on,
-            contact_id=None if into else contact_id,
+            contact_id=None if into or opening else contact_id,
             assumed=out.lot_id is None,
             location_id=went.location_id,
         )
@@ -216,9 +227,9 @@ async def _transfers(db: AsyncSession, lot: Lot, *, into: bool) -> Moves:
 
 
 async def _drawn_from(db: AsyncSession, lot: Lot) -> Moves:
-    """Where ``lot`` went: the completed runs, the shipped shipments and the
-    transfers that draw on it, and those that draw on no lot of its item at
-    its location on a day it held stock."""
+    """Where ``lot`` went: the completed runs, the shipped shipments, the
+    transfers and the uses that draw on it, and those that draw on no lot of
+    its item at its location on a day it held stock."""
     moves: Moves = []
     runs = await db.exec(
         select(ProductionRunLine, ProductionRun)
@@ -243,12 +254,23 @@ async def _drawn_from(db: AsyncSession, lot: Lot) -> Moves:
         )
         .order_by(col(Shipment.shipped_on), col(ShipmentLine.id))
     )
-    run_rows, shipment_rows = runs.all(), shipments.all()
+    uses = await db.exec(
+        select(UseLine, Use)
+        .join(Use, col(Use.id) == UseLine.use_id)
+        .where(
+            UseLine.item_id == lot.item_id,
+            Use.location_id == lot.location_id,
+            (col(UseLine.lot_id) == lot.id) | col(UseLine.lot_id).is_(None),
+        )
+        .order_by(col(Use.dated_on), col(UseLine.id))
+    )
+    run_rows, shipment_rows, use_rows = runs.all(), shipments.all(), uses.all()
     transfers = await _transfers(db, lot, into=False)
     spans = (
         await _windows(db, lot.id)
         if any(line.lot_id is None for line, _ in run_rows)
         or any(line.lot_id is None for line, _, _ in shipment_rows)
+        or any(line.lot_id is None for line, _ in use_rows)
         or any(step.lot_id is None for step, _ in transfers)
         else []
     )
@@ -280,6 +302,21 @@ async def _drawn_from(db: AsyncSession, lot: Lot) -> Moves:
             quantity=line.quantity,
             dated_on=day,
             contact_id=order.customer_contact_id,
+            assumed=line.assumed or line.lot_id is None,
+            line_id=line.id,
+        )
+        moves.append((step, None))
+    for line, use in use_rows:
+        if line.lot_id is None and not _within(use.dated_on, spans):
+            continue
+        step = _step(
+            StepKind.USE,
+            use.id,
+            lot_id=line.lot_id,
+            made_lot_id=None,
+            item_id=line.item_id,
+            quantity=line.quantity,
+            dated_on=use.dated_on,
             assumed=line.assumed or line.lot_id is None,
             line_id=line.id,
         )
@@ -377,14 +414,14 @@ async def _walk(
 
 
 async def forward(db: AsyncSession, lot_id: int) -> Trace:
-    """Where a lot went: the runs, shipments and transfers that drew on it,
-    recorded and assumed, and on from each lot those runs made and those
+    """Where a lot went: the runs, shipments, transfers and uses that drew on
+    it, recorded and assumed, and on from each lot those runs made and those
     transfers moved it into, at every level."""
     return await _walk(db, lot_id, _drawn_from)
 
 
 async def _sent_on(db: AsyncSession, lot: Lot) -> Moves:
-    """The shipments and transfers that draw on ``lot``: where it went
+    """The shipments, transfers and uses that draw on ``lot``: where it went
     without being made into something else."""
     return [move for move in await _drawn_from(db, lot) if move[0].kind is not StepKind.RUN]
 

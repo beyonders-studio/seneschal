@@ -1,29 +1,25 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type {
-  RecipeCreate,
-  RecipeLineRead,
-  RecipeRead,
-  RecipeWriteOutput,
-} from "@/api/generated/hoard.schemas";
+import type { RecipeCreate, RecipeRead, RecipeWriteOutput } from "@/api/generated/hoard.schemas";
 import {
   createRecipe,
   getListRecipesQueryKey,
   getReadRecipeQueryKey,
-  previewRecipe,
   updateRecipe,
 } from "@/api/generated/recipes/recipes";
-import { ItemField } from "@/features/adjustments/fields";
-import { useMovementLabels } from "@/features/adjustments/labels";
-import { orNull, useQuantity, useRatio, useShare } from "@/features/items/format";
+import { orNull } from "@/features/items/format";
 import { UnitPicker } from "@/features/items/UnitPicker";
-import { IncludeArchived } from "@/features/search/records";
-import { useSettingsNames } from "@/features/settings/names";
+import {
+  type DraftLine,
+  isPositive,
+  RecipeLinesField,
+  useDraftLines,
+  useRecipePreview,
+  writtenLines,
+} from "@/features/recipes/RecipeLines";
 import { errorMessage } from "@/lib/errors";
-import { Button } from "@/ui/button";
 import {
   Dialog,
   DialogBody,
@@ -34,23 +30,11 @@ import {
 } from "@/ui/dialog";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
-import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
 import { Switch } from "@/ui/switch";
 import { Textarea } from "@/ui/textarea";
 
 /** What a new recipe makes: one variation, one base, or one bundle product. */
 export type RecipeOutputOf = Pick<RecipeCreate, "variation_id" | "base_id" | "product_id">;
-
-/** A line as it is typed: the item it holds, the name it opened with, the
- *  number written (its amount, or its parts of a ratio), and its unit: its
- *  item's tracking unit while null. */
-type DraftLine = {
-  key: number;
-  itemId: number | null;
-  name: string | null;
-  written: string;
-  unitId: number | null;
-};
 
 /** What the switch between amount and ratio changes: how the lines are
  *  written, a ratio's ingredients total, and what a batch makes. */
@@ -61,9 +45,6 @@ type Draft = {
   makes: string;
   lines: DraftLine[];
 };
-
-/** Whether `text` is a number above zero, as the API takes one. */
-const isPositive = (text: string) => text.trim() !== "" && Number(text) > 0;
 
 /**
  * Adding a recipe for `output`, or editing `recipe`, in a dialog titled
@@ -121,11 +102,7 @@ function RecipeForm({
 }) {
   const { t } = useTranslation("recipes");
   const queryClient = useQueryClient();
-  const { item } = useMovementLabels();
-  const quantity = useQuantity();
-  const ratio = useRatio();
-  const share = useShare();
-  const { unit } = useSettingsNames();
+  const saved = useDraftLines(recipe?.lines);
   const bundle = recipe ? recipe.output === "bundle" : output?.product_id != null;
   const outputOf: RecipeOutputOf = recipe
     ? {
@@ -141,19 +118,11 @@ function RecipeForm({
     total: recipe?.total ?? "",
     totalUnitId: recipe?.total_unit_id ?? null,
     makes: recipe?.batch_quantity ?? "1",
-    lines: recipe?.lines.map((line, key) => ({
-      key,
-      itemId: line.item.id,
-      name: item(line.item),
-      written: line.written,
-      unitId: line.unit_id,
-    })) ?? [{ key: 0, itemId: null, name: null, written: "", unitId: null }],
+    lines: saved,
   });
   // The draft as it was before the switch was last turned, which turning it
   // back restores until the recipe is saved.
   const [switchedFrom, setSwitchedFrom] = useState<Draft | null>(null);
-  const [nextKey, setNextKey] = useState(draft.lines.length);
-  const [archived, setArchived] = useState(false);
   const { byRatio, lines, makes } = draft;
   // A base's ingredients total and what a batch of it makes start equal, and
   // what it makes follows the total, while both count in the base's unit,
@@ -179,22 +148,9 @@ function RecipeForm({
     by_ratio: byRatio,
     total: byRatio && isPositive(draft.total) ? draft.total : null,
     total_unit_id: byRatio ? draft.totalUnitId : null,
-    lines: lines.flatMap((line) =>
-      line.itemId === null || !isPositive(line.written)
-        ? []
-        : [{ item_id: line.itemId, written: line.written, unit_id: line.unitId }]
-    ),
+    lines: writtenLines(lines),
   });
-  const drafted = useDebouncedValue(bundle || !isPositive(makes) ? null : body(), 300);
-  const preview = useQuery({
-    queryKey: ["recipes", "preview", drafted],
-    queryFn: ({ signal }) => previewRecipe(drafted as RecipeCreate, undefined, signal),
-    enabled: drafted !== null,
-    placeholderData: keepPreviousData,
-  });
-  const worked = new Map<number, RecipeLineRead>(
-    preview.isError ? [] : (preview.data?.lines ?? []).map((line) => [line.item.id, line])
-  );
+  const { preview, worked } = useRecipePreview(bundle || !isPositive(makes) ? null : body());
 
   const save = useMutation({
     mutationFn: () => {
@@ -210,26 +166,8 @@ function RecipeForm({
     },
   });
 
-  const change = (key: number, edit: Partial<DraftLine>) =>
-    setDraft((current) => ({
-      ...current,
-      lines: current.lines.map((line) => (line.key === key ? { ...line, ...edit } : line)),
-    }));
-  const add = () => {
-    setDraft((current) => ({
-      ...current,
-      lines: [
-        ...current.lines,
-        { key: nextKey, itemId: null, name: null, written: "", unitId: null },
-      ],
-    }));
-    setNextKey(nextKey + 1);
-  };
-  const remove = (key: number) =>
-    setDraft((current) => ({
-      ...current,
-      lines: current.lines.filter((line) => line.key !== key),
-    }));
+  const changeLines = (update: (lines: DraftLine[]) => DraftLine[]) =>
+    setDraft((current) => ({ ...current, lines: update(current.lines) }));
 
   /** The draft written the other way, as Hoard worked it out. */
   const fromSwitched = (switched: RecipeWriteOutput): Draft => ({
@@ -330,91 +268,19 @@ function RecipeForm({
             </Field>
           </>
         )}
-        <fieldset className="flex flex-col gap-3">
-          <legend className="mb-2 text-sm font-medium">
-            {bundle ? t("dialog.holds") : t("dialog.lines")}
-          </legend>
-          {(bundle || outputOf.variation_id != null) && (
-            <p className="text-xs text-muted-foreground">
-              {t(bundle ? "dialog.holdsHint" : "dialog.linesHint")}
-            </p>
-          )}
-          <IncludeArchived checked={archived} onCheckedChange={setArchived} />
-          {lines.map((line, index) => {
-            const figures = line.itemId === null ? undefined : worked.get(line.itemId);
-            return (
-              <div key={line.key} className="flex flex-wrap items-end gap-2">
-                <div className="min-w-48 flex-1">
-                  <ItemField
-                    kinds={bundle ? ["variation"] : ["material", "base", "variation"]}
-                    bundles={bundle}
-                    label={t("dialog.item", { number: index + 1 })}
-                    value={line.itemId}
-                    chosen={line.name}
-                    archived={archived}
-                    onChange={(itemId) => change(line.key, { itemId, unitId: null })}
-                  />
-                </div>
-                <div className="w-28">
-                  <Field label={t(byRatio ? "dialog.parts" : "dialog.quantity")}>
-                    <Input
-                      required
-                      inputMode="decimal"
-                      value={line.written}
-                      onChange={(event) => change(line.key, { written: event.target.value })}
-                    />
-                  </Field>
-                </div>
-                {!bundle && (
-                  <>
-                    <div className="w-40">
-                      <Field label={t("dialog.unit")}>
-                        <UnitPicker
-                          value={line.unitId ?? figures?.unit_id ?? null}
-                          like={figures?.tracking_unit_id}
-                          onChange={(unitId) => change(line.key, { unitId })}
-                        />
-                      </Field>
-                    </div>
-                    <dl className="flex min-w-24 flex-col pb-2 text-sm">
-                      <dt className="text-muted-foreground">
-                        {t(byRatio ? "card.amount" : "card.ratio")}
-                      </dt>
-                      <dd className="tabular-nums">
-                        {figures &&
-                          (byRatio
-                            ? [quantity(figures.amount), unit(figures.unit_id)].join(" ")
-                            : ratio(figures.ratio))}
-                      </dd>
-                    </dl>
-                    <dl className="flex min-w-16 flex-col pb-2 text-sm">
-                      <dt className="text-muted-foreground">{t("card.share")}</dt>
-                      <dd
-                        className="tabular-nums"
-                        title={figures?.percent === null ? t("card.notWeighed") : undefined}
-                      >
-                        {figures && (figures.percent === null ? "–" : share(figures.percent))}
-                      </dd>
-                    </dl>
-                  </>
-                )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t("dialog.removeLine", { number: index + 1 })}
-                  onClick={() => remove(line.key)}
-                >
-                  <Trash2 aria-hidden />
-                </Button>
-              </div>
-            );
-          })}
-          <Button type="button" variant="outline" size="sm" className="self-start" onClick={add}>
-            <Plus aria-hidden />
-            {t("dialog.addLine")}
-          </Button>
-        </fieldset>
+        <RecipeLinesField
+          lines={lines}
+          onChange={changeLines}
+          worked={worked}
+          legend={bundle ? t("dialog.holds") : t("dialog.lines")}
+          hint={
+            bundle || outputOf.variation_id != null
+              ? t(bundle ? "dialog.holdsHint" : "dialog.linesHint")
+              : undefined
+          }
+          bundle={bundle}
+          byRatio={byRatio}
+        />
         {preview.isError && (
           <p className="text-sm text-muted-foreground">
             {errorMessage(preview.error, t, "dialog.previewFailed")}

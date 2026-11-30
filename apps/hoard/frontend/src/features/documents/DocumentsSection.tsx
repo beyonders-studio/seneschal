@@ -15,6 +15,7 @@ import { toast } from "@/components/Toaster";
 import { needsConsent, useInitiativeFiles } from "@/features/documents/files";
 import { errorMessage } from "@/lib/errors";
 import { useSession } from "@/session";
+import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { FileFieldInput } from "@/ui/properties/FileFieldInput";
 
@@ -88,6 +89,11 @@ export function DocumentsSection({ of, id }: { of: Of; id: number }) {
                 >
                   {name}
                 </span>
+                {linked.role === "sds" && (
+                  <Badge variant="outline" className="shrink-0">
+                    {t("section.sds")}
+                  </Badge>
+                )}
                 {!read_only && (
                   <Button
                     variant="ghost"
@@ -123,7 +129,7 @@ export function DocumentsSection({ of, id }: { of: Of; id: number }) {
 /** Asks the member to let Hoard read Initiative's files for them. They answer
  *  in Initiative, and the documents read again when they come back, or at
  *  once when they already have. */
-function ConsentNotice({ onGranted }: { onGranted: () => void }) {
+export function ConsentNotice({ onGranted }: { onGranted: () => void }) {
   const { t } = useTranslation("documents");
   const [asked, setAsked] = useState(false);
   const ask = useMutation({

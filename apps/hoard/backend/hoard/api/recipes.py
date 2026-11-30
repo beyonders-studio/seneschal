@@ -1,12 +1,14 @@
 """Recipes: what a batch of a variation or a base is made from, and what a
-bundle holds (``hoard.recipes``).
+bundle holds (``hoard.recipes``). A kit's recipe is read and written with its
+kit (``hoard.api.kits``), not here.
 
 A recipe is read as it stands or scaled, to make a quantity of its output or
 to use an amount of one of its lines, each line with its amount in the unit it
 was written in, its ratio, its quantity in its item's tracking unit and its
 share of the batch by weight. A draft is worked out the same way without
 saving it (``POST /recipes/preview``), so a page shows what Hoard would make
-of it and converts nothing itself.
+of it and converts nothing itself. That changes nothing, so it is answered
+whatever an organization has turned off.
 
 Each line shows what is on hand of its item. To a member who sees costs, it
 shows what it costs too, and the recipe what its batches cost with their
@@ -30,16 +32,26 @@ from sqlmodel import col, select
 from hoard import recipes, summary, units
 from hoard.api import items
 from hoard.api.adjustments import AdjustmentItem, describe_items
-from hoard.api.deps import SeesCostsDep
+from hoard.api.deps import HoardError, SeesCostsDep
 from hoard.api.settings import found, require_references
 from hoard.api.shapes import Page, PageDep
 from hoard.recipes import RecipeError, RecipeOutput, RecipeRefused
-from hoard.records import Base, CategoryKind, OrganizationSettings, Product, Recipe, Variation
+from hoard.records import (
+    Base,
+    CategoryKind,
+    Kit,
+    OrganizationSettings,
+    Product,
+    Recipe,
+    Variation,
+)
 from hoard.units import UnitRefused
 from seneschal_core.api import ErrorCode, OrganizationSessionDep, WriteSessionDep, refuse
 from seneschal_core.db import OrganizationSession
 
 router = APIRouter(prefix="/recipes", tags=["recipes"])
+#: What changes nothing, beside ``router``, which a feature's guard leaves be.
+previews = APIRouter(prefix="/recipes", tags=["recipes"])
 
 #: The most lines a recipe holds.
 MAX_LINES = 200
@@ -130,11 +142,11 @@ class RecipeFigures(BaseModel):
 class RecipeRead(RecipeFigures):
     id: int
     output: RecipeOutput
-    #: The variation's, the base's or the bundle product's id.
+    #: The variation's, the base's, the bundle product's or the kit's id.
     output_id: int
     #: The product a variation's or a bundle's recipe is of.
     product_id: int | None
-    #: The base's or the product's name.
+    #: The base's, the product's or the kit's name.
     name: str
     #: A variation's attributes; none for a base or a bundle.
     attributes: dict[str, str]
@@ -353,7 +365,7 @@ async def _scale(
     return units.use(worked.figures, index, tracked)
 
 
-async def _read(
+async def read_recipes(
     db: OrganizationSession,
     found_recipes: list[Recipe],
     sees_costs: bool,
@@ -374,6 +386,8 @@ async def _read(
     bundle_names = dict(
         (await db.exec(select(Product.id, Product.name).where(col(Product.id).in_(bundles)))).all()
     )
+    kitted = [recipe.kit_id for recipe in found_recipes if recipe.kit_id is not None]
+    kit_names = dict((await db.exec(select(Kit.id, Kit.name).where(col(Kit.id).in_(kitted)))).all())
     variations = [recipe.variation_id for recipe in found_recipes if recipe.variation_id]
     products = dict(
         (
@@ -387,7 +401,10 @@ async def _read(
         held = [recipes.Line(line.item_id, line.written, line.unit_id) for line in lines[recipe.id]]
         ingredient_id, amount, unit_id = use or (None, None, None)
         scale = await _scale(db, recipe, held, quantity, ingredient_id, amount, unit_id, known)
-        if recipe.product_id is not None:
+        if recipe.kit_id is not None:
+            output, output_id, product_id = RecipeOutput.KIT, recipe.kit_id, None
+            name, attributes = kit_names[recipe.kit_id], {}
+        elif recipe.product_id is not None:
             output, output_id, product_id = (
                 RecipeOutput.BUNDLE,
                 recipe.product_id,
@@ -416,6 +433,15 @@ async def _read(
     return read
 
 
+async def _made(db: OrganizationSession, recipe_id: int) -> Recipe:
+    """The recipe ``recipe_id`` of something made or a bundle, or 404
+    ``NOT_FOUND``: a kit's recipe is its kit's."""
+    recipe = await found(db, Recipe, recipe_id)
+    if recipe.kit_id is not None:
+        raise refuse(status.HTTP_404_NOT_FOUND, HoardError.NOT_FOUND)
+    return recipe
+
+
 async def _read_one(
     db: OrganizationSession,
     recipe_id: int,
@@ -424,7 +450,7 @@ async def _read_one(
     use: tuple[int, Decimal, int | None] | None = None,
 ) -> RecipeRead:
     db.expunge_all()
-    return (await _read(db, [await found(db, Recipe, recipe_id)], sees_costs, quantity, use))[0]
+    return (await read_recipes(db, [await _made(db, recipe_id)], sees_costs, quantity, use))[0]
 
 
 def _recipe(body: RecipeWrite, recipe: Recipe) -> Recipe:
@@ -457,6 +483,7 @@ async def list_recipes(
         .outerjoin(Base, col(Base.id) == col(Recipe.base_id))
         .outerjoin(Variation, col(Variation.id) == col(Recipe.variation_id))
         .outerjoin(Product, col(Product.id) == product)
+        .where(col(Recipe.kit_id).is_(None))
     )
     if q:
         query = query.where(
@@ -475,7 +502,7 @@ async def list_recipes(
             query.order_by(func.lower(name), col(Recipe.id)).offset(page.offset).limit(page.limit)
         )
     ).all()
-    return Page(items=await _read(db, list(found_recipes), sees_costs), total=total)
+    return Page(items=await read_recipes(db, list(found_recipes), sees_costs), total=total)
 
 
 @router.get("/{recipe_id}", responses=_WORKED)
@@ -495,7 +522,7 @@ async def read_recipe(
     return await _read_one(db, recipe_id, sees_costs, quantity, use)
 
 
-@router.post("/preview", responses=_WORKED)
+@previews.post("/preview", responses=_WORKED)
 async def preview_recipe(
     body: RecipeCreate, db: OrganizationSessionDep, sees_costs: SeesCostsDep
 ) -> RecipePreview:
@@ -590,7 +617,7 @@ async def update_recipe(
     recipe_id: int, body: RecipeWrite, db: WriteSessionDep, sees_costs: SeesCostsDep
 ) -> RecipeRead:
     await _require_units(db, body)
-    recipe = _recipe(body, await found(db, Recipe, recipe_id))
+    recipe = _recipe(body, await _made(db, recipe_id))
     try:
         await recipes.save(db, recipe, _lines(body))
     except RecipeRefused as refused:
@@ -602,5 +629,5 @@ async def update_recipe(
 @router.delete("/{recipe_id}", status_code=status.HTTP_204_NO_CONTENT, responses=_CHANGE)
 async def delete_recipe(recipe_id: int, db: WriteSessionDep) -> None:
     """Remove a recipe with its lines. A bundle's product is a bundle no more."""
-    await recipes.remove(db, await found(db, Recipe, recipe_id))
+    await recipes.remove(db, await _made(db, recipe_id))
     await db.commit()

@@ -208,8 +208,8 @@ export const useStartBlank = <TError = ErrorType<void>, TContext = unknown>(
   return useMutation(getStartBlankMutationOptions(options), queryClient);
 };
 /**
- * Add what a setup brings, once: an organization that has begun, with a
- * setup or blank, adds none.
+ * Add what a setup brings, as its questions were answered, once: an
+ * organization that has begun, with a setup or blank, adds none.
  * @summary Add Setup
  */
 export const addSetup = (
@@ -271,8 +271,8 @@ export type AddSetupMutationError = ErrorType<void>;
 export type AddSetupMutationVariables = { setupKey: string; data: BodyType<SetupAdd> };
 
 /**
- * Add what a setup brings, once: an organization that has begun, with a
- * setup or blank, adds none.
+ * Add what a setup brings, as its questions were answered, once: an
+ * organization that has begun, with a setup or blank, adds none.
  * @summary Add Setup
  */
 export const useAddSetup = <TError = ErrorType<void>, TContext = unknown>(

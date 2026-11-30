@@ -18,6 +18,8 @@ const linked = (fields: Partial<DocumentRead>): DocumentRead => ({
   file_id: 31,
   name: "Complaint, 3 Nov",
   file_type: "upload",
+  role: null,
+  revised_on: null,
   created_at: "2026-11-03T10:00:00Z",
   created_by: "member-ref",
   ...fields,

@@ -70,7 +70,7 @@ from hoard.records import (
     RecipeLine,
     RunStatus,
 )
-from hoard.stock import StockError, draw_lots
+from hoard.stock import StockError, assume_lots
 from hoard.units import UnitError, UnitRefused
 from seneschal_core.db import OrganizationSession, WriteSession
 
@@ -330,27 +330,11 @@ def _line(db: WriteSession, run: ProductionRun, like: ProductionRunLine) -> Prod
 
 
 async def _assume_lots(db: WriteSession, run: ProductionRun) -> list[ProductionRunLine]:
-    """Assume a lot for each of a run's lines that names none, splitting a line
-    over as many lots as it takes. Answers the lines."""
-    found = await lines(db, run.id)
-    # What the run's lines draw from each lot, so that no lot is assumed past its balance.
-    drawn: dict[int, Decimal] = defaultdict(Decimal)
-    for line in found:
-        if line.lot_id is not None:
-            drawn[line.lot_id] += line.quantity
-    picked: list[ProductionRunLine] = []
-    for line in found:
-        if line.lot_id is not None:
-            picked.append(line)
-            continue
-        current: ProductionRunLine | None = line
-        for lot_id, take in await draw_lots(
-            db, line.item_id, run.location_id, line.quantity, drawn
-        ):
-            current = current or _line(db, run, line)
-            current.lot_id, current.quantity, current.assumed = lot_id, take, lot_id is not None
-            picked.append(current)
-            current = None
+    """Assume a lot for each of a run's lines that names none
+    (``hoard.stock.assume_lots``). Answers the lines."""
+    picked = await assume_lots(
+        db, run.location_id, await lines(db, run.id), lambda like: _line(db, run, like)
+    )
     await db.flush()
     return picked
 

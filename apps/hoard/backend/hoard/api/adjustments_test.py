@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from sqlmodel import select
 
-from hoard import plugin_manifest, shipments
+from hoard import opening, plugin_manifest, shipments
 from hoard.records import AdjustmentReason, Item, Location, Lot, Product
 from hoard.stock import add_product, on_hand
 from seneschal_core.db import WriteSession
@@ -161,3 +161,25 @@ async def test_a_transfer_moves_stock_as_two_adjustments_that_are_never_changed(
     ):
         answer = await client.post("/api/v1/adjustments/transfers", json=move | refused)
         assert (answer.status_code, answer.json()) == (status_code, {"detail": code})
+
+
+async def test_an_opening_is_two_adjustments_that_are_undone_on_its_lot_only(
+    client, sign_in, db: WriteSession, material, lot
+):
+    peel = await material("Peel")
+    sealed = await lot(peel.id, "P-1", "3")
+    await opening.open_lot(db, sealed, Decimal(1), date(2026, 11, 30))
+    await db.commit()
+    await sign_in(client)
+
+    listed = (await client.get("/api/v1/adjustments", params={"kind": "opening"})).json()
+
+    assert listed["total"] == 2
+    out, into = sorted(listed["items"], key=lambda half: Decimal(half["change"]))
+    assert out["transfer_id"] == into["transfer_id"] is not None
+    for changed in (
+        client.patch(f"/api/v1/adjustments/{out['id']}", json={"change": "-2"}),
+        client.delete(f"/api/v1/adjustments/{into['id']}"),
+    ):
+        answer = await changed
+        assert (answer.status_code, answer.json()) == (409, {"detail": "ADJUSTMENT_FROM_OPENING"})

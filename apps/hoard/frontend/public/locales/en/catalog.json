@@ -124,11 +124,13 @@
     },
     "words": {
       "title": "Words",
-      "description": "What Hoard calls a base and a recipe on every page, such as a blend or a formula. Leave one empty for Hoard's own word.",
+      "description": "What Hoard calls a base, a recipe and a kit on every page, such as a blend, a formula or a treatment kit. Leave one empty for Hoard's own word.",
       "base": "Word for a base",
       "baseHint": "Such as blend or sub-assembly.",
       "recipe": "Word for a recipe",
       "recipeHint": "Such as formula or bill of materials.",
+      "kit": "Word for a kit",
+      "kitHint": "Such as treatment kit or job kit.",
       "saved": "Words saved."
     },
     "units": {
@@ -160,7 +162,15 @@
       },
       "typeHint": "A category can name the type a record made in it takes, which can still be changed. A new default type changes no record's type.",
       "defaultType": "Type a new record in {{name}} takes",
-      "noDefaultType": "No default type"
+      "noDefaultType": "No default type",
+      "warnHint": "A category can say how many days before its items' lots expire they are flagged as expiring soon. An item can set its own.",
+      "warnDays": "When {{name}}'s lots are flagged as expiring soon",
+      "organizationWarnDays_one": "Default ({{count}} day ahead)",
+      "organizationWarnDays_other": "Default ({{count}} days ahead)",
+      "warnOnceExpired": "Only once expired",
+      "needsSds": "Whether {{name}}'s materials need a safety data sheet",
+      "sdsNo": "No safety data sheet",
+      "sdsYes": "Needs a safety data sheet"
     },
     "types": {
       "title": "Types",
@@ -193,6 +203,7 @@
       "shapes": {
         "ingredient": "Ingredient",
         "packaging": "Packaging",
+        "chemical": "Chemical",
         "base": "{{Base}}",
         "made": "Made",
         "bought": "Bought",
@@ -249,9 +260,36 @@
       "description": "For a business that can't claim back the tax it pays on supplies. Each purchase's tax is then spread over its lines with the shipping, and what everything bought cost is worked out again.",
       "field": "Purchase tax counts in cost",
       "saved": "Purchase tax setting saved."
+    },
+    "features": {
+      "title": "What Hoard is for",
+      "description": "Turn off what this business doesn't do. Its pages and settings are hidden, and what was recorded stays as it was, ready if you turn it back on.",
+      "making": {
+        "field": "Making things",
+        "hint": "Bases, recipes and production runs. A run in progress keeps this on."
+      },
+      "selling": {
+        "field": "Selling things",
+        "hint": "Products, orders, shipments and stores. A connected store keeps this on."
+      },
+      "kits": {
+        "field": "Recording use by {{kit}}",
+        "hint": "What each {{kit}} uses, and what was used each day, which takes it out of stock."
+      },
+      "on": "On",
+      "off": "Off",
+      "saved": "Saved what Hoard is for."
+    },
+    "warnDays": {
+      "title": "Expiring soon",
+      "description": "A lot is flagged as expiring soon this many days before it expires, unless its item or its category says otherwise. Nought flags a lot only once it has expired.",
+      "field": "Days ahead",
+      "saved": "Expiry warning saved."
     }
   },
   "errors": {
+    "STORE_CONNECTED": "A store is connected. Disconnect it before turning off selling.",
+    "RUN_IN_PROGRESS": "A production run is in progress. Complete it or set it back before turning off making.",
     "NAME_TAKEN": "That name is already used.",
     "NAME_REQUIRED": "Give it a name.",
     "IN_USE": "Records still use it, so it can't be deleted.",
@@ -279,7 +317,11 @@
     "TRANSFER_LOT_ELSEWHERE": "That lot isn't at the location it's moving from.",
     "TRANSFER_OVER_BALANCE": "That's more than is there to move.",
     "LOT_REQUIRED": "Name the lot to move: this category records every lot.",
-    "AUTO_MANUFACTURE_CURES": "A {{base}} that cures can't be made by the runs that use it: they couldn't use it while it cures. Set auto-manufacture to make nothing, or give it no cure time."
+    "AUTO_MANUFACTURE_CURES": "A {{base}} that cures can't be made by the runs that use it: they couldn't use it while it cures. Set auto-manufacture to make nothing, or give it no cure time.",
+    "LOT_OPENED": "That lot is open already.",
+    "OPEN_OVER_BALANCE": "That's more than the lot holds.",
+    "LOT_NOT_OPENED": "That lot wasn't opened from another.",
+    "OPENED_LOT_USED": "This opened lot has been used, moved, counted or put on hold since it was opened, so its opening can't be undone."
   },
   "items": {
     "stock": "Stock by location",
@@ -288,6 +330,10 @@
     "noLots": "No lots yet.",
     "lot": "Lot",
     "expires": "Expires",
+    "expiry": {
+      "expiring": "Expires soon",
+      "expired": "Expired"
+    },
     "balance": "Left",
     "averageCost": "Average cost",
     "low": "Low stock",
@@ -301,6 +347,27 @@
     "cureDaysValue_one": "{{count}} day",
     "cureDaysValue_other": "{{count}} days",
     "cureDaysHint": "What a run makes waits on hold, curing, this long.",
+    "warnDays": "Warn before expiry, in days",
+    "warnDaysValue_one": "{{count}} day ahead",
+    "warnDaysValue_other": "{{count}} days ahead",
+    "warnDaysHint": "A lot is flagged as expiring soon this many days before it expires. Leave empty to use its category's.",
+    "openDays": "Keeps after opening",
+    "openDaysUnit": "Keeps after opening, in",
+    "openDaysUnits": {
+      "days": "Days",
+      "weeks": "Weeks",
+      "months": "Months"
+    },
+    "openDaysValue": {
+      "days_one": "{{count}} day after opening",
+      "days_other": "{{count}} days after opening",
+      "weeks_one": "{{count}} week after opening",
+      "weeks_other": "{{count}} weeks after opening",
+      "months_one": "{{count}} month after opening",
+      "months_other": "{{count}} months after opening"
+    },
+    "openDaysSameDay": "Only the day it's opened",
+    "openDaysHint": "An opened lot expires this long after it's opened, or on the lot's own expiry if that comes first. A month counts as 30 days. Leave empty for no limit.",
     "status": "Status",
     "statuses": {
       "active": "Active",
@@ -371,7 +438,27 @@
       "failed": "The stock couldn't be moved."
     },
     "gtin": "GTIN",
-    "gtinHint": "The barcode number on it: 8, 12, 13 or 14 digits."
+    "gtinHint": "The barcode number on it: 8, 12, 13 or 14 digits.",
+    "opening": {
+      "title": "Open a lot",
+      "lotAt": "{{number}} at {{location}}, {{left}} left",
+      "quantity": "Quantity opened",
+      "openedOn": "Opened",
+      "useBy": "Once opened, it expires on {{date}}.",
+      "keepsExpiry": "Once opened, it keeps the lot's expiry, {{date}}.",
+      "neverExpires": "Once opened, it still has no expiry. Set how long it keeps after opening on its item.",
+      "hint": "What's opened becomes a lot of its own with the same number, and it's used before anything still sealed.",
+      "submit": "Open",
+      "failed": "The lot couldn't be opened.",
+      "opened": "Opened lot {{number}}.",
+      "badge": "Opened {{date}}",
+      "from": "Opened from lot {{number}}",
+      "undo": "Undo opening",
+      "undoTitle": "Undo opening lot {{number}}?",
+      "undoBody": "What was opened goes back into the lot it was opened from, and this opened lot is removed.",
+      "undone": "The opening was undone.",
+      "undoFailed": "The opening couldn't be undone."
+    }
   },
   "history": {
     "runs": "Production runs",

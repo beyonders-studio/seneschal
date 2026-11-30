@@ -18,14 +18,18 @@ import {
 import { useReadUnitConversion } from "@/api/generated/settings/settings";
 import { SupplierPicker } from "@/features/contacts/SupplierPicker";
 import { saveMoved, usePagePlaces, useTypeChoice } from "@/features/fields/records";
+import { days } from "@/features/items/CureDaysField";
 import { orNull } from "@/features/items/format";
 import { IdSelect } from "@/features/items/IdSelect";
 import { StatusField } from "@/features/items/ItemList";
 import { withPicture } from "@/features/items/ItemPicture";
+import { OpenDaysField } from "@/features/items/OpenDaysField";
 import { NO_START, StartFields, startBody } from "@/features/items/start";
 import { TypePicker } from "@/features/items/TypePicker";
 import { UnitPicker } from "@/features/items/UnitPicker";
+import { WarnDaysField } from "@/features/items/WarnDaysField";
 import { MATERIALS } from "@/features/materials/fields";
+import { NeedsSdsField, needsOf, needsSds } from "@/features/sds/SdsSection";
 import { useSettingsNames } from "@/features/settings/names";
 import { errorMessage } from "@/lib/errors";
 import { useSeesCosts } from "@/lib/permissions";
@@ -107,6 +111,9 @@ function MaterialForm({
   }).data?.factor;
   const weighed = units.find((unit) => unit.id === trackingUnitId)?.measure === "mass";
   const [lowStockLimit, setLowStockLimit] = useState(material?.low_stock_limit ?? "");
+  const [warnDays, setWarnDays] = useState(material?.warn_days?.toString() ?? "");
+  const [openDays, setOpenDays] = useState(material?.open_days?.toString() ?? "");
+  const [needs, setNeeds] = useState(needsOf(material?.needs_sds));
   const [inventoriable, setInventoriable] = useState(material?.inventoriable ?? true);
   const [supplierId, setSupplierId] = useState(material?.supplier_contact_id ?? null);
   const [supplierCode, setSupplierCode] = useState(material?.supplier_code ?? "");
@@ -153,6 +160,9 @@ function MaterialForm({
       purchase_conversion: purchaseUnitId === null ? "1" : (known ?? conversion),
       unit_weight: weighed ? null : orNull(unitWeight),
       low_stock_limit: orNull(lowStockLimit),
+      warn_days: days(warnDays),
+      open_days: days(openDays),
+      needs_sds: needsSds(needs),
       inventoriable,
       supplier_contact_id: supplierId,
       supplier_code: orNull(supplierCode),
@@ -236,6 +246,9 @@ function MaterialForm({
               onChange={(event) => setLowStockLimit(event.target.value)}
             />
           </Field>
+          <WarnDaysField value={warnDays} onChange={setWarnDays} />
+          <OpenDaysField value={openDays} onChange={setOpenDays} />
+          <NeedsSdsField value={needs} onChange={setNeeds} />
           <SupplierPicker
             label={t("materials.supplier")}
             value={supplierId}

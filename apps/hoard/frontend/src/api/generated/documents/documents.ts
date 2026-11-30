@@ -24,6 +24,7 @@ import type {
   DocumentBackupPeriod,
   DocumentCreate,
   DocumentRead,
+  DocumentUpdate,
   HTTPValidationError,
   ListDocumentsParams,
 } from "../hoard.schemas";
@@ -186,7 +187,8 @@ export function useListDocuments<
 
 /**
  * Link a file the member may open to one lot, product, material, base or
- * production run; linking it again answers the link.
+ * production run, as a document or a material's safety data sheet; linking
+ * it again answers the link, as what it is now sent as.
  * @summary Link Document
  */
 export const linkDocument = (
@@ -251,7 +253,8 @@ export type LinkDocumentMutationVariables = { data: BodyType<DocumentCreate> };
 
 /**
  * Link a file the member may open to one lot, product, material, base or
- * production run; linking it again answers the link.
+ * production run, as a document or a material's safety data sheet; linking
+ * it again answers the link, as what it is now sent as.
  * @summary Link Document
  */
 export const useLinkDocument = <TError = ErrorType<void>, TContext = unknown>(
@@ -272,6 +275,99 @@ export const useLinkDocument = <TError = ErrorType<void>, TContext = unknown>(
   TContext
 > => {
   return useMutation(getLinkDocumentMutationOptions(options), queryClient);
+};
+/**
+ * Change what a linked file is to its record, or when a safety data sheet
+ * was revised.
+ * @summary Update Document
+ */
+export const updateDocument = (
+  documentId: number,
+  documentUpdate: BodyType<DocumentUpdate>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<DocumentRead>(
+    {
+      url: `/api/v1/documents/${documentId}`,
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      data: documentUpdate,
+      signal,
+    },
+    options
+  );
+};
+
+export const getUpdateDocumentMutationKey = () => ["updateDocument"] as const;
+
+export const getUpdateDocumentMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateDocument>>,
+    TError,
+    UpdateDocumentMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateDocument>>,
+  TError,
+  UpdateDocumentMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateDocumentMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateDocument>>,
+    UpdateDocumentMutationVariables
+  > = (props) => {
+    const { documentId, data } = props ?? {};
+
+    return updateDocument(documentId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateDocumentMutationResult = NonNullable<Awaited<ReturnType<typeof updateDocument>>>;
+export type UpdateDocumentMutationBody = BodyType<DocumentUpdate>;
+export type UpdateDocumentMutationError = ErrorType<void>;
+export type UpdateDocumentMutationVariables = {
+  documentId: number;
+  data: BodyType<DocumentUpdate>;
+};
+
+/**
+ * Change what a linked file is to its record, or when a safety data sheet
+ * was revised.
+ * @summary Update Document
+ */
+export const useUpdateDocument = <TError = ErrorType<void>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateDocument>>,
+      TError,
+      UpdateDocumentMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateDocument>>,
+  TError,
+  UpdateDocumentMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateDocumentMutationOptions(options), queryClient);
 };
 /**
  * Unlink a file; the file stays in Initiative.

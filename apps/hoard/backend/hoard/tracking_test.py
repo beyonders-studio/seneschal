@@ -117,7 +117,8 @@ async def test_a_member_links_a_task_and_hoard_writes_its_fields(
         initiative_stand_in,
         community_ref,
         plugin_manifest.LINK_TASK,
-        {"record": "run", "record_id": run.id, "task_id": 41},
+        # Initiative sends whole numbers as their digits.
+        {"record": "run", "record_id": str(run.id), "task_id": "41"},
         **_for_member(initiative_id=12),
     )
 

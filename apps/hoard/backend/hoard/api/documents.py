@@ -1,6 +1,7 @@
 """Initiative files linked to lots, products, materials, bases and
-production runs (``hoard.documents``), and the backup period the organization's rules ask for
-(``hoard.backups``).
+production runs (``hoard.documents``), each a document or a material's safety
+data sheet with the date it was revised (``hoard.sds``), and the backup period
+the organization's rules ask for (``hoard.backups``).
 
 A linked file's name is read from Initiative acting for the member viewing
 the page (``hoard.api.files``), so a file they may not open is listed without
@@ -10,7 +11,7 @@ it, and only a file they may open is linked.
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 
 from fastapi import APIRouter, status
@@ -24,6 +25,7 @@ from hoard.api.settings import found
 from hoard.records import (
     Base,
     DocumentLink,
+    DocumentRole,
     Lot,
     Material,
     OrganizationSettings,
@@ -58,13 +60,16 @@ class DocumentError(StrEnum):
 
     #: A document is linked to exactly one lot, product, material, base or run.
     ONE_RECORD_REQUIRED = "ONE_RECORD_REQUIRED"
+    #: Only a material has a safety data sheet.
+    SDS_MATERIAL_ONLY = "SDS_MATERIAL_ONLY"
     #: No file the member may open has that id.
     FILE_NOT_FOUND = "FILE_NOT_FOUND"
 
 
 class DocumentCreate(BaseModel):
-    """A file to link, and the one lot, product, material, base or production
-    run it is linked to."""
+    """A file to link, the one lot, product, material, base or production run
+    it is linked to, and what it is to it: a material's safety data sheet,
+    with the date it was revised, or a document."""
 
     file_id: int
     lot_id: int | None = None
@@ -72,6 +77,16 @@ class DocumentCreate(BaseModel):
     material_id: int | None = None
     base_id: int | None = None
     run_id: int | None = None
+    role: DocumentRole | None = None
+    revised_on: date | None = None
+
+
+class DocumentUpdate(BaseModel):
+    """What a linked file is to its record, and when a safety data sheet was
+    revised: each left as it is unless sent, and cleared with null."""
+
+    role: DocumentRole | None = None
+    revised_on: date | None = None
 
 
 def _one_record(**named: int | None) -> tuple[str, int]:
@@ -92,6 +107,10 @@ class DocumentRead(BaseModel):
     #: The file's name; None when the member may not open it, or it is gone.
     name: str | None
     file_type: str | None
+    #: What it is to its record; null for a document.
+    role: DocumentRole | None
+    #: When a safety data sheet was revised, as it says.
+    revised_on: date | None
     created_at: datetime
     created_by: str | None
 
@@ -102,12 +121,20 @@ def _read(link: DocumentLink, file: FileFound | None) -> DocumentRead:
         file_id=link.file_id,
         name=file.name if file else None,
         file_type=file.file_type if file else None,
+        role=link.role,
+        revised_on=link.revised_on,
         created_at=link.created_at,
         created_by=link.created_by,
     )
 
 
-async def _file(plugin: PluginDep, session: SessionClaims, file_id: int) -> FileFound | None:
+def _role_fits(role: DocumentRole | None, material_id: int | None) -> None:
+    """Refuse (422) a safety data sheet linked to anything but a material."""
+    if role is DocumentRole.SDS and material_id is None:
+        raise refuse(status.HTTP_422_UNPROCESSABLE_CONTENT, DocumentError.SDS_MATERIAL_ONLY)
+
+
+async def member_file(plugin: PluginDep, session: SessionClaims, file_id: int) -> FileFound | None:
     """The file the member may open by ``file_id``, without its body, or None."""
     try:
         answer = await read_for_member(
@@ -144,7 +171,7 @@ async def list_documents(
         run_id=run_id,
     )
     linked = await documents.links(db, **{name: record_id})
-    files = await asyncio.gather(*(_file(plugin, session, link.file_id) for link in linked))
+    files = await asyncio.gather(*(member_file(plugin, session, link.file_id) for link in linked))
     return [_read(link, file) for link, file in zip(linked, files, strict=True)]
 
 
@@ -154,22 +181,55 @@ async def list_documents(
     responses={
         **MEMBER_READ,
         404: {"description": "NOT_FOUND, FILE_NOT_FOUND"},
-        422: {"description": "ONE_RECORD_REQUIRED"},
+        422: {"description": "ONE_RECORD_REQUIRED, SDS_MATERIAL_ONLY"},
     },
 )
 async def link_document(
     body: DocumentCreate, db: WriteSessionDep, plugin: PluginDep, session: SessionDep
 ) -> DocumentRead:
     """Link a file the member may open to one lot, product, material, base or
-    production run; linking it again answers the link."""
-    name, record_id = _one_record(**body.model_dump(exclude={"file_id"}))
+    production run, as a document or a material's safety data sheet; linking
+    it again answers the link, as what it is now sent as."""
+    name, record_id = _one_record(**body.model_dump(exclude={"file_id", "role", "revised_on"}))
+    _role_fits(body.role, body.material_id)
     await found(db, _RECORDS[name], record_id)
-    file = await _file(plugin, session, body.file_id)
+    file = await member_file(plugin, session, body.file_id)
     if file is None:
         raise refuse(status.HTTP_404_NOT_FOUND, DocumentError.FILE_NOT_FOUND)
     link = await documents.link(db, body.file_id, **{name: record_id})
+    if (link.role, link.revised_on) != (body.role, body.revised_on):
+        link.sqlmodel_update({"role": body.role, "revised_on": body.revised_on})
+        db.add(link)
     await db.commit()
+    await db.refresh(link)
     return _read(link, file)
+
+
+@router.patch(
+    "/{document_id}",
+    responses={
+        **MEMBER_READ,
+        404: {"description": "NOT_FOUND"},
+        422: {"description": "SDS_MATERIAL_ONLY"},
+    },
+)
+async def update_document(
+    document_id: int,
+    body: DocumentUpdate,
+    db: WriteSessionDep,
+    plugin: PluginDep,
+    session: SessionDep,
+) -> DocumentRead:
+    """Change what a linked file is to its record, or when a safety data sheet
+    was revised."""
+    link = await found(db, DocumentLink, document_id)
+    changes = body.model_dump(include=body.model_fields_set)
+    _role_fits(changes.get("role", link.role), link.material_id)
+    link.sqlmodel_update(changes)
+    db.add(link)
+    await db.commit()
+    await db.refresh(link)
+    return _read(link, await member_file(plugin, session, link.file_id))
 
 
 @router.delete(

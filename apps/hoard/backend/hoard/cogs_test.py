@@ -119,6 +119,7 @@ async def test_cost_of_goods_is_opening_plus_purchases_less_personal_use_and_clo
         starting=Decimal("13.000000"),
         purchases=Decimal("40.000000"),
         personal_use=Decimal("6.000000"),
+        supplies_used=Decimal(0),
         closing=Decimal("52.000000"),
         cost_of_goods=Decimal("15.000000"),
         shipped=Decimal("6.000000"),

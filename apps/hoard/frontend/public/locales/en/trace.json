@@ -24,7 +24,9 @@
       "run": "Run {{code}}",
       "shipment": "Order {{code}}",
       "purchase": "Purchase {{code}}",
-      "transfer": "Moved to {{location}}"
+      "transfer": "Moved to {{location}}",
+      "opening": "Opened",
+      "use": "Used"
     }
   },
   "recall": {
@@ -51,6 +53,7 @@
     "shipments": "Shipments",
     "shipmentsEmpty": "It reached no shipment.",
     "moved": "Moved to other locations",
-    "downloadFailed": "The file couldn't be downloaded. Try again."
+    "downloadFailed": "The file couldn't be downloaded. Try again.",
+    "used": "Used up"
   }
 }

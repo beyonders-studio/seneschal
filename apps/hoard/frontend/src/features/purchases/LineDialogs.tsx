@@ -1,4 +1,5 @@
 import { ScanButton, useScanTarget } from "@seneschal/app/scan";
+import { Link } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -13,6 +14,7 @@ import { scanCode } from "@/api/generated/scans/scans";
 import { toast } from "@/components/Toaster";
 import { ItemField } from "@/features/adjustments/fields";
 import { today, useMovementLabels } from "@/features/adjustments/labels";
+import { SdsMissingBadge } from "@/features/sds/SdsSection";
 import { errorMessage } from "@/lib/errors";
 import { useSeesCosts } from "@/lib/permissions";
 import { Button } from "@/ui/button";
@@ -278,6 +280,7 @@ function ReceiveForm({
       saving={receive.isPending}
       submitLabel={t("purchases.lines.receive")}
     >
+      {line.sds_missing && <SdsReceiveNote line={line} />}
       <div className="grid grid-cols-pair gap-4">
         <ReceivedOnField purchase={purchase} value={receivedOn} onChange={setReceivedOn} />
         <Field
@@ -330,6 +333,27 @@ function ReceiveForm({
         <Textarea value={notes} onChange={(event) => setNotes(event.target.value)} />
       </Field>
     </DialogForm>
+  );
+}
+
+/** Asks, while a line is received, for the safety data sheet its material
+ *  needs and has none of: the box it came in usually holds one. */
+function SdsReceiveNote({ line }: { line: PurchaseLineRead }) {
+  const { t } = useTranslation("sds");
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm">
+      <span className="inline-flex items-center gap-2">
+        <SdsMissingBadge />
+        {t("receive.missing", { item: line.item.name })}
+      </span>
+      <Link
+        to="/stock/materials/$materialId"
+        params={{ materialId: String(line.item.id) }}
+        className="font-medium underline-offset-4 hover:underline"
+      >
+        {t("receive.open")}
+      </Link>
+    </div>
   );
 }
 

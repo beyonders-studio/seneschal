@@ -378,3 +378,83 @@ def test_the_buying_products_migration_keeps_each_lines_item():
             ).fetchall()
 
     assert lines == [("Flour",), ("Sugar",)]
+
+
+def test_the_expiry_warnings_migration_counts_lots_already_expired_as_warned_of():
+    today = date.today()
+
+    def migrate(made: AppDatabase) -> None:
+        upgrade(made.owner_url, made.serving_login, "0032")
+        superuser = make_url(made.superuser_url).set(drivername="postgresql")
+        with psycopg.connect(superuser.render_as_string(hide_password=False)) as db:
+
+            def row(sql: str, *values: object) -> int:
+                [found] = db.execute(sql, values).fetchone() or ()
+                return found
+
+            org = row(
+                "INSERT INTO organizations (community_ref, plugin_install_id) "
+                "VALUES ('expiry', 1) RETURNING id"
+            )
+            unit = row(
+                "INSERT INTO units (organization_id, name) VALUES (%s, 'g') RETURNING id", org
+            )
+            item = row(
+                "INSERT INTO items (organization_id, kind) VALUES (%s, 'material') RETURNING id",
+                org,
+            )
+            kind = row(
+                "INSERT INTO item_types (organization_id, kind, name, shape) "
+                "VALUES (%s, 'material', 'Material', 'ingredient') RETURNING id",
+                org,
+            )
+            db.execute(
+                "INSERT INTO materials (id, organization_id, name, tracking_unit_id, type_id) "
+                "VALUES (%s, %s, 'Peel', %s, %s)",
+                (item, org, unit, kind),
+            )
+            location = row(
+                "INSERT INTO locations (organization_id, main) VALUES (%s, true) RETURNING id", org
+            )
+            for number, expires_on, quantity in (
+                ("P-1", today - timedelta(days=1), 2),
+                ("P-2", today - timedelta(days=1), 0),
+                ("P-3", today + timedelta(days=5), 1),
+            ):
+                lot = row(
+                    "INSERT INTO lots (organization_id, item_id, location_id, number, dated_on, "
+                    "expires_on) VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+                    org,
+                    item,
+                    location,
+                    number,
+                    today - timedelta(days=30),
+                    expires_on,
+                )
+                if quantity:
+                    db.execute(
+                        "INSERT INTO adjustments (organization_id, item_id, location_id, lot_id, "
+                        "kind, dated_on, change, unit_cost) "
+                        "VALUES (%s, %s, %s, %s, 'starting', %s, %s, 1)",
+                        (org, item, location, lot, today - timedelta(days=30), quantity),
+                    )
+
+        upgrade(made.owner_url, made.serving_login)
+
+    with migrated_database("hoard_expiry", migrate) as made:
+        superuser = make_url(made.superuser_url).set(drivername="postgresql")
+        with psycopg.connect(superuser.render_as_string(hide_password=False)) as db:
+            lots = db.execute(
+                "SELECT number, expiring_sent_for, expired_sent_for FROM lots ORDER BY number"
+            ).fetchall()
+            days = db.execute(
+                "SELECT column_default FROM information_schema.columns "
+                "WHERE table_name = 'settings' AND column_name = 'warn_days'"
+            ).fetchone()
+
+    assert lots == [
+        ("P-1", None, today - timedelta(days=1)),
+        ("P-2", None, None),
+        ("P-3", None, None),
+    ]
+    assert days == ("30",)

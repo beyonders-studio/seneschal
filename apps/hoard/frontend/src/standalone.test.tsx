@@ -1,5 +1,5 @@
 import { browser } from "@seneschal/app/browser";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError, type AxiosResponse } from "axios";
 import { describe, expect, it } from "vitest";
 
@@ -25,6 +25,19 @@ describe("Hoard at its own address", () => {
     expect(screen.getByRole("navigation", { name: "Hoard's pages" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
     expect(browser.go).not.toHaveBeenCalled();
+  });
+
+  it("leaves out of its bar the pages this business has turned off", async () => {
+    answerApi({
+      [ME]: { status: 200, data: signedIn() },
+      "GET /api/v1/settings": { status: 200, data: { making: false, selling: true } },
+    });
+    await openStandalone("/stock");
+
+    const bar = await screen.findByRole("navigation", { name: "Hoard's pages" });
+    await waitFor(() => expect(within(bar).queryByRole("link", { name: "Production" })).toBeNull());
+    within(bar).getByRole("link", { name: "Orders" });
+    within(bar).getByRole("link", { name: "Stock" });
   });
 
   it("renews a session that ended, and asks for no handoff", async () => {

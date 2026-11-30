@@ -250,3 +250,18 @@ async def test_a_product_is_bought_by_the_dozen_and_a_bundle_is_not(
     assert (refused.status_code, refused.json()) == (422, {"detail": "PURCHASE_LINE_KIND"})
     taken = await client.delete(f"/api/v1/products/{product.id}")
     assert (taken.status_code, taken.json()) == (409, {"detail": "IN_USE"})
+
+
+async def test_a_line_says_when_its_material_needs_a_safety_data_sheet_and_has_none(
+    client, sign_in, db: WriteSession, material
+):
+    acetone = await material("Acetone", needs_sds=True)
+    cotton = await material("Cotton")
+    await db.commit()
+    await sign_in(client, (plugin_manifest.SEE_COSTS,))
+
+    bought = await _buy(client, acetone.id, "1", "5")
+    other = await _buy(client, cotton.id, "1", "5")
+
+    assert [line["sds_missing"] for line in bought["lines"]] == [True]
+    assert [line["sds_missing"] for line in other["lines"]] == [False]

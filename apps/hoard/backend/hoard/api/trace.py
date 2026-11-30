@@ -66,7 +66,7 @@ class TraceStepRead(BaseModel):
     """One movement a trace follows."""
 
     kind: StepKind
-    #: The run, shipment, purchase or transfer.
+    #: The run, shipment, purchase, transfer, opening or use.
     record_id: int
     #: The run's or the purchase's code, or the code of the order a shipment
     #: is of; none for a transfer.

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { SetupsRead } from "@/api/generated/hoard.schemas";
@@ -7,15 +7,27 @@ import { openSignedIn, signedIn } from "@/testing";
 
 const offered = (added: boolean, started = false): SetupsRead => ({
   setups: [
-    { key: "bakery_food", added: false, words: ["units.case"] },
-    { key: "cosmetics_soap", added: false, words: ["hold_reasons.curing"] },
+    { key: "bakery_food", added: false, words: ["units.case"], questions: [] },
+    { key: "cosmetics_soap", added: false, words: ["hold_reasons.curing"], questions: [] },
     {
       key: "crafts_assembly",
       added: false,
       words: ["base_word", "recipe_word", "types.merch", "types.component"],
+      questions: [],
     },
-    { key: "drinks", added, words: ["units.bottle_750ml", "reasons.spill"] },
-    { key: "restaurant_bar", added: false, words: ["reasons.sent_back"] },
+    { key: "drinks", added, words: ["units.bottle_750ml", "reasons.spill"], questions: [] },
+    { key: "restaurant_bar", added: false, words: ["reasons.sent_back"], questions: [] },
+    {
+      key: "esthetics_skin_care",
+      added: false,
+      words: ["reasons.given_as_sample"],
+      questions: [
+        { key: "records_use", default: true, after: null },
+        // A question asked only after a yes to the one before.
+        { key: "follows_records_use", default: true, after: "records_use" },
+        { key: "sells_retail", default: false, after: null },
+      ],
+    },
   ],
   started,
 });
@@ -27,6 +39,7 @@ const answers = (setups: SetupsRead) => ({
   "POST /api/v1/setups/drinks/add": { status: 200, data: offered(true).setups[3] },
   "POST /api/v1/setups/crafts_assembly/add": { status: 200, data: offered(false).setups[2] },
   "POST /api/v1/setups/blank": { status: 200, data: offered(false, true) },
+  "POST /api/v1/setups/esthetics_skin_care/add": { status: 200, data: offered(true).setups[5] },
 });
 
 // The list scrolls the option it marks into view, which jsdom can't.
@@ -62,6 +75,7 @@ describe("IndustryPicker", () => {
       "Crafts and assembly",
       "Tea, coffee and drinks",
       "Restaurant, café and bar",
+      "Esthetics and skin care",
       "Something else",
     ]);
   });
@@ -77,6 +91,7 @@ describe("IndustryPicker", () => {
       ).toBe(
         JSON.stringify({
           words: { "units.bottle_750ml": "Bottle, 750 mL", "reasons.spill": "Spill" },
+          answers: {},
         })
       )
     );
@@ -98,6 +113,42 @@ describe("IndustryPicker", () => {
             "types.merch": "Merch",
             "types.component": "Component",
           },
+          answers: {},
+        })
+      )
+    );
+  });
+
+  it("asks a setup's questions in a wizard, skipping one that follows a no", async () => {
+    const asked = await openSignedIn("/stock/materials", admin, answers(offered(false)));
+
+    await choose("Esthetics and skin care");
+
+    const wizard = await screen.findByRole("dialog", {
+      name: "Set Hoard up for Esthetics and skin care",
+    });
+    // The first question offers its default, yes; answered no, the one
+    // following it is skipped.
+    const first = within(wizard).getByRole("radiogroup", {
+      name: "Record what each treatment uses?",
+    });
+    expect(within(first).getByRole("radio", { name: /^Yes/ }).getAttribute("aria-checked")).toBe(
+      "true"
+    );
+    fireEvent.click(within(first).getByRole("radio", { name: /^No/ }));
+    fireEvent.click(within(wizard).getByRole("button", { name: "Next" }));
+    const retail = within(wizard).getByRole("radiogroup", { name: "Do you sell retail products?" });
+    fireEvent.click(within(retail).getByRole("radio", { name: /^Yes/ }));
+    fireEvent.click(within(wizard).getByRole("button", { name: "Start" }));
+
+    await waitFor(() =>
+      expect(
+        asked.find((request) => request.method === "post" && request.url?.includes("esthetics"))
+          ?.data
+      ).toBe(
+        JSON.stringify({
+          words: { "reasons.given_as_sample": "Given as a sample" },
+          answers: { records_use: false, sells_retail: true },
         })
       )
     );

@@ -22,7 +22,10 @@ import { RecordStamps, StockTable } from "@/features/items/Holdings";
 import { LowStockBadge, StatusBadge } from "@/features/items/ItemList";
 import { ItemPicture } from "@/features/items/ItemPicture";
 import { LotsTable } from "@/features/items/lots";
+import { OpenDays } from "@/features/items/OpenDaysField";
 import { OnOrder, UsageTable, UsedInTable } from "@/features/items/usage";
+import { WarnDays } from "@/features/items/WarnDaysField";
+import { SdsSection } from "@/features/sds/SdsSection";
 import { useSettingsNames } from "@/features/settings/names";
 import { useMoney } from "@/lib/money";
 import { useSeesCosts } from "@/lib/permissions";
@@ -108,6 +111,17 @@ const Stock = ({ item }: { item: MaterialDetail }) => {
   );
 };
 
+const Lots = ({ item }: { item: MaterialDetail }) => (
+  <LotsTable
+    lots={item.lots}
+    opening={{
+      openDays: item.open_days,
+      unit: useSettingsNames().unit(item.tracking_unit_id),
+      onChanged: useRefetch(item),
+    }}
+  />
+);
+
 const Picture = ({ item }: { item: MaterialDetail }) => (
   <ItemPicture item={item} onChanged={useRefetch(item)} />
 );
@@ -143,6 +157,8 @@ const INGREDIENT = {
         "on_order",
         "last_stocktake",
         "low_stock_limit",
+        "warn_days",
+        "open_days",
         "sku",
         "gtin",
         "category",
@@ -174,17 +190,29 @@ const INGREDIENT = {
   side: [at(2, { type: "section", children: [{ type: "properties" }] })],
 };
 
+/** What a material's page may show besides: its safety data sheets, which a
+ *  Chemical shows first and the layout editor offers every shape. */
+const KNOWN = { ...INGREDIENT, main: [...INGREDIENT.main, at(15, field("sds"))] };
+
+/** What an ingredient declares, which a Packaging or a Chemical leaves out. */
+const DECLARED = [
+  "ingredient_name",
+  "allergens",
+  "fragrance_allergens",
+  "unit_weight",
+  "declarations",
+];
+
 /** A material's pages by the shape of its type: Packaging, such as tins,
- *  cards and labels, without what an ingredient declares. */
-const SHAPES = shapeSpecs("material", INGREDIENT, {
+ *  cards and labels, without what an ingredient declares; and Chemical, a
+ *  hazardous chemical, its safety data sheets first. */
+const SHAPES = shapeSpecs("material", KNOWN, {
   ingredient: INGREDIENT,
-  packaging: without(INGREDIENT, [
-    "ingredient_name",
-    "allergens",
-    "fragrance_allergens",
-    "unit_weight",
-    "declarations",
-  ]),
+  packaging: without(INGREDIENT, DECLARED),
+  chemical: (() => {
+    const shown = without(INGREDIENT, DECLARED);
+    return { ...shown, main: [at(0, field("sds")), ...shown.main] };
+  })(),
 });
 
 /** Materials, as their table lists them and a material's page shows one. */
@@ -226,6 +254,18 @@ export const MATERIALS: HoardKind<MaterialRead, MaterialDetail> = {
       "hoard:common.lowStockLimit",
       (material) => material.low_stock_limit,
       LowStockLimit
+    ),
+    builtin(
+      "warn_days",
+      "catalog:items.warnDays",
+      (material) => material.warn_days,
+      ({ item }) => <WarnDays days={item.warn_days} />
+    ),
+    builtin(
+      "open_days",
+      "catalog:items.openDays",
+      (material) => material.open_days,
+      ({ item }) => <OpenDays days={item.open_days} />
     ),
     builtin(
       "tracking_unit",
@@ -283,12 +323,7 @@ export const MATERIALS: HoardKind<MaterialRead, MaterialDetail> = {
     own("allergens", "declarations:own.allergens"),
     own("fragrance_allergens", "declarations:own.fragrance_allergens"),
     builtin("stock", "catalog:items.stock", (material) => material.id, Stock),
-    builtin(
-      "lots",
-      "catalog:items.lots",
-      (material) => material.id,
-      ({ item }) => <LotsTable lots={item.lots} />
-    ),
+    builtin("lots", "catalog:items.lots", (material) => material.id, Lots),
     builtin("usage", "catalog:items.usage.title", (material) => material.id, Usage),
     builtin(
       "used_in",
@@ -325,6 +360,12 @@ export const MATERIALS: HoardKind<MaterialRead, MaterialDetail> = {
       "documents:section.title",
       (material) => material.id,
       ({ item }) => <DocumentsSection of="material" id={item.id} />
+    ),
+    builtin(
+      "sds",
+      "sds:section.title",
+      (material) => material.id,
+      ({ item }) => <SdsSection material={item} />
     ),
   ],
   columns: [

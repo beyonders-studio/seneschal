@@ -40,8 +40,8 @@ The reads answer an endpoint call (``hoard.endpoints``):
   the first.
 * :func:`cost_to_make`: each variation's cost per unit over its last two
   completed runs, beside the price its store sells it for.
-* :func:`expiring_soon`: the lots holding stock that expire within
-  :data:`EXPIRY_DAYS` days, or have expired.
+* :func:`expiring_soon`: the lots holding stock that expire soon, within
+  their item's warning days, or have expired (``hoard.expiry``).
 * :func:`sales_by_week`: what each variation sold in each of the last
   :data:`SALES_WEEKS` weeks, Monday to Sunday.
 """
@@ -61,10 +61,9 @@ from sqlalchemy import and_, func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from hoard import orders, recipes, summary, units
+from hoard import expiry, orders, recipes, summary, units
 from hoard import recall as recalls
 from hoard.events import item_name
-from hoard.holds import held_lots
 from hoard.records import (
     PLACES,
     Adjustment,
@@ -99,8 +98,6 @@ RATE_DAYS = 28
 YEAR_DAYS = 364
 #: The weeks the hours ahead cover.
 HOURS_WEEKS = 4
-#: How soon a lot expires to be listed as expiring soon.
-EXPIRY_DAYS = 30
 #: The weeks sales by week cover, this one included.
 SALES_WEEKS = 12
 
@@ -564,21 +561,15 @@ async def cost_to_make(call: EndpointCall) -> dict[str, Any]:
 
 async def expiring_soon(call: EndpointCall) -> dict[str, Any]:
     """Answer ``expiring-soon``: the lots of materials, bases and products
-    holding stock that expire within :data:`EXPIRY_DAYS` days or have expired,
-    the soonest first, with what is left of each and whether it is on hold."""
+    holding stock that expire soon, within their item's warning days, or have
+    expired (``hoard.expiry``), the soonest first, with what is left of each
+    and whether it is on hold."""
     today = date.today()
     keys = ("lot", "item", "unit", "expires_on", "days_left", "left", "on_hold")
     columns: dict[str, list[Any]] = {key: [] for key in keys}
     async with organization_session(call) as db:
-        lots = await db.exec(
-            select(Lot, col(Lot.id).in_(held_lots()))
-            .where(
-                col(Lot.expires_on) <= today + timedelta(EXPIRY_DAYS),
-                col(Lot.balance) > 0,
-            )
-            .order_by(col(Lot.expires_on), col(Lot.id))
-        )
-        for lot, on_hold in lots.all():
+        for each in await expiry.expiring(db, today):
+            lot, on_hold = each.lot, each.on_hold
             expires_on = lot.expires_on or today
             columns["lot"].append(lot.number)
             columns["item"].append(await item_name(db, lot.item_id))

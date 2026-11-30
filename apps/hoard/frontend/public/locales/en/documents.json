@@ -6,7 +6,8 @@
     "failed": "The documents couldn't be read.",
     "unlink": "Unlink {{name}}",
     "linkFailed": "The file couldn't be linked.",
-    "unlinkFailed": "The file couldn't be unlinked."
+    "unlinkFailed": "The file couldn't be unlinked.",
+    "sds": "Safety data sheet"
   },
   "consent": {
     "needed": "To find and name Initiative's files, Hoard needs your leave to read the files you can open.",
@@ -17,7 +18,8 @@
   "errors": {
     "FILES_CONSENT_REQUIRED": "Hoard needs your leave to read your files in Initiative.",
     "FILE_NOT_FOUND": "That file isn't one you can open.",
-    "ONE_RECORD_REQUIRED": "A document is linked to one lot, product, material or {{base}}."
+    "ONE_RECORD_REQUIRED": "A document is linked to one lot, product, material or {{base}}.",
+    "SDS_MATERIAL_ONLY": "Only a material has a safety data sheet."
   },
   "backups": {
     "title": "Backups",

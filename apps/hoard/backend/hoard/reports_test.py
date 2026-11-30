@@ -153,7 +153,10 @@ async def test_waste_is_what_was_taken_out_by_reason_but_corrections(
         "unit": ["g", "g", "g"],
         "quantity": ["4.000000", "5.000000", "3.000000"],
     }
-    longer = await _read(client, initiative_stand_in, community_ref, plugin_manifest.WASTE, days=90)
+    # Initiative sends a whole number as its digits.
+    longer = await _read(
+        client, initiative_stand_in, community_ref, plugin_manifest.WASTE, days="90"
+    )
     assert (longer["item"], longer["quantity"]) == (
         ["Oat milk", "Oat milk", "Cups"],
         ["4.000000", "9.000000", "5.000000"],

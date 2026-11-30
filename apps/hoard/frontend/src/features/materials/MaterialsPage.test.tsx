@@ -121,6 +121,11 @@ describe("MaterialsPage", () => {
     fireEvent.click(within(dialog).getByRole("combobox", { name: "Counted in" }));
     fireEvent.click(await screen.findByRole("option", { name: /^g/ }));
     fireEvent.change(within(dialog).getByLabelText("Notes"), { target: { value: "Keep sealed" } });
+    fireEvent.change(within(dialog).getByLabelText("Keeps after opening"), {
+      target: { value: "6" },
+    });
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Keeps after opening, in" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Weeks" }));
     fireEvent.change(within(dialog).getByLabelText("Starting stock, in g"), {
       target: { value: "500" },
     });
@@ -140,6 +145,8 @@ describe("MaterialsPage", () => {
       ).toMatchObject({
         name: "Oolong",
         notes: "Keep sealed",
+        warn_days: null,
+        open_days: 42,
         start: {
           location_id: null,
           quantity: "500",

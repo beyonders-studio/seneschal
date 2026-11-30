@@ -181,9 +181,9 @@ async def _write_fields(
         )
 
 
-def _positive_id(params: Any, key: str) -> int:
-    value = params.get(key)
-    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+def _positive_id(call: EndpointCall, key: str) -> int:
+    value = call.whole(key)
+    if value is None or value <= 0:
         raise refuse(status.HTTP_400_BAD_REQUEST, ErrorCode.REQUEST_INVALID)
     return value
 
@@ -198,8 +198,8 @@ async def link_task(call: EndpointCall) -> dict[str, Any]:
     record = call.params.get("record")
     if not isinstance(record, str) or record not in RECORDS:
         raise refuse(status.HTTP_400_BAD_REQUEST, ErrorCode.REQUEST_INVALID)
-    record_id = _positive_id(call.params, "record_id")
-    task_id = _positive_id(call.params, "task_id")
+    record_id = _positive_id(call, "record_id")
+    task_id = _positive_id(call, "task_id")
     async with write_session(call) as db:
         found = await db.get(RECORDS[record], record_id)
         if found is None:

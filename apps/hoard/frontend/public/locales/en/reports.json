@@ -57,11 +57,13 @@
     "starting": "Plus starting stock entered",
     "purchases": "Plus purchases received",
     "personalUse": "Less stock taken for personal use",
+    "suppliesUsed": "Less supplies used up",
     "closing": "Less stock value at the end",
     "total": "Cost of goods",
     "shipped": "Goods shipped in this period cost {{amount}}, less what came back; the rest is stock lost, written off or corrected by a count.",
     "uncosted_one": "{{count}} production run in this period is uncosted: something it used had no cost, so what it made is valued too low.",
-    "uncosted_other": "{{count}} production runs in this period are uncosted: something they used had no cost, so what they made is valued too low."
+    "uncosted_other": "{{count}} production runs in this period are uncosted: something they used had no cost, so what they made is valued too low.",
+    "suppliesHint": "Supplies used up in your work are an expense of their own on a tax return, apart from the cost of goods."
   },
   "period": {
     "title": "Over a period",
@@ -96,5 +98,16 @@
     "choose": "Choose a lot property, and the option that means certified.",
     "noProperties": "Add a lot property with a list of options, such as fair-trade status, to see certified volume.",
     "empty": "Nothing in lots holding this option came in or was sold in this period."
+  },
+  "drawnAgainstCounted": {
+    "title": "Used against counted",
+    "description": "What recorded uses drew of each item, against what stocktakes found missing over the same days. What is missing was used beyond what was recorded, thrown away unrecorded, or lost.",
+    "item": "Item",
+    "unit": "Unit",
+    "drawn": "Drawn by uses",
+    "missing": "Found missing",
+    "discarded": "Thrown away",
+    "gap": "Missing against drawn",
+    "empty": "No use drew anything in this period."
   }
 }

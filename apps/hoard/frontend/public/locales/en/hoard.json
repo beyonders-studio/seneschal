@@ -9,9 +9,12 @@
     "materials": "Materials",
     "bases": "{{Bases}}",
     "products": "Products",
+    "kits": "{{Kits}}",
+    "uses": "Used",
     "purchases": "Purchases",
     "adjustments": "Adjustments",
     "stocktakes": "Stocktakes",
+    "sds": "Safety data sheets",
     "recall": "Recall"
   },
   "production": {
@@ -66,6 +69,9 @@
     "no": "No"
   },
   "errors": {
+    "MAKING_OFF": "This business doesn't make things. An admin can turn making on in Settings.",
+    "SELLING_OFF": "This business doesn't sell things. An admin can turn selling on in Settings.",
+    "KITS_OFF": "This business doesn't record use by {{kit}}. An admin can turn it on in Settings.",
     "NOT_AUTHENTICATED": "Your session ended. Open Hoard again from Initiative.",
     "COMMUNITY_UNAVAILABLE": "This community can't use Hoard right now.",
     "READ_ONLY": "Hoard is read-only, so nothing can be changed.",
@@ -157,6 +163,22 @@
     "base": "base",
     "bases": "bases",
     "recipe": "recipe",
-    "recipes": "recipes"
+    "recipes": "recipes",
+    "kit": "kit",
+    "kits": "kits"
+  },
+  "features": {
+    "making": {
+      "offTitle": "Production isn't used here",
+      "offBody": "This business doesn't make things, so Hoard hides its recipes and runs. An admin can turn making on in Hoard's Settings."
+    },
+    "selling": {
+      "offTitle": "Orders aren't used here",
+      "offBody": "This business doesn't sell things, so Hoard hides its products, orders and stores. An admin can turn selling on in Hoard's Settings."
+    },
+    "kits": {
+      "offTitle": "{{Kits}} aren't used here",
+      "offBody": "This business doesn't record what's used up by {{kit}}, so Hoard hides it. An admin can turn it on in Hoard's Settings."
+    }
   }
 }

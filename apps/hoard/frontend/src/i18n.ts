@@ -48,11 +48,11 @@ const bundled: BackendModule = {
 };
 
 /** The words a community may name for itself in Settings. */
-export const COMMUNITY_WORDS = ["base", "recipe"] as const;
+export const COMMUNITY_WORDS = ["base", "recipe", "kit"] as const;
 export type CommunityWord = (typeof COMMUNITY_WORDS)[number];
 
 /** The community's own words; null for one it hasn't named. */
-const named: Record<CommunityWord, string | null> = { base: null, recipe: null };
+const named: Record<CommunityWord, string | null> = { base: null, recipe: null, kit: null };
 
 /** The event that follows a change to the community's words, which every
  *  page's words re-read on. */
@@ -62,7 +62,7 @@ const capitalized = (word: string) =>
   word.charAt(0).toLocaleUpperCase(i18n.resolvedLanguage) + word.slice(1);
 
 /**
- * `{{base}}`, `{{bases}}`, `{{recipe}}` and `{{recipes}}` in any of Hoard's
+ * `{{base}}`, `{{bases}}`, `{{recipe}}`, `{{recipes}}`, `{{kit}}` and `{{kits}}` in any of Hoard's
  * words, and each with a capital (`{{Recipe}}`) where a sentence starts with
  * it: the community's own word as typed, singular and plural alike, or, until
  * it names one, the reader's language's (`hoard:words.<word>`). Each is read

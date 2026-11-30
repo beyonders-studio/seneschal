@@ -1,12 +1,14 @@
 """Recipes: what one batch of a variation or a base is made from, and how much
-a batch makes; and what a bundle holds.
+a batch makes; what a bundle holds; and what one of a kit uses.
 
 An ordinary recipe's lines are materials that carry stock, bases, and
 variations of products that are not bundles, so a gift box holds an infuser
 sold on its own too, from the same stock. A bundle is a product whose recipe
 holds variations, of other products or other bundles, and whose own variations
 take no recipe of their own and are no ordinary recipe's lines, a bundle
-having no stock of its own. Nothing is made, at any depth, from itself.
+having no stock of its own. Nothing is made, at any depth, from itself. A
+kit's recipe holds what an ordinary recipe holds, written by amount for one
+of the kit, and makes nothing (``hoard.kits``).
 
 A line is written by amount or as parts of a ratio, in any unit that converts
 to its item's tracking unit, and keeps its quantity in the tracking unit,
@@ -67,6 +69,8 @@ class RecipeOutput(StrEnum):
     BASE = "base"
     #: A bundle product, which holds the variations its lines name.
     BUNDLE = "bundle"
+    #: A kit, one of which uses what its lines name.
+    KIT = "kit"
 
 
 class RecipeRefused(Exception):
@@ -88,7 +92,9 @@ class Line:
 
 async def _output_items(db: AsyncSession, recipe: Recipe) -> set[int]:
     """The items ``recipe`` makes: its variation or base, or every variation of
-    its bundle."""
+    its bundle; none, for a kit's."""
+    if recipe.kit_id is not None:
+        return set()
     if recipe.product_id is None:
         return {recipe.variation_id or recipe.base_id or 0}
     found = await db.exec(select(Variation.id).where(Variation.product_id == recipe.product_id))
@@ -126,7 +132,14 @@ async def _check_cycle(db: AsyncSession, recipe: Recipe, lines: Sequence[Line]) 
 
 
 async def _check_kinds(db: AsyncSession, recipe: Recipe, lines: Sequence[Line]) -> None:
-    ids = [line.item_id for line in lines]
+    await check_kinds(db, [line.item_id for line in lines], bundle=recipe.product_id is not None)
+
+
+async def check_kinds(db: AsyncSession, ids: Sequence[int], *, bundle: bool = False) -> None:
+    """Refuse ``ids`` as lines unless each is what a recipe holds: a bundle's,
+    variations; any other's, materials that carry stock, bases, and
+    variations of products that are not bundles. A kit's recipe is one of
+    those others, and so is a use's extra (``hoard.kits``)."""
     if not ids:
         return
     found = await db.exec(
@@ -137,14 +150,14 @@ async def _check_kinds(db: AsyncSession, recipe: Recipe, lines: Sequence[Line]) 
         .where(col(Item.id).in_(ids))
     )
     kinds = found.all()
-    if recipe.product_id is not None:
+    if bundle:
         allowed = all(kind is ItemKind.VARIATION for kind, _, _ in kinds)
     else:
         allowed = all(
             kind is ItemKind.BASE
             or (kind is ItemKind.MATERIAL and inventoriable)
-            or (kind is ItemKind.VARIATION and not bundle)
-            for kind, inventoriable, bundle in kinds
+            or (kind is ItemKind.VARIATION and not bundled)
+            for kind, inventoriable, bundled in kinds
         )
     if len(kinds) != len(ids) or not allowed:
         raise RecipeRefused(RecipeError.RECIPE_LINE_KIND)
@@ -181,6 +194,7 @@ async def _check_new(db: AsyncSession, recipe: Recipe) -> None:
             (Recipe.variation_id, recipe.variation_id),
             (Recipe.base_id, recipe.base_id),
             (Recipe.product_id, recipe.product_id),
+            (Recipe.kit_id, recipe.kit_id),
         )
         if output is not None
     )

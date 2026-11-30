@@ -102,6 +102,9 @@ COST_TO_MAKE = f"plugin.{PUBLIC_ID}.cost-to-make"
 EXPIRING_SOON = f"plugin.{PUBLIC_ID}.expiring-soon"
 #: What each product sold in each of the last weeks.
 SALES_BY_WEEK = f"plugin.{PUBLIC_ID}.sales-by-week"
+#: The materials that need a safety data sheet and have none, or whose
+#: newest is due for review.
+SDS_MISSING = f"plugin.{PUBLIC_ID}.sds-missing"
 #: Link a task to the production run or purchase it tracks. Public: a
 #: community's automations call it.
 LINK_TASK = f"plugin.{PUBLIC_ID}.link-task"
@@ -125,6 +128,11 @@ def _returns(*returns: tuple[str, str, str], list_: bool = False) -> list[dict[s
 
 #: How many days back the waste and planned-against-actual reports look.
 DAYS_PARAM = {"key": "days", "type": "int", "label": {"en": "Days back"}}
+#: What a read of something the organization turned off answers, with no
+#: rows: ``making``, ``selling`` or ``kits`` (``hoard.endpoints``).
+OFF_RETURN = {"key": "off", "type": "string", "label": {"en": "Turned off"}}
+#: Which of a widget's reads answered, so its script can tell, even with no rows.
+VIEW_RETURN = {"key": "view", "type": "string", "label": {"en": "View"}}
 
 ENDPOINTS: list[dict[str, Any]] = [
     {
@@ -181,15 +189,18 @@ ENDPOINTS: list[dict[str, Any]] = [
         "actors": ["installation"],
         "permission": "use",
         "params": [DAYS_PARAM],
-        "returns": _returns(
-            ("code", "string", "Run"),
-            ("item", "string", "What it made"),
-            ("completed_on", "string", "Completed on"),
-            ("unit", "string", "Unit"),
-            ("planned", "string", "Planned"),
-            ("actual", "string", "Actual"),
-            list_=True,
-        ),
+        "returns": [
+            *_returns(
+                ("code", "string", "Run"),
+                ("item", "string", "What it made"),
+                ("completed_on", "string", "Completed on"),
+                ("unit", "string", "Unit"),
+                ("planned", "string", "Planned"),
+                ("actual", "string", "Actual"),
+                list_=True,
+            ),
+            OFF_RETURN,
+        ],
     },
     {
         "id": ALLERGEN_MATRIX,
@@ -198,14 +209,17 @@ ENDPOINTS: list[dict[str, Any]] = [
         "description": {"en": "Which allergens each product contains"},
         "actors": ["installation"],
         "permission": "use",
-        "returns": _returns(
-            ("product", "string", "Product"),
-            *(
-                (allergen.value, "bool", allergen.value.replace("_", " ").capitalize())
-                for allergen in Allergen
+        "returns": [
+            *_returns(
+                ("product", "string", "Product"),
+                *(
+                    (allergen.value, "bool", allergen.value.replace("_", " ").capitalize())
+                    for allergen in Allergen
+                ),
+                list_=True,
             ),
-            list_=True,
-        ),
+            OFF_RETURN,
+        ],
     },
     {
         "id": HOLDS_READY,
@@ -231,19 +245,22 @@ ENDPOINTS: list[dict[str, Any]] = [
         },
         "actors": ["installation"],
         "permission": "use",
-        "returns": _returns(
-            ("kind", "string", "Product or base"),
-            ("item", "string", "What to make"),
-            ("unit", "string", "Unit"),
-            ("needed", "string", "Needed"),
-            ("available", "string", "Available"),
-            ("curing", "string", "Curing"),
-            ("planned", "string", "In planned runs"),
-            ("short", "string", "Short"),
-            ("batches", "int", "Batches"),
-            ("hours", "string", "Hours"),
-            list_=True,
-        ),
+        "returns": [
+            *_returns(
+                ("kind", "string", "Product or base"),
+                ("item", "string", "What to make"),
+                ("unit", "string", "Unit"),
+                ("needed", "string", "Needed"),
+                ("available", "string", "Available"),
+                ("curing", "string", "Curing"),
+                ("planned", "string", "In planned runs"),
+                ("short", "string", "Short"),
+                ("batches", "int", "Batches"),
+                ("hours", "string", "Hours"),
+                list_=True,
+            ),
+            OFF_RETURN,
+        ],
     },
     {
         "id": MATERIALS_TO_ORDER,
@@ -254,15 +271,18 @@ ENDPOINTS: list[dict[str, Any]] = [
         },
         "actors": ["installation"],
         "permission": "use",
-        "returns": _returns(
-            ("material", "string", "Material"),
-            ("unit", "string", "Unit"),
-            ("supplier", "string", "Supplier"),
-            ("short", "string", "Short"),
-            ("needed_on", "string", "Needed on"),
-            ("order_by", "string", "Order by"),
-            list_=True,
-        ),
+        "returns": [
+            *_returns(
+                ("material", "string", "Material"),
+                ("unit", "string", "Unit"),
+                ("supplier", "string", "Supplier"),
+                ("short", "string", "Short"),
+                ("needed_on", "string", "Needed on"),
+                ("order_by", "string", "Order by"),
+                list_=True,
+            ),
+            OFF_RETURN,
+        ],
     },
     {
         "id": HOURS_AHEAD,
@@ -271,12 +291,15 @@ ENDPOINTS: list[dict[str, Any]] = [
         "description": {"en": "Hours of production in each of the next four weeks"},
         "actors": ["installation"],
         "permission": "use",
-        "returns": _returns(
-            ("week", "string", "Week of"),
-            ("planned", "string", "Planned and started runs"),
-            ("suggested", "string", "Suggested runs"),
-            list_=True,
-        ),
+        "returns": [
+            *_returns(
+                ("week", "string", "Week of"),
+                ("planned", "string", "Planned and started runs"),
+                ("suggested", "string", "Suggested runs"),
+                list_=True,
+            ),
+            OFF_RETURN,
+        ],
     },
     {
         "id": COST_TO_MAKE,
@@ -298,25 +321,49 @@ ENDPOINTS: list[dict[str, Any]] = [
                 list_=True,
             ),
             *_returns(("currency", "string", "Currency")),
+            OFF_RETURN,
         ],
     },
     {
         "id": EXPIRING_SOON,
         "direction": "read",
         "label": {"en": "Expiring soon"},
-        "description": {"en": "Lots that expire within 30 days, with what is left of each"},
+        "description": {"en": "Lots that expire soon or have expired, with what is left of each"},
         "actors": ["installation"],
         "permission": "use",
-        "returns": _returns(
-            ("lot", "string", "Lot"),
-            ("item", "string", "Item"),
-            ("unit", "string", "Unit"),
-            ("expires_on", "string", "Expires on"),
-            ("days_left", "int", "Days left"),
-            ("left", "string", "Left"),
-            ("on_hold", "bool", "On hold"),
-            list_=True,
-        ),
+        "returns": [
+            *_returns(
+                ("lot", "string", "Lot"),
+                ("item", "string", "Item"),
+                ("unit", "string", "Unit"),
+                ("expires_on", "string", "Expires on"),
+                ("days_left", "int", "Days left"),
+                ("left", "string", "Left"),
+                ("on_hold", "bool", "On hold"),
+                list_=True,
+            ),
+            VIEW_RETURN,
+        ],
+    },
+    {
+        "id": SDS_MISSING,
+        "direction": "read",
+        "label": {"en": "Safety data sheets to fix"},
+        "description": {
+            "en": "Materials that need a safety data sheet and have none, or whose sheet is "
+            "due for review"
+        },
+        "actors": ["installation"],
+        "permission": "use",
+        "returns": [
+            *_returns(
+                ("material", "string", "Material"),
+                ("problem", "string", "Missing or due for review"),
+                ("revised_on", "string", "Revised on"),
+                list_=True,
+            ),
+            VIEW_RETURN,
+        ],
     },
     {
         "id": SALES_BY_WEEK,
@@ -325,12 +372,15 @@ ENDPOINTS: list[dict[str, Any]] = [
         "description": {"en": "Units of each product sold each week, over the last 12 weeks"},
         "actors": ["installation"],
         "permission": "use",
-        "returns": _returns(
-            ("product", "string", "Product"),
-            ("week", "string", "Week of"),
-            ("units", "string", "Units sold"),
-            list_=True,
-        ),
+        "returns": [
+            *_returns(
+                ("product", "string", "Product"),
+                ("week", "string", "Week of"),
+                ("units", "string", "Units sold"),
+                list_=True,
+            ),
+            OFF_RETURN,
+        ],
     },
     {
         "id": LINK_TASK,
@@ -414,6 +464,8 @@ ENDPOINTS: list[dict[str, Any]] = [
             (events.EventName.HOLD_PLACED, "Lot put on hold"),
             (events.EventName.HOLD_READY, "Lot on hold ready to check"),
             (events.EventName.HOLD_ENDED, "Lot off hold"),
+            (events.EventName.LOT_EXPIRING, "Lot expiring soon"),
+            (events.EventName.LOT_EXPIRED, "Lot expired"),
         )
     ),
 ]
@@ -666,8 +718,9 @@ WIDGETS: list[tuple[str, str, str, str, dict[str, Any]]] = [
     ),
     (
         "expiring-soon",
-        "Expiring soon",
-        "Lots that expire within 30 days, with what is left of each",
+        "Supplies to check",
+        "Lots that expire soon or have expired, with what is left of each; or materials whose "
+        "safety data sheet is missing or due for review",
         EXPIRING_SOON,
         {
             "lot": ["P-0042-3", "R-0031"],
@@ -677,6 +730,7 @@ WIDGETS: list[tuple[str, str, str, str, dict[str, Any]]] = [
             "days_left": [3, 17],
             "left": ["6.000000", "24.000000"],
             "on_hold": [False, True],
+            "view": "expiring",
         },
     ),
     (
@@ -691,6 +745,22 @@ WIDGETS: list[tuple[str, str, str, str, dict[str, Any]]] = [
         },
     ),
 ]
+
+#: The reads a widget draws besides its first, each with what it answers in a
+#: preview. A tile draws one, chosen as it is placed, and its script tells
+#: them apart by the ``view`` each answers. Widget ids are released, so one
+#: draws another read rather than a widget being added, dropped or renamed:
+#: a tile placed with a dropped id draws nothing.
+MORE_READS: dict[str, dict[str, dict[str, Any]]] = {
+    "expiring-soon": {
+        SDS_MISSING: {
+            "material": ["Glycolic peel 30%", "Lash adhesive"],
+            "problem": ["missing", "due"],
+            "revised_on": [None, "2023-02-01"],
+            "view": "sds",
+        },
+    },
+}
 
 #: The overview dashboard Hoard ships with, a catalog listing of its own: its
 #: uid is minted once and never reused, like Hoard's.
@@ -715,11 +785,12 @@ DASHBOARDS: list[dict[str, Any]] = [
         "uid": OVERVIEW_UID,
         "public_id": OVERVIEW_PUBLIC_ID,
         "name": "Stock overview",
-        "description": "What your stock is worth, and what to reorder.",
+        "description": "What your stock is worth, what to reorder, and what expires soon.",
         "layout": {"columns": 12},
         "widgets": [
             _tile("stock-value", VALUATION, 0, 0, 4, 3),
             _tile("stock-to-reorder", REORDER, 4, 0, 8, 6),
+            _tile("expiring-soon", EXPIRING_SOON, 0, 6, 12, 6),
         ],
     },
     {
@@ -818,8 +889,8 @@ def definition() -> dict[str, Any]:
                 "id": widget,
                 "meta": {"name": {"en": name}, "description": {"en": description}},
                 "module_source": (WIDGETS_DIR / f"{widget}.js").read_text(encoding="utf-8"),
-                "endpoints": [endpoint],
-                "sample_data": {endpoint: sample},
+                "endpoints": [endpoint, *MORE_READS.get(widget, {})],
+                "sample_data": {endpoint: sample, **MORE_READS.get(widget, {})},
             }
             for widget, name, description, endpoint, sample in WIDGETS
         ],

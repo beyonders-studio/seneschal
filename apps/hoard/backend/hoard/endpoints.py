@@ -10,13 +10,21 @@ who sees costs. Another plug-in calls only ``link-task``, which is public.
 
 The reports are ``hoard.reports``'s, the holds ready to check
 ``hoard.holds``'s, the production planning reads ``hoard.planning``'s, and the
-tracking writes ``hoard.tracking``'s."""
+tracking writes ``hoard.tracking``'s.
+
+A read of something the organization turned off (``hoard.api.deps.Feature``)
+answers no rows and says which is off (``off``), so its widget says so rather
+than drawing nothing. Where one widget draws several reads, each says which
+it is (``view``), even with no rows."""
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
-from hoard import holds, planning, plugin_manifest, reports, tracking
+from hoard import holds, planning, plugin_manifest, reports, sds, tracking
+from hoard.api.deps import Feature, is_on
+from hoard.records import ItemStatus
 from seneschal_core.platform import EndpointCall, EndpointHandler, organization_session
 
 
@@ -38,19 +46,89 @@ async def _valuation(call: EndpointCall) -> dict[str, Any]:
     return {"total": str(valuation.total), "currency": valuation.currency}
 
 
+async def _sds_missing(call: EndpointCall) -> dict[str, Any]:
+    """The active materials that need a safety data sheet and have none, or
+    whose newest sheet is due for review (``hoard.sds``), as the binder flags
+    them: missing first, then by name."""
+    today = date.today()
+    async with organization_session(call) as db:
+        entries = await sds.binder(db)
+        years = await sds.review_years(db)
+    flagged = sorted(
+        (
+            (not entry.missing, entry.material.name.casefold(), entry)
+            for entry in entries
+            if entry.material.status is ItemStatus.ACTIVE
+            and (entry.missing or entry.old(years, today))
+        ),
+        key=lambda each: each[:2],
+    )
+    return {
+        "material": [entry.material.name for *_, entry in flagged],
+        "problem": ["missing" if entry.missing else "due" for *_, entry in flagged],
+        "revised_on": [
+            None
+            if not entry.sheets or entry.sheets[0].revised_on is None
+            else entry.sheets[0].revised_on.isoformat()
+            for *_, entry in flagged
+        ],
+    }
+
+
+def _listed(endpoint_id: str) -> list[str]:
+    """The keys of an endpoint's returns that hold several values."""
+    declared = next(each for each in plugin_manifest.ENDPOINTS if each["id"] == endpoint_id)
+    return [entry["key"] for entry in declared["returns"] if entry.get("list")]
+
+
+def _while(feature: Feature, endpoint_id: str, handler: EndpointHandler) -> EndpointHandler:
+    """``handler``, but answering no rows and ``off`` while the organization
+    has ``feature`` off."""
+    listed = _listed(endpoint_id)
+
+    async def answer(call: EndpointCall) -> Any:
+        async with organization_session(call) as db:
+            on = await is_on(db, feature)
+        if not on:
+            return {**{key: [] for key in listed}, "off": feature.value}
+        return await handler(call)
+
+    return answer
+
+
+def _viewed(view: str, handler: EndpointHandler) -> EndpointHandler:
+    """``handler``, its answer saying it is ``view`` of its widget's reads."""
+
+    async def answer(call: EndpointCall) -> Any:
+        return {**await handler(call), "view": view}
+
+    return answer
+
+
+def _making(endpoint_id: str, handler: EndpointHandler) -> EndpointHandler:
+    return _while(Feature.MAKING, endpoint_id, handler)
+
+
 ENDPOINTS: dict[str, EndpointHandler] = {
     plugin_manifest.REORDER: _reorder,
     plugin_manifest.VALUATION: _valuation,
     plugin_manifest.WASTE: reports.waste,
-    plugin_manifest.YIELD: reports.planned_against_actual,
-    plugin_manifest.ALLERGEN_MATRIX: reports.allergen_matrix,
+    plugin_manifest.YIELD: _making(plugin_manifest.YIELD, reports.planned_against_actual),
+    plugin_manifest.ALLERGEN_MATRIX: _while(
+        Feature.SELLING, plugin_manifest.ALLERGEN_MATRIX, reports.allergen_matrix
+    ),
     plugin_manifest.HOLDS_READY: holds.ready,
-    plugin_manifest.MAKE_NEXT: planning.make_next,
-    plugin_manifest.MATERIALS_TO_ORDER: planning.materials_to_order,
-    plugin_manifest.HOURS_AHEAD: planning.hours_ahead,
-    plugin_manifest.COST_TO_MAKE: planning.cost_to_make,
-    plugin_manifest.EXPIRING_SOON: planning.expiring_soon,
-    plugin_manifest.SALES_BY_WEEK: planning.sales_by_week,
+    plugin_manifest.MAKE_NEXT: _making(plugin_manifest.MAKE_NEXT, planning.make_next),
+    plugin_manifest.MATERIALS_TO_ORDER: _making(
+        plugin_manifest.MATERIALS_TO_ORDER, planning.materials_to_order
+    ),
+    plugin_manifest.HOURS_AHEAD: _making(plugin_manifest.HOURS_AHEAD, planning.hours_ahead),
+    plugin_manifest.COST_TO_MAKE: _making(plugin_manifest.COST_TO_MAKE, planning.cost_to_make),
+    plugin_manifest.EXPIRING_SOON: _viewed("expiring", planning.expiring_soon),
+    plugin_manifest.SDS_MISSING: _viewed("sds", _sds_missing),
+    plugin_manifest.SALES_BY_WEEK: _while(
+        Feature.SELLING, plugin_manifest.SALES_BY_WEEK, planning.sales_by_week
+    ),
     plugin_manifest.LINK_TASK: tracking.link_task,
     plugin_manifest.COMPLETE_RUN: tracking.complete_run,
     plugin_manifest.RECEIVE_PURCHASE: tracking.receive_purchase,

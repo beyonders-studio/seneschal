@@ -1,6 +1,7 @@
 """A recall, written out: the lots it traces forward from (``hoard.trace``),
-the lots made from them and the shipments they reached or may have, as the
-files a regulator asks for and one a person reads.
+the lots made from them, the shipments they reached or may have, and the
+uses that used them up, as the files a regulator asks for and one a person
+reads.
 
 * **The FDA's sortable spreadsheet** is CSV in the columns, and the order, of
   the Shipping tab of the FDA's template for the Food Traceability Rule. It
@@ -9,9 +10,9 @@ files a regulator asks for and one a person reads.
 * **Canada's plain-text file** is one tab-separated file, as the Safe Food for
   Canadians Regulations ask: each lot with whom it came from or what went
   into it, then each lot provided to a business, with whom and when.
-* **The PDF** lists everything, a sale to a consumer included, and the
-  stock moved to other locations, a consignee's included, marking what only
-  may have gone.
+* **The PDF** lists everything, a sale to a consumer included, the stock
+  moved to other locations, a consignee's included, and the uses that used
+  it up, marking what only may have gone.
 
 A lot moved to another location keeps the source its lot code was given at:
 its supplier, or the location that made it.
@@ -52,6 +53,7 @@ from hoard.records import (
     RunStatus,
     Shipment,
     Unit,
+    Use,
 )
 from hoard.trace import StepKind, Trace, TraceStep
 from seneschal_core.initiative_api import InitiativeApi, InitiativeRefused
@@ -183,6 +185,7 @@ class Recall:
     #: The items consumed by the run that made each lot made, by lot.
     ingredients: dict[int, list[int]] = field(default_factory=dict)
     shipments: dict[int, tuple[Shipment, Order]] = field(default_factory=dict)
+    uses: dict[int, Use] = field(default_factory=dict)
 
     def steps(self, kind: StepKind) -> list[TraceStep]:
         """Every step of a kind, once each, in the order the traces reach them."""
@@ -197,11 +200,12 @@ class Recall:
         return found
 
     def origin(self, lot: Lot) -> Lot:
-        """The lot ``lot`` was moved from, through every transfer the traces
-        follow, or ``lot`` itself."""
+        """The lot ``lot`` was moved or opened from, through every transfer
+        and opening the traces follow, or ``lot`` itself."""
         moved_from = {
             step.made_lot_id: step.lot_id
-            for step in self.steps(StepKind.TRANSFER)
+            for kind in (StepKind.TRANSFER, StepKind.OPENING)
+            for step in self.steps(kind)
             if step.made_lot_id is not None and step.lot_id is not None
         }
         seen = {lot.id}
@@ -279,8 +283,12 @@ async def gather(db: AsyncSession, traces: list[Trace]) -> Recall:
         .where(col(Shipment.id).in_(shipment_ids))
     )
     recall.shipments = {shipment.id: (shipment, order) for shipment, order in shipped.all()}
+    use_ids = {step.record_id for step in recall.steps(StepKind.USE)}
+    used = await db.exec(select(Use).where(col(Use.id).in_(use_ids)))
+    recall.uses = {use.id: use for use in used.all()}
     location_ids = {lot.location_id for lot in recall.lots.values()}
     location_ids |= {shipment.location_id for shipment, _ in recall.shipments.values()}
+    location_ids |= {use.location_id for use in recall.uses.values()}
     location_ids |= {
         step.location_id for step in recall.steps(StepKind.TRANSFER) if step.location_id
     }
@@ -478,8 +486,9 @@ class _Pdf(FPDF):
 
 
 def pdf(recall: Recall, contacts: dict[int, Party], prepared_on: date) -> bytes:
-    """A recall to read: the lots recalled, the lots made from them, and every
-    shipment they reached or may have, a sale to a consumer included."""
+    """A recall to read: the lots recalled, the lots made from them, every
+    shipment they reached or may have, a sale to a consumer included, and
+    the uses that used them up."""
     names = _Names(recall, contacts)
     document = _Pdf()
     document.heading("Recall", 18)
@@ -576,4 +585,21 @@ def pdf(recall: Recall, contacts: dict[int, Party], prepared_on: date) -> bytes:
         shipped,
         "None",
     )
+
+    used: list[list[str]] = []
+    for step in recall.steps(StepKind.USE):
+        use = recall.uses[step.record_id]
+        name, unit = recall.items[step.item_id]
+        used.append(
+            [
+                step.dated_on.isoformat(),
+                names.place(use.location_id).name,
+                name,
+                lot_number(lot_of(step)),
+                f"{_quantity(step.quantity)} {unit}",
+                _how(step),
+            ]
+        )
+    document.heading("Used up")
+    document.rows(("Used on", "Location", "Item", "Lot", "Quantity", ""), used, "None")
     return bytes(document.output())

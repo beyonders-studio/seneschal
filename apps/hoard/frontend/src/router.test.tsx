@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { baseDetail, materialDetail, productDetail, SETTINGS } from "@/features/items/testing";
@@ -139,6 +139,38 @@ describe("Hoard's pages", () => {
     expect(screen.getByRole("link", { name: "Oolong" }).getAttribute("href")).toBe(
       "/stock/materials/5"
     );
+  });
+
+  it("/stock/lots/3 marks a lot that has expired", async () => {
+    await openSignedIn("/stock/lots/3", signedIn(), {
+      ...STOCK,
+      "GET /api/v1/lots/3": {
+        status: 200,
+        data: lotRead({ expires_on: "2026-11-01", expiry: "expired" }),
+      },
+    });
+    const heading = await screen.findByRole("heading", { level: 2, name: "Lot L-3" });
+    within(heading.parentElement as HTMLElement).getByText("Expired");
+  });
+
+  it("leaves out the tabs and pages a business has turned off", async () => {
+    await openSignedIn("/stock", signedIn(), {
+      ...STOCK,
+      "GET /api/v1/settings": { status: 200, data: { making: false, selling: false } },
+    });
+    await screen.findByText("No materials yet");
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "Bases" })).toBeNull());
+    expect(screen.queryByRole("tab", { name: "Products" })).toBeNull();
+    screen.getByRole("tab", { name: "Purchases" });
+  });
+
+  it("Production says it isn't used where the business doesn't make things", async () => {
+    await openSignedIn("/production/runs", signedIn({ page: "production" }), {
+      ...STOCK,
+      "GET /api/v1/settings": { status: 200, data: { making: false } },
+    });
+    await screen.findByText("Production isn't used here");
+    expect(screen.queryByRole("tab", { name: "Runs" })).toBeNull();
   });
 
   it("Stock opens on its materials, and its tabs move between records", async () => {

@@ -26,6 +26,9 @@ const OOLONG = materialDetail({
       notes: null,
       balance: "10.000000",
       on_hold: false,
+      expiry: null,
+      opened_on: null,
+      opened_from_id: null,
       properties: [],
     },
   ],
@@ -62,6 +65,33 @@ describe("MaterialPage", () => {
     screen.getByText("g of 250 g");
     await screen.findByText(/Added by Ada/);
     expect(screen.queryByText("Average cost")).toBeNull();
+  });
+
+  it("marks the lots that expire soon or have expired", async () => {
+    const lot = OOLONG.lots[0];
+    await openSignedIn("/stock/materials/5", signedIn(), {
+      ...opened,
+      "GET /api/v1/materials/5": {
+        status: 200,
+        data: {
+          ...OOLONG,
+          warn_days: 14,
+          lots: [
+            { ...lot, expires_on: "2026-12-01", expiry: "expiring" },
+            { ...lot, id: 2, number: "L-43", expires_on: "2026-11-01", expiry: "expired" },
+            { ...lot, id: 3, number: "L-44", expires_on: "2027-06-01" },
+          ],
+        },
+      },
+    });
+
+    const [, lots] = await screen.findAllByRole("table");
+    const row = (number: string) => within(lots).getByText(number).closest("tr") as HTMLElement;
+    await within(lots).findByText("L-42");
+    within(row("L-42")).getByText("Expires soon");
+    within(row("L-43")).getByText("Expired");
+    expect(within(row("L-44")).queryByText(/Expire/)).toBeNull();
+    screen.getByText("14 days ahead");
   });
 
   it("shows what consignees hold and moves stock to another location", async () => {

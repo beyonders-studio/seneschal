@@ -19,9 +19,11 @@ import type {
 
 import type {
   ReadCostOfGoodsReportParams,
+  ReadDrawnAgainstCountedReportParams,
   ReadMassBalanceReportParams,
   ReportBalanceRow,
   ReportCostOfGoods,
+  ReportDrawnAgainstCounted,
   ReportReorderRow,
   ReportValuation,
 } from "../hoard.schemas";
@@ -607,6 +609,162 @@ export function useReadMassBalanceReport<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getReadMassBalanceReportQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * Each item uses drew from ``start`` to ``end``, both days included:
+ * what they drew, what stocktakes found missing and what was thrown away by
+ * hand over the same days, at every location, by name.
+ * @summary Read Drawn Against Counted Report
+ */
+export const readDrawnAgainstCountedReport = (
+  params: ReadDrawnAgainstCountedReportParams,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<ReportDrawnAgainstCounted[]>(
+    { url: `/api/v1/reports/drawn-against-counted`, method: "GET", params, signal },
+    options
+  );
+};
+
+export const getReadDrawnAgainstCountedReportQueryKey = (
+  params?: ReadDrawnAgainstCountedReportParams
+) => {
+  return [`/api/v1/reports/drawn-against-counted`, ...(params ? [params] : [])] as const;
+};
+
+export const getReadDrawnAgainstCountedReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>,
+  TError = ErrorType<void>,
+>(
+  params: ReadDrawnAgainstCountedReportParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getReadDrawnAgainstCountedReportQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>> = ({
+    signal,
+  }) => readDrawnAgainstCountedReport(params, requestOptions, signal);
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ReadDrawnAgainstCountedReportQueryResult = NonNullable<
+  Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>
+>;
+export type ReadDrawnAgainstCountedReportQueryError = ErrorType<void>;
+
+/**
+ * Each item uses drew from ``start`` to ``end``, both days included:
+ * what they drew, what stocktakes found missing and what was thrown away by
+ * hand over the same days, at every location, by name.
+ * @summary Read Drawn Against Counted Report
+ */
+export function useReadDrawnAgainstCountedReport<
+  TData = Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>,
+  TError = ErrorType<void>,
+>(
+  params: ReadDrawnAgainstCountedReportParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>,
+          TError,
+          Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Each item uses drew from ``start`` to ``end``, both days included:
+ * what they drew, what stocktakes found missing and what was thrown away by
+ * hand over the same days, at every location, by name.
+ * @summary Read Drawn Against Counted Report
+ */
+export function useReadDrawnAgainstCountedReport<
+  TData = Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>,
+  TError = ErrorType<void>,
+>(
+  params: ReadDrawnAgainstCountedReportParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>,
+          TError,
+          Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Each item uses drew from ``start`` to ``end``, both days included:
+ * what they drew, what stocktakes found missing and what was thrown away by
+ * hand over the same days, at every location, by name.
+ * @summary Read Drawn Against Counted Report
+ */
+export function useReadDrawnAgainstCountedReport<
+  TData = Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>,
+  TError = ErrorType<void>,
+>(
+  params: ReadDrawnAgainstCountedReportParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Each item uses drew from ``start`` to ``end``, both days included:
+ * what they drew, what stocktakes found missing and what was thrown away by
+ * hand over the same days, at every location, by name.
+ * @summary Read Drawn Against Counted Report
+ */
+export function useReadDrawnAgainstCountedReport<
+  TData = Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>,
+  TError = ErrorType<void>,
+>(
+  params: ReadDrawnAgainstCountedReportParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof readDrawnAgainstCountedReport>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getReadDrawnAgainstCountedReportQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

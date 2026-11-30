@@ -20,7 +20,9 @@ import { CureDaysField, days } from "@/features/items/CureDaysField";
 import { orNull } from "@/features/items/format";
 import { IdSelect } from "@/features/items/IdSelect";
 import { StatusField } from "@/features/items/ItemList";
+import { OpenDaysField } from "@/features/items/OpenDaysField";
 import { TypePicker } from "@/features/items/TypePicker";
+import { WarnDaysField } from "@/features/items/WarnDaysField";
 import { PRODUCTS } from "@/features/products/fields";
 import {
   changedInStore,
@@ -96,6 +98,8 @@ function ProductForm({
   const [lowStockLimit, setLowStockLimit] = useState(product?.low_stock_limit ?? "");
   const [defaultPrice, setDefaultPrice] = useState(product?.default_price ?? "");
   const [cureDays, setCureDays] = useState(product?.cure_days?.toString() ?? "");
+  const [warnDays, setWarnDays] = useState(product?.warn_days?.toString() ?? "");
+  const [openDays, setOpenDays] = useState(product?.open_days?.toString() ?? "");
   const [traceabilityList, setTraceabilityList] = useState(product?.traceability_list ?? false);
   const [rinseOff, setRinseOff] = useState(product?.rinse_off ?? false);
   const listedIn = useListedIn();
@@ -133,6 +137,8 @@ function ProductForm({
       category_id: categoryId,
       low_stock_limit: orNull(lowStockLimit),
       cure_days: days(cureDays),
+      warn_days: days(warnDays),
+      open_days: days(openDays),
       traceability_list: traceabilityList,
       rinse_off: rinseOff,
       ...(seesCosts ? { default_price: orNull(defaultPrice) } : {}),
@@ -174,6 +180,8 @@ function ProductForm({
               onChange={(event) => setLowStockLimit(event.target.value)}
             />
           </Field>
+          <WarnDaysField value={warnDays} onChange={setWarnDays} />
+          <OpenDaysField value={openDays} onChange={setOpenDays} />
           {seesCosts && (
             <Field label={t("products.defaultPrice")}>
               <Input

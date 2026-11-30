@@ -9,8 +9,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 const LINK = "underline-offset-4 hover:underline";
 
-/** The run, order or purchase a step is, opening its page; or the transfer,
- *  by the location it moved to. */
+/** The run, order, purchase or use a step is, opening its page;
+ *  the transfer, by the location it moved to; or an opening. */
 function StepRecord({ step }: { step: TraceStepRead }) {
   const { t } = useTranslation("trace");
   const { location } = useMovementLabels();
@@ -38,7 +38,13 @@ function StepRecord({ step }: { step: TraceStepRead }) {
         {label}
       </Link>
     );
-  if (step.kind === "transfer" || step.order_id === null) return label;
+  if (step.kind === "use")
+    return (
+      <Link to="/stock/uses/$useId" params={{ useId: String(step.record_id) }} className={LINK}>
+        {label}
+      </Link>
+    );
+  if (step.kind === "transfer" || step.kind === "opening" || step.order_id === null) return label;
   return (
     <Link to="/orders/$orderId" params={{ orderId: String(step.order_id) }} className={LINK}>
       {label}

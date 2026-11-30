@@ -26,7 +26,14 @@ from hoard import stock
 from hoard.api import items
 from hoard.api.deps import SeesCostsDep
 from hoard.api.properties import HoardPropertySummary, values_of
-from hoard.api.settings import SettingsError, found, refused_as, require_references, type_of
+from hoard.api.settings import (
+    SettingsError,
+    WarnDays,
+    found,
+    refused_as,
+    require_references,
+    type_of,
+)
 from hoard.api.shapes import Page, PageDep
 from hoard.records import AutoManufacture, Base, CategoryKind, Item, ItemStatus, RecordKind
 from seneschal_core.api import OrganizationSessionDep, WriteSessionDep, refuse
@@ -69,6 +76,12 @@ class BaseRead(BaseModel):
     #: The unit stock is counted in.
     tracking_unit_id: int
     low_stock_limit: Decimal | None
+    #: How many days before one of its lots expires it is flagged as expiring
+    #: soon; null takes its category's.
+    warn_days: int | None
+    #: How many days a lot of it keeps once opened; null for no limit beyond
+    #: its expiry (``hoard.opening``).
+    open_days: int | None
     category_id: int | None
     #: Its type, which decides the page it is shown on.
     type_id: int
@@ -102,6 +115,10 @@ class BaseWrite(BaseModel):
     gtin: items.OptionalText = None
     tracking_unit_id: int
     low_stock_limit: items.Amount | None = None
+    #: Left as it is unless sent; null takes its category's.
+    warn_days: WarnDays | None = None
+    #: Left as it is unless sent; null for no limit beyond a lot's expiry.
+    open_days: items.OpenDays | None = None
     category_id: int | None = None
     #: Its type: as it is made, its category's default type unless sent, and
     #: its kind's default without one; left as it is unless sent.
@@ -154,8 +171,8 @@ async def write_base(db: AsyncSession, base: Base, body: BaseWrite) -> None:
     await require_references(db, kind=CategoryKind.BASE, units=(body.tracking_unit_id,))
     if base.id is not None:
         await items.require_tracking_unit(db, base.id, base.tracking_unit_id, body.tracking_unit_id)
-    unsent = {"auto_manufacture"} - body.model_fields_set
-    made = body.auto_manufacture if not unsent else base.auto_manufacture
+    unsent = {"auto_manufacture", "warn_days", "open_days"} - body.model_fields_set
+    made = base.auto_manufacture if "auto_manufacture" in unsent else body.auto_manufacture
     if body.cure_days and made not in (None, AutoManufacture.OFF):
         raise refuse(status.HTTP_409_CONFLICT, BaseError.AUTO_MANUFACTURE_CURES)
     gtin = await items.gtin_written(db, body, base)

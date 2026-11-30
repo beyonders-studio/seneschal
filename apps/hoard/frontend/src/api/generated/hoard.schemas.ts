@@ -55,6 +55,8 @@ export const AdjustmentKind = {
   shipment: "shipment",
   return: "return",
   transfer: "transfer",
+  opening: "opening",
+  use: "use",
 } as const;
 
 export interface AdjustmentRead {
@@ -174,6 +176,8 @@ export interface BaseCreate {
   gtin?: string | null;
   tracking_unit_id: number;
   low_stock_limit?: number | string | null;
+  warn_days?: number | null;
+  open_days?: number | null;
   category_id?: number | null;
   type_id?: number | null;
   cure_days?: number | null;
@@ -216,6 +220,7 @@ export const RecipeOutput = {
   variation: "variation",
   base: "base",
   bundle: "bundle",
+  kit: "kit",
 } as const;
 
 export type ItemUsedInAttributes = { [key: string]: string };
@@ -248,6 +253,16 @@ export interface ItemStockRead {
   could_make: string | null;
   last_stocktake: string | null;
 }
+
+/**
+ * Where a lot stands against its expiry, when it is near or past.
+ */
+export type Expiry = (typeof Expiry)[keyof typeof Expiry];
+
+export const Expiry = {
+  expiring: "expiring",
+  expired: "expired",
+} as const;
 
 /**
  * One of a select's options: its value, which records keep, and its label.
@@ -500,6 +515,9 @@ export interface ItemLotRead {
   notes: string | null;
   balance: string;
   on_hold: boolean;
+  expiry: Expiry | null;
+  opened_on: string | null;
+  opened_from_id: number | null;
   properties: HoardPropertySummary[];
 }
 
@@ -531,6 +549,8 @@ export interface BaseDetail {
   gtin: string | null;
   tracking_unit_id: number;
   low_stock_limit: string | null;
+  warn_days: number | null;
+  open_days: number | null;
   category_id: number | null;
   type_id: number;
   cure_days: number | null;
@@ -549,6 +569,8 @@ export interface BaseRead {
   gtin: string | null;
   tracking_unit_id: number;
   low_stock_limit: string | null;
+  warn_days: number | null;
+  open_days: number | null;
   category_id: number | null;
   type_id: number;
   cure_days: number | null;
@@ -573,6 +595,8 @@ export interface BaseWrite {
   gtin?: string | null;
   tracking_unit_id: number;
   low_stock_limit?: number | string | null;
+  warn_days?: number | null;
+  open_days?: number | null;
   category_id?: number | null;
   type_id?: number | null;
   cure_days?: number | null;
@@ -847,8 +871,19 @@ export interface DocumentBackupPeriod {
 }
 
 /**
- * A file to link, and the one lot, product, material, base or production
- * run it is linked to.
+ * What a linked file is to its record, where Hoard reads it as more than
+ * a document.
+ */
+export type DocumentRole = (typeof DocumentRole)[keyof typeof DocumentRole];
+
+export const DocumentRole = {
+  sds: "sds",
+} as const;
+
+/**
+ * A file to link, the one lot, product, material, base or production run
+ * it is linked to, and what it is to it: a material's safety data sheet,
+ * with the date it was revised, or a document.
  */
 export interface DocumentCreate {
   file_id: number;
@@ -857,6 +892,8 @@ export interface DocumentCreate {
   material_id?: number | null;
   base_id?: number | null;
   run_id?: number | null;
+  role?: DocumentRole | null;
+  revised_on?: string | null;
 }
 
 /**
@@ -867,8 +904,19 @@ export interface DocumentRead {
   file_id: number;
   name: string | null;
   file_type: string | null;
+  role: DocumentRole | null;
+  revised_on: string | null;
   created_at: string;
   created_by: string | null;
+}
+
+/**
+ * What a linked file is to its record, and when a safety data sheet was
+ * revised: each left as it is unless sent, and cleared with null.
+ */
+export interface DocumentUpdate {
+  role?: DocumentRole | null;
+  revised_on?: string | null;
 }
 
 export type ExportFormat = (typeof ExportFormat)[keyof typeof ExportFormat];
@@ -1549,6 +1597,67 @@ export interface JobRead {
 }
 
 /**
+ * What a line costs.
+ */
+export interface RecipeLineCost {
+  amount: string | null;
+  last_known: boolean;
+}
+
+export interface RecipeLineRead {
+  item: AdjustmentItem;
+  unit_id: number | null;
+  written: string;
+  amount: string;
+  ratio: string;
+  tracking_unit_id: number | null;
+  quantity: string;
+  percent: string | null;
+  on_hand: string;
+  cost: RecipeLineCost | null;
+}
+
+/**
+ * What a recipe's batches cost.
+ */
+export interface RecipeCost {
+  labour: string | null;
+  total: string;
+  incomplete: boolean;
+  unit_cost: string;
+}
+
+export interface KitRead {
+  id: number;
+  name: string;
+  notes: string | null;
+  status: ItemStatus;
+  lines: RecipeLineRead[];
+  cost: RecipeCost | null;
+}
+
+export interface RecipeLineWriteInput {
+  item_id: number;
+  written: number | string;
+  unit_id?: number | null;
+}
+
+/**
+ * A whole kit: an update replaces every field and line.
+ */
+export interface KitWrite {
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
+  name: string;
+  notes?: string | null;
+  status?: ItemStatus;
+  /** @maxItems 200 */
+  lines?: RecipeLineWriteInput[];
+}
+
+/**
  * The item a listing sells, or null to unlink it.
  */
 export interface ListingLink {
@@ -1611,6 +1720,14 @@ export interface LotHoldRead {
 }
 
 /**
+ * Some of a lot opened, into a lot of its own.
+ */
+export interface LotOpen {
+  quantity: number | string;
+  opened_on?: string | null;
+}
+
+/**
  * A lot, with what it is a lot of and its open hold.
  */
 export interface LotRead {
@@ -1626,11 +1743,16 @@ export interface LotRead {
   notes: string | null;
   balance: string;
   on_hold: boolean;
+  expiry: Expiry | null;
+  opened_on: string | null;
+  opened_from_id: number | null;
   properties: HoardPropertySummary[];
   item: AdjustmentItem;
   product_id: number | null;
   purchase_line_id: number | null;
   hold: LotHoldRead | null;
+  open_days: number | null;
+  opening_undoable: boolean;
 }
 
 /**
@@ -1676,6 +1798,9 @@ export interface MaterialCreate {
   purchase_conversion?: number | string;
   unit_weight?: number | string | null;
   low_stock_limit?: number | string | null;
+  warn_days?: number | null;
+  open_days?: number | null;
+  needs_sds?: boolean | null;
   category_id?: number | null;
   type_id?: number | null;
   supplier_contact_id?: number | null;
@@ -1716,6 +1841,9 @@ export interface MaterialDetail {
   purchase_conversion: string;
   unit_weight: string | null;
   low_stock_limit: string | null;
+  warn_days: number | null;
+  open_days: number | null;
+  needs_sds: boolean | null;
   category_id: number | null;
   type_id: number;
   supplier_contact_id: number | null;
@@ -1724,6 +1852,8 @@ export interface MaterialDetail {
   notes: string | null;
   properties: HoardPropertySummary[];
   picture_id: number | null;
+  sds_needed: boolean;
+  sds_missing: boolean;
 }
 
 export interface MaterialRead {
@@ -1738,6 +1868,9 @@ export interface MaterialRead {
   purchase_conversion: string;
   unit_weight: string | null;
   low_stock_limit: string | null;
+  warn_days: number | null;
+  open_days: number | null;
+  needs_sds: boolean | null;
   category_id: number | null;
   type_id: number;
   supplier_contact_id: number | null;
@@ -1766,6 +1899,9 @@ export interface MaterialWrite {
   purchase_conversion?: number | string;
   unit_weight?: number | string | null;
   low_stock_limit?: number | string | null;
+  warn_days?: number | null;
+  open_days?: number | null;
+  needs_sds?: boolean | null;
   category_id?: number | null;
   type_id?: number | null;
   supplier_contact_id?: number | null;
@@ -1998,6 +2134,8 @@ export interface ProductRead {
   category_id: number | null;
   type_id: number;
   low_stock_limit: string | null;
+  warn_days: number | null;
+  open_days: number | null;
   on_hand: string;
   default_price: string | null;
   auto_manufacture: AutoManufacture | null;
@@ -2030,37 +2168,6 @@ export interface PurchaseSummary {
 export interface PagePurchaseSummary {
   items: PurchaseSummary[];
   total: number;
-}
-
-/**
- * What a line costs.
- */
-export interface RecipeLineCost {
-  amount: string | null;
-  last_known: boolean;
-}
-
-export interface RecipeLineRead {
-  item: AdjustmentItem;
-  unit_id: number | null;
-  written: string;
-  amount: string;
-  ratio: string;
-  tracking_unit_id: number | null;
-  quantity: string;
-  percent: string | null;
-  on_hand: string;
-  cost: RecipeLineCost | null;
-}
-
-/**
- * What a recipe's batches cost.
- */
-export interface RecipeCost {
-  labour: string | null;
-  total: string;
-  incomplete: boolean;
-  unit_cost: string;
 }
 
 export type RecipeReadAttributes = { [key: string]: string };
@@ -2189,6 +2296,27 @@ export interface PageStorePushRead {
   total: number;
 }
 
+export interface UseKitRead {
+  kit_id: number;
+  name: string;
+  count: number;
+}
+
+export interface UseSummary {
+  id: number;
+  dated_on: string;
+  location_id: number;
+  member_ref: string | null;
+  notes: string | null;
+  kits: UseKitRead[];
+  drawn: number;
+}
+
+export interface PageUseSummary {
+  items: UseSummary[];
+  total: number;
+}
+
 /**
  * Which lot of a category's items goes first: the lot pickers are steered
  * to, and the lot a draw nobody recorded is assumed to take.
@@ -2314,6 +2442,8 @@ export interface ProductDetail {
   category_id: number | null;
   type_id: number;
   low_stock_limit: string | null;
+  warn_days: number | null;
+  open_days: number | null;
   on_hand: string;
   default_price: string | null;
   auto_manufacture: AutoManufacture | null;
@@ -2384,6 +2514,8 @@ export interface ProductWrite {
   category_id?: number | null;
   type_id?: number | null;
   low_stock_limit?: number | string | null;
+  warn_days?: number | null;
+  open_days?: number | null;
   default_price?: number | string | null;
   auto_manufacture?: AutoManufacture | null;
   cure_days?: number | null;
@@ -2436,6 +2568,7 @@ export interface PurchaseLineRead {
   landed_cost?: string | null;
   received_on: string | null;
   lot: PurchaseLot | null;
+  sds_missing?: boolean;
 }
 
 /**
@@ -2497,12 +2630,6 @@ export interface PurchaseUpdate {
   discount?: number | string | null;
   shipping?: number | string | null;
   tax?: number | string | null;
-}
-
-export interface RecipeLineWriteInput {
-  item_id: number;
-  written: number | string;
-  unit_id?: number | null;
 }
 
 /**
@@ -2617,7 +2744,7 @@ export interface ReportBalanceRow {
 
 /**
  * What the goods cost over a period, in the organization's currency:
- * opening + starting + purchases − personal use − closing.
+ * opening + starting + purchases − personal use − supplies used − closing.
  */
 export interface ReportCostOfGoods {
   currency: string;
@@ -2625,10 +2752,24 @@ export interface ReportCostOfGoods {
   starting: string;
   purchases: string;
   personal_use: string;
+  supplies_used: string;
   closing: string;
   cost_of_goods: string;
   shipped: string;
   uncosted_runs: number;
+}
+
+/**
+ * One item's use over a period, in its tracking unit: what uses drew,
+ * against what stocktakes found missing. What is missing is what was used
+ * beyond what uses recorded, wasted unrecorded, or lost.
+ */
+export interface ReportDrawnAgainstCounted {
+  item: AdjustmentItem;
+  tracking_unit_id: number | null;
+  drawn: string;
+  missing: string;
+  discarded: string;
 }
 
 /**
@@ -2907,6 +3048,42 @@ export interface ScanRead {
 }
 
 /**
+ * One of a material's safety data sheets.
+ */
+export interface SdsSheetRead {
+  id: number;
+  file_id: number;
+  name: string | null;
+  revised_on: string | null;
+}
+
+/**
+ * A material in the binder.
+ */
+export interface SdsEntryRead {
+  material_id: number;
+  name: string;
+  status: ItemStatus;
+  category_id: number | null;
+  tracking_unit_id: number;
+  needed: boolean;
+  missing: boolean;
+  old: boolean;
+  on_hand: string;
+  stocked_at: number[];
+  sheets: SdsSheetRead[];
+}
+
+/**
+ * Every material that needs a sheet or has one, active ones first.
+ */
+export interface SdsBinderRead {
+  review_years: number | null;
+  named: boolean;
+  entries: SdsEntryRead[];
+}
+
+/**
  * A stretch of a snippet, and whether it is a word the query matched.
  */
 export interface SnippetPart {
@@ -2956,6 +3133,8 @@ export interface SettingsCategoryCreate {
   picking?: Picking;
   lot_scan?: LotScan;
   default_type_id?: number | null;
+  warn_days?: number | null;
+  needs_sds?: boolean;
 }
 
 export interface SettingsCategoryRead {
@@ -2965,18 +3144,23 @@ export interface SettingsCategoryRead {
   picking: Picking;
   lot_scan: LotScan;
   default_type_id: number | null;
+  warn_days: number | null;
+  needs_sds: boolean;
 }
 
 /**
- * The category's name, picking rule and default type: each left as it is
- * unless sent, the default type cleared with null. A new default type
- * changes no record's.
+ * The category's name, picking rule, default type, warning days and
+ * whether its materials need a safety data sheet: each left as it is unless
+ * sent, the default type and the warning days cleared with null. A new
+ * default type changes no record's.
  */
 export interface SettingsCategoryUpdate {
   name?: string | null;
   picking?: Picking | null;
   lot_scan?: LotScan | null;
   default_type_id?: number | null;
+  warn_days?: number | null;
+  needs_sds?: boolean | null;
 }
 
 export interface SettingsLocationCreate {
@@ -3007,11 +3191,17 @@ export interface SettingsRead {
   currency: string;
   base_word: string | null;
   recipe_word: string | null;
+  kit_word: string | null;
   auto_manufacture: AutoManufacture;
   regimes: Regime[];
   labour_rate: string | null;
   overhead: string | null;
   purchase_tax_in_cost: boolean;
+  warn_days: number;
+  making: boolean;
+  selling: boolean;
+  kits: boolean;
+  sds_review_years: number | null;
 }
 
 export interface SettingsReasonRead {
@@ -3041,6 +3231,7 @@ export const TypeShape = {
   made: "made",
   bought: "bought",
   bundle: "bundle",
+  chemical: "chemical",
 } as const;
 
 export interface SettingsTypeCreate {
@@ -3088,7 +3279,7 @@ export interface SettingsUnitWrite {
 
 /**
  * The settings to change: each left as it is unless sent. The words for
- * a base and a recipe, the labour rate and the overhead may be cleared with
+ * a base, a recipe and a kit, the labour rate and the overhead may be cleared with
  * null; the labour rate, the overhead and whether purchase tax counts in
  * cost are refused from a member who doesn't see costs.
  */
@@ -3096,23 +3287,42 @@ export interface SettingsUpdate {
   currency?: string | null;
   base_word?: string | null;
   recipe_word?: string | null;
+  kit_word?: string | null;
   auto_manufacture?: AutoManufacture | null;
   regimes?: Regime[] | null;
   labour_rate?: number | string | null;
   overhead?: number | string | null;
   purchase_tax_in_cost?: boolean | null;
+  warn_days?: number | null;
+  making?: boolean | null;
+  selling?: boolean | null;
+  kits?: boolean | null;
+  sds_review_years?: number | null;
 }
 
 export type SetupAddWords = { [key: string]: string };
 
+export type SetupAddAnswers = { [key: string]: boolean };
+
 export interface SetupAdd {
   words: SetupAddWords;
+  answers?: SetupAddAnswers;
+}
+
+/**
+ * A question a setup asks, yes or no, before it is added.
+ */
+export interface SetupQuestionRead {
+  key: string;
+  default: boolean;
+  after: string | null;
 }
 
 export interface SetupRead {
   key: string;
   added: boolean;
   words: string[];
+  questions: SetupQuestionRead[];
 }
 
 export interface SetupsRead {
@@ -3210,6 +3420,8 @@ export const StepKind = {
   shipment: "shipment",
   purchase: "purchase",
   transfer: "transfer",
+  opening: "opening",
+  use: "use",
 } as const;
 
 export interface StocktakeCreate {
@@ -3609,6 +3821,106 @@ export interface UnitConversion {
   factor: string | null;
 }
 
+/**
+ * More of an item than usual, or a one-off.
+ */
+export interface UseExtraWrite {
+  item_id: number;
+  quantity: number | string;
+  unit_id?: number | null;
+}
+
+export interface UseKitWrite {
+  kit_id: number;
+  /**
+   * @minimum 1
+   * @maximum 100000
+   */
+  count: number;
+}
+
+export interface UseLot {
+  id: number;
+  number: string;
+  expires_on: string | null;
+  opened_on: string | null;
+  balance: string;
+  expiry: Expiry | null;
+}
+
+export interface UseLineRead {
+  item: AdjustmentItem;
+  kit_id: number | null;
+  quantity: string;
+  tracking_unit_id: number | null;
+  lot: UseLot | null;
+  assumed: boolean;
+}
+
+/**
+ * The lot all of an item a use draws comes from.
+ */
+export interface UseLotWrite {
+  item_id: number;
+  lot_id: number;
+}
+
+export interface UsePlan {
+  dated_on?: string | null;
+  location_id?: number | null;
+  /** @maxItems 200 */
+  kits?: UseKitWrite[];
+  /** @maxItems 200 */
+  extras?: UseExtraWrite[];
+  /** @maxItems 200 */
+  lots?: UseLotWrite[];
+}
+
+export interface UsePreviewLine {
+  item: AdjustmentItem;
+  kit_id: number | null;
+  quantity: string;
+  tracking_unit_id: number | null;
+  lot: UseLot | null;
+  assumed: boolean;
+  lots: UseLot[];
+}
+
+export interface UsePreview {
+  dated_on: string;
+  location_id: number;
+  lines: UsePreviewLine[];
+}
+
+export interface UseRead {
+  id: number;
+  dated_on: string;
+  location_id: number;
+  member_ref: string | null;
+  notes: string | null;
+  kits: UseKitRead[];
+  drawn: number;
+  initiative_id: number | null;
+  lines: UseLineRead[];
+  cost: string | null;
+}
+
+/**
+ * A whole use: a change replaces every field, and draws it again.
+ */
+export interface UseWrite {
+  dated_on?: string | null;
+  location_id?: number | null;
+  /** @maxItems 200 */
+  kits?: UseKitWrite[];
+  /** @maxItems 200 */
+  extras?: UseExtraWrite[];
+  /** @maxItems 200 */
+  lots?: UseLotWrite[];
+  member_ref?: string | null;
+  notes?: string | null;
+}
+
 export type Healthz200 = { [key: string]: string };
 
 export type Readyz200 = { [key: string]: string };
@@ -3645,19 +3957,6 @@ export type ListSettingsCategoriesParams = {
 };
 
 export type ListMaterialsParams = {
-  q?: string | null;
-  archived?: boolean;
-  type_id?: number | null;
-  /** @minimum 0 */
-  offset?: number;
-  /**
-   * @minimum 1
-   * @maximum 200
-   */
-  limit?: number;
-};
-
-export type ListProductsParams = {
   q?: string | null;
   archived?: boolean;
   type_id?: number | null;
@@ -3715,6 +4014,11 @@ export type ReadMassBalanceReportParams = {
   split_by?: number | null;
 };
 
+export type ReadDrawnAgainstCountedReportParams = {
+  start: string;
+  end: string;
+};
+
 export type ExportRecordsParams = {
   format?: ExportFormat;
 };
@@ -3738,6 +4042,34 @@ export type ListPropertiesParams = {
 
 export type ResetLayoutParams = {
   type_id?: number | null;
+};
+
+export type ReadRecallParams = {
+  lot_id?: number | null;
+  item_id?: number | null;
+  since?: string | null;
+  until?: string | null;
+};
+
+export type ExportRecallParams = {
+  format: TraceRecallFormat;
+  lot_id?: number | null;
+  item_id?: number | null;
+  since?: string | null;
+  until?: string | null;
+};
+
+export type ListDocumentsParams = {
+  lot_id?: number | null;
+  product_id?: number | null;
+  material_id?: number | null;
+  base_id?: number | null;
+  run_id?: number | null;
+};
+
+export type SearchFilesParams = {
+  /** @maxLength 200 */
+  search?: string;
 };
 
 export type ListBasesParams = {
@@ -3786,6 +4118,19 @@ export type ListRunsParams = {
   limit?: number;
 };
 
+export type ListProductsParams = {
+  q?: string | null;
+  archived?: boolean;
+  type_id?: number | null;
+  /** @minimum 0 */
+  offset?: number;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+};
+
 export type ListOrdersParams = {
   status?: OrderStatus | null;
   store_customer?: string | null;
@@ -3825,32 +4170,22 @@ export type ListListingsParams = {
   limit?: number;
 };
 
-export type ReadRecallParams = {
-  lot_id?: number | null;
-  item_id?: number | null;
-  since?: string | null;
-  until?: string | null;
+export type ListKitsParams = {
+  include_archived?: boolean;
 };
 
-export type ExportRecallParams = {
-  format: TraceRecallFormat;
-  lot_id?: number | null;
-  item_id?: number | null;
-  since?: string | null;
-  until?: string | null;
-};
-
-export type ListDocumentsParams = {
-  lot_id?: number | null;
-  product_id?: number | null;
-  material_id?: number | null;
-  base_id?: number | null;
-  run_id?: number | null;
-};
-
-export type SearchFilesParams = {
-  /** @maxLength 200 */
-  search?: string;
+export type ListUsesParams = {
+  start?: string | null;
+  end?: string | null;
+  kit_id?: number | null;
+  location_id?: number | null;
+  /** @minimum 0 */
+  offset?: number;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
 };
 
 export type CheckImportBody = {

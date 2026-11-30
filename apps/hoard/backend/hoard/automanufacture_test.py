@@ -179,3 +179,18 @@ async def test_what_a_store_order_makes_makes_the_bases_it_uses_first(
         (kit.id, 3, RunStatus.COMPLETED),
     ]
     assert (await on_hand(db, kit.id), await on_hand(db, tin.id)) == (0, -3)
+
+
+async def test_nothing_is_made_while_the_organization_doesnt_make_things(
+    db: WriteSession, main: Location, material, buy, sell
+):
+    leaf = await material("Leaf")
+    await buy((leaf, "100", "1"))
+    _, chai = await add_product(db, Product(name="Chai", auto_manufacture=AutoManufacture.ALWAYS))
+    await _made_from(db, chai, leaf, "2")
+    db.add(OrganizationSettings(organization_id=db.organization_id, making=False))
+    await db.flush()
+
+    await automanufacture.on_claimed(db, await sell((chai.id, "2", "4")))
+
+    assert await _runs(db) == []

@@ -27,7 +27,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, exists, select
 
-from hoard import codes, events, purchases, units
+from hoard import codes, events, purchases, sds, units
 from hoard.api.adjustments import (
     NOT_FOUND,
     NOTES,
@@ -99,6 +99,9 @@ class PurchaseLineRead(BaseModel):
     #: The day it arrived; none while it is on order.
     received_on: date | None
     lot: PurchaseLot | None
+    #: Whether it buys a material that needs a safety data sheet and has none
+    #: (``hoard.sds``), which receiving it asks for.
+    sds_missing: bool = False
 
 
 class PurchaseRead(BaseModel):
@@ -177,6 +180,7 @@ async def _read(db: OrganizationSession, purchase: Purchase, sees_costs: bool) -
         ).all()
     }
     landed = purchases.landed_costs(purchase, lines, tax_in_cost=await purchases.tax_in_cost(db))
+    unsheeted = await sds.missing_ids(db, ids)
     value = sum((line.purchase_quantity * line.unit_cost for line in lines), Decimal(0))
     return PurchaseRead(
         id=purchase.id,
@@ -197,6 +201,7 @@ async def _read(db: OrganizationSession, purchase: Purchase, sees_costs: bool) -
                 purchase_quantity=line.purchase_quantity,
                 tracking_quantity=line.tracking_quantity,
                 received_on=line.received_on,
+                sds_missing=line.item_id in unsheeted,
                 lot=PurchaseLot(
                     id=lot.id, number=lot.number, expires_on=lot.expires_on, notes=lot.notes
                 )

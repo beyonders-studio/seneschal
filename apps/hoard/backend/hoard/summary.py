@@ -607,7 +607,7 @@ class UsedIn:
 
 
 async def _used_in(db: AsyncSession, item_ids: list[int]) -> dict[int, list[UsedIn]]:
-    """The recipes holding each item, but bundles', oldest first."""
+    """The recipes holding each item, but bundles' and kits', oldest first."""
     holding = (
         await db.exec(
             select(Recipe)
@@ -616,6 +616,7 @@ async def _used_in(db: AsyncSession, item_ids: list[int]) -> dict[int, list[Used
                     select(RecipeLine.recipe_id).where(col(RecipeLine.item_id).in_(item_ids))
                 ),
                 col(Recipe.product_id).is_(None),
+                col(Recipe.kit_id).is_(None),
             )
             .order_by(col(Recipe.id))
         )

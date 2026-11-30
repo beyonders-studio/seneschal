@@ -22,9 +22,11 @@ import { orNull } from "@/features/items/format";
 import { IdSelect } from "@/features/items/IdSelect";
 import { StatusField } from "@/features/items/ItemList";
 import { withPicture } from "@/features/items/ItemPicture";
+import { OpenDaysField } from "@/features/items/OpenDaysField";
 import { NO_START, StartFields, startBody } from "@/features/items/start";
 import { TypePicker } from "@/features/items/TypePicker";
 import { UnitPicker } from "@/features/items/UnitPicker";
+import { WarnDaysField } from "@/features/items/WarnDaysField";
 import { useSettingsNames } from "@/features/settings/names";
 import { errorMessage } from "@/lib/errors";
 import { useSeesCosts } from "@/lib/permissions";
@@ -87,6 +89,8 @@ function BaseForm({ base, onSaved }: { base?: BaseDetail; onSaved: (base: BaseDe
   const [trackingUnitId, setTrackingUnitId] = useState(base?.tracking_unit_id ?? null);
   const [lowStockLimit, setLowStockLimit] = useState(base?.low_stock_limit ?? "");
   const [cureDays, setCureDays] = useState(base?.cure_days?.toString() ?? "");
+  const [warnDays, setWarnDays] = useState(base?.warn_days?.toString() ?? "");
+  const [openDays, setOpenDays] = useState(base?.open_days?.toString() ?? "");
   const type = useTypeChoice(BASES, base);
   // Asked for only where the base's page shows it, or once it has one.
   const places = usePagePlaces(BASES);
@@ -122,6 +126,8 @@ function BaseForm({ base, onSaved }: { base?: BaseDetail; onSaved: (base: BaseDe
       tracking_unit_id: trackingUnitId,
       low_stock_limit: orNull(lowStockLimit),
       cure_days: days(cureDays),
+      warn_days: days(warnDays),
+      open_days: days(openDays),
       ...type.body,
       ...(base ? {} : { start: startBody(start, true, seesCosts) }),
     };
@@ -175,6 +181,8 @@ function BaseForm({ base, onSaved }: { base?: BaseDetail; onSaved: (base: BaseDe
               onChange={(event) => setLowStockLimit(event.target.value)}
             />
           </Field>
+          <WarnDaysField value={warnDays} onChange={setWarnDays} />
+          <OpenDaysField value={openDays} onChange={setOpenDays} />
           <CureDaysField value={cureDays} onChange={setCureDays} />
           {base && <StatusField value={status} onChange={setStatus} />}
         </div>

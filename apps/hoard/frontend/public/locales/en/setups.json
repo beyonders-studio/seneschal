@@ -257,6 +257,92 @@
         "damaged_packaging": "Damaged packaging"
       }
     },
+    "esthetics_skin_care": {
+      "name": "Esthetics and skin care",
+      "kit_word": "treatment kit",
+      "units": {
+        "box": "Box",
+        "pack": "Pack",
+        "roll": "Roll",
+        "sleeve": "Sleeve",
+        "case": "Case"
+      },
+      "types": {
+        "back_bar": "Back-bar product",
+        "chemical": "Chemical",
+        "disposable": "Disposable",
+        "retail": "Retail product"
+      },
+      "categories": {
+        "cleansers_toners": "Cleansers and toners",
+        "exfoliants_enzymes": "Exfoliants and enzymes",
+        "peels_acids": "Peels and acids",
+        "masks": "Masks",
+        "serums_moisturizers": "Serums, moisturizers and SPF",
+        "wax_care": "Wax and pre- and post-wax care",
+        "lash_brow": "Lash and brow",
+        "disinfection_cleaning": "Disinfection and cleaning",
+        "disposables": "Disposables",
+        "sharps_blades": "Sharps and blades",
+        "retail_skin_care": "Retail skin care",
+        "retail_tools": "Retail tools and accessories"
+      },
+      "properties": {
+        "signal_word": "Signal word",
+        "pictograms": "Hazard pictograms",
+        "first_aid": "First aid",
+        "storage": "Storage",
+        "protective_equipment": "Protective equipment",
+        "professional_use_only": "Professional use only"
+      },
+      "options": {
+        "signal_word": {
+          "danger": "Danger",
+          "warning": "Warning"
+        },
+        "pictograms": {
+          "explosive": "Explosive",
+          "flammable": "Flammable",
+          "oxidizer": "Oxidizer",
+          "compressed_gas": "Gas under pressure",
+          "corrosive": "Corrosive",
+          "toxic": "Acute toxicity",
+          "harmful": "Irritant or harmful",
+          "health_hazard": "Health hazard",
+          "environment": "Hazardous to the environment"
+        }
+      },
+      "reasons": {
+        "used_in_treatment": "Used in a treatment",
+        "spoiled_after_opening": "Spoiled after opening",
+        "spilled": "Spilled",
+        "contaminated": "Contaminated",
+        "tester_demo": "Tester or demo",
+        "damaged_packaging": "Damaged packaging",
+        "pulled_for_back_bar": "Pulled for the back bar",
+        "given_as_sample": "Given as a sample"
+      },
+      "hold_reasons": {
+        "client_reaction": "Client reaction reported"
+      },
+      "kits": {
+        "classic_facial": "Classic facial",
+        "express_facial": "Express facial",
+        "chemical_peel": "Chemical peel",
+        "dermaplaning": "Dermaplaning",
+        "brow_wax_shape": "Brow wax and shape",
+        "lip_chin_wax": "Lip or chin wax",
+        "brazilian_wax": "Brazilian wax",
+        "lash_lift_tint": "Lash lift and tint"
+      },
+      "questions": {
+        "records_use": {
+          "title": "Record what each treatment uses?",
+          "hint": "List what each treatment uses as a treatment kit, then record how many of each were used each day. Hoard takes them out of stock as you go, opened bottles first, and reports what each costs in product.",
+          "yes": "Hoard starts with a kit for each of eight common treatments, and takes their supplies out of stock as you record them."
+        }
+      }
+    },
     "restaurant_bar": {
       "name": "Restaurant, café and bar",
       "units": {
@@ -319,5 +405,26 @@
   },
   "errors": {
     "SETUP_STARTED": "Hoard is set up already."
+  },
+  "wizard": {
+    "title": "Set Hoard up for {{name}}",
+    "next": "Next",
+    "back": "Back",
+    "yes": "Yes",
+    "no": "No"
+  },
+  "questions": {
+    "records_use": {
+      "title": "Record what's used up, by kit?",
+      "hint": "List what's used up together doing each piece of work as a kit, then record how many of each were used each day. Hoard takes them out of stock as you go, and reports what each costs.",
+      "yes": "Hoard starts with a kit for each common piece of work, and takes their supplies out of stock as you record them.",
+      "no": "A stocktake finds what was used. You can turn this on later in Settings."
+    },
+    "sells_retail": {
+      "title": "Do you sell retail products?",
+      "hint": "Retail stock is kept apart from what you use: its own categories, flagged earlier before they expire so there's time to sell them, and Orders for anything you sell online. What sells at your till is found by counting the shelf.",
+      "yes": "Hoard adds retail categories and turns on Orders.",
+      "no": "Hoard keeps only what you use."
+    }
   }
 }

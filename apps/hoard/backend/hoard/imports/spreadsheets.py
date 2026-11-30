@@ -488,7 +488,10 @@ async def _held(db: AsyncSession, plugin: Plugin, community_ref: str, suppliers:
             record_id = getattr(value, column)
             if record_id is not None:
                 values[kind].setdefault(record_id, {})[value.definition_id] = value.value
-    held_recipes = list(await db.exec(select(Recipe).order_by(col(Recipe.id))))
+    # A kit's recipe is its kit's, which the spreadsheet doesn't hold.
+    held_recipes = list(
+        await db.exec(select(Recipe).where(col(Recipe.kit_id).is_(None)).order_by(col(Recipe.id)))
+    )
     named_contacts = await contacts.community_contacts(plugin, community_ref) if suppliers else []
     return _Held(
         units=await units.load(db),

@@ -25,7 +25,8 @@ and the schedules, by ``body["schedule"]``, for each synced store:
   something else (``hoard.push``);
 * ``upkeep``: each synced store's subscriptions finished, the push log
   pruned (``hoard.push``), the holds whose ready date has come noted
-  (``hoard.holds``), and the jobs finished a week ago pruned
+  (``hoard.holds``), the lots come to expire soon or expired noted
+  (``hoard.expiry``), and the jobs finished a week ago pruned
   (``seneschal_core.jobs``).
 """
 
@@ -40,7 +41,7 @@ from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import col, select
 
-from hoard import channels, holds, plugin_manifest, push, sync
+from hoard import channels, expiry, holds, plugin_manifest, push, sync
 from hoard.channels import Connected, ConnectRefused
 from hoard.records import Channel, Store, StoreNudge
 from seneschal_core import jobs
@@ -242,6 +243,7 @@ def hooks(address: str) -> dict[str, HookHandler]:
             async with write_session(call) as db:
                 await push.prune(db)
                 await holds.upkeep(db)
+                await expiry.upkeep(db)
                 await jobs.prune(db)
                 await db.commit()
         for store in stores:

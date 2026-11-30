@@ -128,3 +128,47 @@ async def test_the_backup_period_is_the_longest_the_ticked_rules_ask(
     ticked = (await client.get("/api/v1/documents/backup-period")).json()
 
     assert (none, ticked) == ({"months": None}, {"months": 60})
+
+
+async def test_a_material_links_its_safety_data_sheet_with_the_date_it_was_revised(
+    client, sign_in, db: WriteSession, material, lot, initiative_stand_in, community_ref
+):
+    acetone = await material("Acetone")
+    held = await lot(acetone.id, "A-1", "1")
+    await db.commit()
+    _files(initiative_stand_in, {50: "Acetone SDS", 51: "Invoice"})
+    initiative_stand_in.consents.add((community_ref, "member-ref"))
+    await sign_in(client)
+
+    sheet = await client.post(
+        "/api/v1/documents",
+        json={
+            "file_id": 50,
+            "material_id": acetone.id,
+            "role": "sds",
+            "revised_on": "2025-04-01",
+        },
+    )
+    on_lot = await client.post(
+        "/api/v1/documents", json={"file_id": 50, "lot_id": held.id, "role": "sds"}
+    )
+    plain = (
+        await client.post("/api/v1/documents", json={"file_id": 51, "material_id": acetone.id})
+    ).json()
+
+    assert sheet.status_code == 201
+    assert (sheet.json()["role"], sheet.json()["revised_on"]) == ("sds", "2025-04-01")
+    assert (on_lot.status_code, on_lot.json()) == (422, {"detail": "SDS_MATERIAL_ONLY"})
+    assert (plain["role"], plain["revised_on"]) == (None, None)
+
+    path = f"/api/v1/documents/{sheet.json()['id']}"
+    revised = (await client.patch(path, json={"revised_on": "2026-01-15"})).json()
+    assert (revised["role"], revised["revised_on"], revised["name"]) == (
+        "sds",
+        "2026-01-15",
+        "Acetone SDS",
+    )
+    marked = (await client.patch(f"/api/v1/documents/{plain['id']}", json={"role": "sds"})).json()
+    assert marked["role"] == "sds"
+    page = (await client.get(f"/api/v1/materials/{acetone.id}")).json()
+    assert (page["sds_needed"], page["sds_missing"]) == (False, False)

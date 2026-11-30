@@ -135,15 +135,22 @@ export const useAppIdentity = (): AppIdentity => {
   return identity;
 };
 
+/** The pages an app's bar lists outside Initiative's frame, at each level. */
+export interface BarPages {
+  initiative: BarPage[];
+  community: BarPage[];
+}
+
 /** Starts the app's session, then shows the page. */
 export function SessionGate({
   app,
-  pages,
+  usePages,
   children,
 }: {
   app: AppIdentity;
-  /** The pages its bar lists outside Initiative's frame. */
-  pages: { initiative: BarPage[]; community: BarPage[] };
+  /** The pages its bar lists outside Initiative's frame: a hook, read once
+   *  the session is ready, so it may leave out a page the app has turned off. */
+  usePages: () => BarPages;
   children: ReactNode;
 }) {
   const [mode] = useState(() =>
@@ -162,15 +169,18 @@ export function SessionGate({
   );
   return (
     <IdentityContext value={app}>
-      <PagesContext value={pages}>{content}</PagesContext>
+      <PagesContext value={usePages}>{content}</PagesContext>
     </IdentityContext>
   );
 }
 
-const PagesContext = createContext<{ initiative: BarPage[]; community: BarPage[] }>({
-  initiative: [],
-  community: [],
-});
+const PagesContext = createContext<() => BarPages>(() => ({ initiative: [], community: [] }));
+
+/** The app's bar, with the pages its hook lists where the session was opened. */
+function OwnBar({ community }: { community: boolean }) {
+  const pages = useContext(PagesContext)();
+  return <StandaloneBar pages={community ? pages.community : pages.initiative} />;
+}
 
 function FramedSession({ app, children }: { app: AppIdentity; children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ status: "connecting" });
@@ -425,18 +435,13 @@ function Session({
 }) {
   const { t } = useTranslation("app");
   const app = useAppIdentity();
-  const pages = useContext(PagesContext);
   const words = { app: app.name };
   switch (state.status) {
     case "ready":
       return (
         <SessionContext value={{ me: state.me, own }}>
           <HandheldScanner />
-          {own && (
-            <StandaloneBar
-              pages={state.me.initiative_id === null ? pages.community : pages.initiative}
-            />
-          )}
+          {own && <OwnBar community={state.me.initiative_id === null} />}
           {children}
         </SessionContext>
       );

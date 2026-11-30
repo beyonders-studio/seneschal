@@ -1,7 +1,10 @@
 """The organization's settings: its currency, the rules it keeps records for,
-what it calls a base and a recipe, what an hour of work costs, the overhead
-on what goods cost and whether purchase tax counts in it, units,
-categories with their picking rules and default types, the types of
+what it is for (making things, selling things: each turned off only while
+no run is in progress or no store connected; recording use by kit), what
+it calls a base, a recipe and a kit, what an hour of work costs, the overhead
+on what goods cost and whether purchase tax counts in it, how many days
+before a lot expires it is flagged (``hoard.expiry``), units, categories
+with their picking rules, default types and warning days, the types of
 material, base and product, locations and adjustment reasons. Every member
 reads them, but for the labour rate and the overhead, which only a member who
 sees costs reads; only a community admin changes them
@@ -33,11 +36,13 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel, col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import SelectOfScalar
 
 from hoard import purchases, stock, units
 from hoard.api.adjustments import AdjustmentError
 from hoard.api.deps import AdminDep, HoardError, SeesCostsDep
 from hoard.records import (
+    MOST_WARN_DAYS,
     SHAPES,
     AdjustmentReason,
     AutoManufacture,
@@ -49,7 +54,10 @@ from hoard.records import (
     LotScan,
     OrganizationSettings,
     Picking,
+    ProductionRun,
     Regime,
+    RunStatus,
+    Store,
     StoreLocation,
     TypeShape,
     Unit,
@@ -104,6 +112,11 @@ class SettingsError(StrEnum):
     CONSIGNEE_CONTACT = "CONSIGNEE_CONTACT"
     #: A store sells the location's stock, so it is not a consignee's.
     CONSIGNEE_MAPPED = "CONSIGNEE_MAPPED"
+    #: A store is connected, so selling stays on until it is disconnected.
+    STORE_CONNECTED = "STORE_CONNECTED"
+    #: A production run is in progress, so making stays on until it is
+    #: completed or set back.
+    RUN_IN_PROGRESS = "RUN_IN_PROGRESS"
 
 
 _READ: dict[int | str, dict[str, Any]] = {401: {"description": "NOT_AUTHENTICATED"}}
@@ -113,7 +126,7 @@ _CHANGE: dict[int | str, dict[str, Any]] = {
     404: {"description": "NOT_FOUND"},
     409: {
         "description": "NAME_TAKEN, IN_USE, MAIN_LOCATION, UNIT_STANDARD, TYPE_DEFAULT, "
-        "CONSIGNEE_MAPPED"
+        "CONSIGNEE_MAPPED, STORE_CONNECTED, RUN_IN_PROGRESS"
     },
     422: {"description": "NAME_REQUIRED, TYPE_UNKNOWN, SHAPE_UNKNOWN, CONSIGNEE_CONTACT"},
 }
@@ -131,6 +144,10 @@ class SettingsRead(BaseModel):
     #: until it is named, when pages say the word for a recipe in the reader's
     #: language.
     recipe_word: str | None
+    #: What the organization calls a kit, such as "treatment kit"; null until
+    #: it is named, when pages say the word for a kit in the reader's
+    #: language.
+    kit_word: str | None
     #: Whether a store order makes what it sells, where its product says nothing.
     auto_manufacture: AutoManufacture
     #: The rules the organization keeps records for.
@@ -142,6 +159,18 @@ class SettingsRead(BaseModel):
     overhead: Decimal | None
     #: Whether the tax paid on a purchase counts in what its lines cost.
     purchase_tax_in_cost: bool
+    #: How many days before a lot expires it is flagged as expiring soon, for
+    #: an item that neither it nor its category names.
+    warn_days: int
+    #: Whether it makes things: bases, recipes and production runs.
+    making: bool
+    #: Whether it sells things: products, orders and stores.
+    selling: bool
+    #: Whether it records what is used up, by kit.
+    kits: bool
+    #: How many years after its revision a safety data sheet is flagged as
+    #: due for review; null never flags one.
+    sds_review_years: int | None
 
 
 #: An amount of money or a percentage, never below zero.
@@ -151,25 +180,37 @@ NonNegative = Annotated[Decimal, Field(ge=0, max_digits=20, decimal_places=6)]
 COST_SETTINGS = ("labour_rate", "overhead")
 
 #: The organization's own words for what pages name, each cleared with null.
-WORDS = ("base_word", "recipe_word")
+WORDS = ("base_word", "recipe_word", "kit_word")
 
 Word = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+#: How many days before a lot expires it is flagged as expiring soon.
+WarnDays = Annotated[int, Field(ge=0, le=MOST_WARN_DAYS)]
 
 
 class SettingsUpdate(BaseModel):
     """The settings to change: each left as it is unless sent. The words for
-    a base and a recipe, the labour rate and the overhead may be cleared with
+    a base, a recipe and a kit, the labour rate and the overhead may be cleared with
     null; the labour rate, the overhead and whether purchase tax counts in
     cost are refused from a member who doesn't see costs."""
 
     currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")] | None = None
     base_word: Word | None = None
     recipe_word: Word | None = None
+    kit_word: Word | None = None
     auto_manufacture: AutoManufacture | None = None
     regimes: list[Regime] | None = None
     labour_rate: NonNegative | None = None
     overhead: NonNegative | None = None
     purchase_tax_in_cost: bool | None = None
+    warn_days: WarnDays | None = None
+    #: Turned off only while no production run is in progress.
+    making: bool | None = None
+    #: Turned off only while no store is connected.
+    selling: bool | None = None
+    kits: bool | None = None
+    #: Cleared with null, so no sheet is flagged as due for review.
+    sds_review_years: Annotated[int, Field(ge=1, le=50)] | None = None
 
 
 class SettingsUnitRead(BaseModel):
@@ -206,6 +247,12 @@ class SettingsCategoryRead(BaseModel):
     lot_scan: LotScan
     #: The type a record made in it takes, unless another is chosen.
     default_type_id: int | None
+    #: How many days before a lot of its items expires it is flagged as
+    #: expiring soon, for an item that names none; null takes the
+    #: organization's.
+    warn_days: int | None
+    #: Whether its materials need a safety data sheet, for one that doesn't say.
+    needs_sds: bool
 
 
 class SettingsCategoryCreate(BaseModel):
@@ -214,17 +261,22 @@ class SettingsCategoryCreate(BaseModel):
     picking: Picking = Picking.EARLIEST_EXPIRY
     lot_scan: LotScan = LotScan.BY_HAND
     default_type_id: int | None = None
+    warn_days: WarnDays | None = None
+    needs_sds: bool = False
 
 
 class SettingsCategoryUpdate(BaseModel):
-    """The category's name, picking rule and default type: each left as it is
-    unless sent, the default type cleared with null. A new default type
-    changes no record's."""
+    """The category's name, picking rule, default type, warning days and
+    whether its materials need a safety data sheet: each left as it is unless
+    sent, the default type and the warning days cleared with null. A new
+    default type changes no record's."""
 
     name: Name | None = None
     picking: Picking | None = None
     lot_scan: LotScan | None = None
     default_type_id: int | None = None
+    warn_days: WarnDays | None = None
+    needs_sds: bool | None = None
 
 
 class SettingsTypeRead(BaseModel):
@@ -404,11 +456,17 @@ async def update_settings(
     for name in body.model_fields_set & set(COST_SETTINGS):
         _sees_costs(sees_costs)
         changes[name] = getattr(body, name)
-    for name in body.model_fields_set & set(WORDS):
+    for name in body.model_fields_set & {*WORDS, "sds_review_years"}:
         changes[name] = getattr(body, name)
     taxed = body.purchase_tax_in_cost
     if taxed is not None:
         _sees_costs(sees_costs)
+    for turned, held, code in (
+        (body.making, _in_progress, SettingsError.RUN_IN_PROGRESS),
+        (body.selling, _connected, SettingsError.STORE_CONNECTED),
+    ):
+        if turned is False and (await db.exec(held().limit(1))).first() is not None:
+            raise refuse(status.HTTP_409_CONFLICT, code)
     retaxed = taxed is not None and taxed != settings.purchase_tax_in_cost
     settings.sqlmodel_update(changes)
     db.add(settings)
@@ -417,6 +475,16 @@ async def update_settings(
     await db.commit()
     await db.refresh(settings)
     return _settings(settings, sees_costs)
+
+
+def _in_progress() -> SelectOfScalar[int]:
+    """The production runs in progress, which keep making on."""
+    return select(ProductionRun.id).where(ProductionRun.status == RunStatus.IN_PROGRESS)
+
+
+def _connected() -> SelectOfScalar[int]:
+    """The connected stores, which keep selling on."""
+    return select(Store.id).where(col(Store.connected))
 
 
 def _settings(settings: OrganizationSettings, sees_costs: bool) -> SettingsRead:
@@ -616,7 +684,7 @@ async def update_settings_category(
     category = await found(db, Category, category_id)
     await require_references(db, kind=category.kind, type_id=body.default_type_id)
     changes = body.model_dump(exclude_none=True) | body.model_dump(
-        include={"default_type_id"} & body.model_fields_set
+        include={"default_type_id", "warn_days"} & body.model_fields_set
     )
     await _save(db, category, **changes)
     return SettingsCategoryRead.model_validate(category, from_attributes=True)

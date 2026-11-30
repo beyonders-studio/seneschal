@@ -38,7 +38,11 @@ def test_its_widgets_and_dashboards_draw_its_own_reads():
         assert set(widget["endpoints"]) <= set(reads), widget["id"]
         assert set(widget["sample_data"]) == set(widget["endpoints"]), widget["id"]
         for endpoint, sample in widget["sample_data"].items():
-            assert set(sample) == {r["key"] for r in reads[endpoint]["returns"]}, widget["id"]
+            # Every list a read answers, and only what it declares: a single
+            # value, such as ``off``, is answered only when it says something.
+            returns = reads[endpoint]["returns"]
+            listed = {r["key"] for r in returns if r.get("list")}
+            assert listed <= set(sample) <= {r["key"] for r in returns}, widget["id"]
     for dashboard in definition["dashboards"]:
         for tile in dashboard["widgets"]:
             assert tile["binding"]["endpoint_id"] in widgets[tile["type"]]["endpoints"]

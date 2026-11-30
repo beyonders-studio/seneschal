@@ -14,7 +14,7 @@ globalThis.ResizeObserver ??= class {
 
 /** What Settings reads: one of each kind of setting. */
 const SETTINGS: Record<string, Answer> = {
-  "GET /api/v1/settings": { status: 200, data: { currency: "EUR" } },
+  "GET /api/v1/settings": { status: 200, data: { currency: "EUR", warn_days: 30 } },
   "GET /api/v1/settings/units": {
     status: 200,
     data: [
@@ -25,7 +25,15 @@ const SETTINGS: Record<string, Answer> = {
   "GET /api/v1/settings/categories": {
     status: 200,
     data: [
-      { id: 2, kind: "material", name: "Tea", picking: "earliest_expiry", default_type_id: 31 },
+      {
+        id: 2,
+        kind: "material",
+        name: "Tea",
+        picking: "earliest_expiry",
+        default_type_id: 31,
+        warn_days: null,
+        needs_sds: false,
+      },
     ],
   },
   "GET /api/v1/settings/types": {
@@ -357,6 +365,131 @@ describe("Settings", () => {
     );
     const changed = asked.find((request) => request.url === "/api/v1/settings/categories/2");
     expect(JSON.parse(changed?.data ?? "")).toEqual({ picking: "first_in" });
+  });
+
+  it("lets an admin set how many days ahead lots are flagged as expiring soon", async () => {
+    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
+      ...SETTINGS,
+      "PUT /api/v1/settings": { status: 200, data: { currency: "EUR", warn_days: 45 } },
+    });
+    const days = () => screen.getByLabelText("Days ahead");
+    await waitFor(() => expect(days()).toHaveProperty("value", "30"));
+    fireEvent.change(days(), { target: { value: "45" } });
+    fireEvent.click(
+      await within(days().closest("form") as HTMLElement).findByRole("button", { name: "Save" })
+    );
+
+    await waitFor(() =>
+      expect(
+        asked.find((request) => request.method === "put" && request.url === "/api/v1/settings")
+          ?.data
+      ).toBe(JSON.stringify({ warn_days: 45 }))
+    );
+  });
+
+  it("lets an admin pick when a category's lots are flagged as expiring soon", async () => {
+    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
+      ...SETTINGS,
+      "PATCH /api/v1/settings/categories/2": {
+        status: 200,
+        data: { id: 2, kind: "material", name: "Tea", warn_days: 60 },
+      },
+    });
+
+    const choice = await screen.findByRole("combobox", {
+      name: "When Tea's lots are flagged as expiring soon",
+    });
+    expect(choice.textContent).toContain("Default (30 days ahead)");
+    fireEvent.keyDown(choice, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "60 days ahead" }));
+
+    await waitFor(() =>
+      expect(asked.some((request) => request.url === "/api/v1/settings/categories/2")).toBe(true)
+    );
+    const changed = asked.find((request) => request.url === "/api/v1/settings/categories/2");
+    expect(JSON.parse(changed?.data ?? "")).toEqual({ warn_days: 60 });
+  });
+
+  it("lets an admin turn off what this business doesn't do", async () => {
+    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
+      ...SETTINGS,
+      "PUT /api/v1/settings": {
+        status: 200,
+        data: { currency: "EUR", warn_days: 30, making: false, selling: true },
+      },
+    });
+
+    const making = await screen.findByRole("switch", { name: "Making things" });
+    expect(making.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(making);
+
+    await waitFor(() =>
+      expect(
+        asked.find((request) => request.method === "put" && request.url === "/api/v1/settings")
+          ?.data
+      ).toBe(JSON.stringify({ making: false }))
+    );
+  });
+
+  it("hides the settings of making and selling where they are off", async () => {
+    await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
+      ...SETTINGS,
+      "GET /api/v1/settings": {
+        status: 200,
+        data: { currency: "EUR", warn_days: 30, making: false, selling: false },
+      },
+    });
+
+    await screen.findByRole("heading", { name: "Material categories" });
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Product categories" })).toBeNull()
+    );
+    expect(screen.queryByRole("heading", { name: "Stores" })).toBeNull();
+  });
+
+  it("lets an admin say a category's materials need a safety data sheet", async () => {
+    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
+      ...SETTINGS,
+      "PATCH /api/v1/settings/categories/2": {
+        status: 200,
+        data: { id: 2, kind: "material", name: "Tea", needs_sds: true },
+      },
+    });
+
+    fireEvent.keyDown(
+      await screen.findByRole("combobox", {
+        name: "Whether Tea's materials need a safety data sheet",
+      }),
+      { key: "Enter" }
+    );
+    fireEvent.click(await screen.findByRole("option", { name: "Needs a safety data sheet" }));
+
+    await waitFor(() =>
+      expect(asked.some((request) => request.url === "/api/v1/settings/categories/2")).toBe(true)
+    );
+    const changed = asked.find((request) => request.url === "/api/v1/settings/categories/2");
+    expect(JSON.parse(changed?.data ?? "")).toEqual({ needs_sds: true });
+  });
+
+  it("lets an admin flag safety data sheets due for review", async () => {
+    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
+      ...SETTINGS,
+      "PUT /api/v1/settings": { status: 200, data: { currency: "EUR", sds_review_years: 3 } },
+    });
+
+    const review = await screen.findByRole("combobox", {
+      name: "Flag a safety data sheet as due for review",
+    });
+    expect(review.textContent).toContain("Never");
+    fireEvent.keyDown(review, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "3 years after its revision" }));
+
+    await waitFor(() =>
+      expect(
+        asked.find((request) => request.method === "put" && request.url === "/api/v1/settings")
+          ?.data
+      ).toBe(JSON.stringify({ sds_review_years: 3 }))
+    );
   });
 
   it("lets an admin pick the contact holding a location's address", async () => {

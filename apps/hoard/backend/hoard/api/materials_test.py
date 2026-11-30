@@ -362,3 +362,56 @@ async def test_a_material_page_shows_what_is_on_order_its_usage_and_what_uses_it
         ("50.000000", unit.id, "1.000000", None),
         ("100.000000", unit.id, "100.000000", unit.id),
     }
+
+
+async def test_a_materials_warning_days_and_days_after_opening_stay_as_they_are_unless_sent(
+    client, sign_in, db: WriteSession, unit: Unit
+):
+    await db.commit()
+    await sign_in(client)
+    body = {"name": "Jessner's peel", "tracking_unit_id": unit.id}
+    peel = (
+        await client.post("/api/v1/materials", json={**body, "warn_days": 14, "open_days": 365})
+    ).json()
+    path = f"/api/v1/materials/{peel['id']}"
+    assert (peel["warn_days"], peel["open_days"]) == (14, 365)
+
+    kept = (await client.put(path, json={**body, "notes": "Keep cool"})).json()
+    assert (kept["warn_days"], kept["open_days"]) == (14, 365)
+    cleared = (await client.put(path, json={**body, "warn_days": None, "open_days": None})).json()
+    assert (cleared["warn_days"], cleared["open_days"]) == (None, None)
+    assert (await client.put(path, json={**body, "warn_days": 3651})).status_code == 422
+    assert (await client.put(path, json={**body, "open_days": -1})).status_code == 422
+
+
+async def test_a_material_needs_a_safety_data_sheet_by_its_own_say_else_its_categorys(
+    client, sign_in, db: WriteSession, unit: Unit
+):
+    chemicals = Category(
+        organization_id=db.organization_id,
+        kind=CategoryKind.MATERIAL,
+        name="Chemicals",
+        needs_sds=True,
+    )
+    db.add(chemicals)
+    await db.commit()
+    await sign_in(client)
+    body = {"name": "Acetone", "tracking_unit_id": unit.id, "category_id": chemicals.id}
+    acetone = (await client.post("/api/v1/materials", json=body)).json()
+    path = f"/api/v1/materials/{acetone['id']}"
+
+    assert (acetone["needs_sds"], acetone["sds_needed"], acetone["sds_missing"]) == (
+        None,
+        True,
+        True,
+    )
+    exempt = (await client.put(path, json={**body, "needs_sds": False})).json()
+    assert (exempt["needs_sds"], exempt["sds_needed"], exempt["sds_missing"]) == (
+        False,
+        False,
+        False,
+    )
+    # An edit that leaves it out keeps it.
+    assert (await client.put(path, json={**body, "notes": "Flammable"})).json()[
+        "needs_sds"
+    ] is False
