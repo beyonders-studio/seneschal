@@ -2,9 +2,11 @@
 // make and made, from Hoard's `yield` endpoint, as a table. A run that made
 // less than it planned is marked. Initiative runs this in its widget sandbox,
 // which calls `render` and draws the scene it returns.
+// While the organization has making things turned off, it says so.
 
 var WORDS = {
   en: {
+    off: "Making things is turned off in Hoard's settings.",
     nothing: "No completed runs yet",
     run: "Run",
     item: "What it made",
@@ -16,6 +18,9 @@ var WORDS = {
 
 function render(data, _config, context) {
   var words = WORDS[String((context && context.locale) || "en").split("-")[0]] || WORDS.en;
+  if (data && data.values && data.values.off) {
+    return { v: 1, scene: { kind: "empty", message: words.off } };
+  }
   var rows = (data && data.rows) || [];
   if (!rows.length) return { v: 1, scene: { kind: "empty", message: words.nothing } };
   return {

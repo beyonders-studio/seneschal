@@ -6,6 +6,7 @@ import type { SetupRead } from "@/api/generated/hoard.schemas";
 import { addSetup, startBlank, useListSetups } from "@/api/generated/setups/setups";
 import { toast } from "@/components/Toaster";
 import { useChangesSettings } from "@/features/settings/NamedList";
+import { type Answers, SetupWizard } from "@/features/setups/SetupWizard";
 import { errorMessage } from "@/lib/errors";
 import { Button } from "@/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
@@ -15,18 +16,20 @@ const SOMETHING_ELSE = "something-else";
 
 /** Asks an admin, the first time Hoard is opened, which kind of business this
  *  is, and starts Hoard from that industry's setup in the admin's words: each
- *  of its keys as the `setups.<setup>.<key>` words name it. "Something else"
- *  starts blank. Once answered, or once the organization has a unit or a
- *  setup, it is not asked again. Everything a setup adds shows elsewhere, so
- *  every read is refreshed after. */
+ *  of its keys as the `setups.<setup>.<key>` words name it. A setup that asks
+ *  questions asks them first, in a wizard (`SetupWizard`), and is added as
+ *  they were answered. "Something else" starts blank. Once answered, or once
+ *  the organization has a unit or a setup, it is not asked again. Everything
+ *  a setup adds shows elsewhere, so every read is refreshed after. */
 export function IndustryPicker() {
   const { t } = useTranslation("setups");
   const queryClient = useQueryClient();
   const changes = useChangesSettings();
   const offered = useListSetups({ query: { enabled: changes } }).data;
   const [chosen, setChosen] = useState("");
+  const [asking, setAsking] = useState(false);
   const choosing = useMutation({
-    mutationFn: async (setup: SetupRead | undefined) => {
+    mutationFn: async ({ setup, answers }: { setup?: SetupRead; answers?: Answers }) => {
       if (!setup) {
         await startBlank();
         return;
@@ -35,9 +38,10 @@ export function IndustryPicker() {
         words: Object.fromEntries(
           setup.words.map((word) => [word, t(`setups.${setup.key}.${word}`)])
         ),
+        answers: answers ?? {},
       });
     },
-    onSuccess: async (_answer, setup) => {
+    onSuccess: async (_answer, { setup }) => {
       await queryClient.invalidateQueries();
       if (setup) toast.success(t("picker.addedToast", { name: t(`setups.${setup.key}.name`) }));
     },
@@ -45,6 +49,11 @@ export function IndustryPicker() {
   });
   if (!changes || !offered || offered.started) return null;
   if (offered.setups.some((setup) => setup.added)) return null;
+  const setup = offered.setups.find((each) => each.key === chosen);
+  const start = () => {
+    if (setup?.questions.length) setAsking(true);
+    else choosing.mutate({ setup });
+  };
   return (
     <section
       aria-labelledby="industry-picker"
@@ -68,14 +77,20 @@ export function IndustryPicker() {
             <SelectItem value={SOMETHING_ELSE}>{t("picker.other")}</SelectItem>
           </SelectContent>
         </Select>
-        <Button
-          disabled={!chosen}
-          pending={choosing.isPending}
-          onClick={() => choosing.mutate(offered.setups.find((setup) => setup.key === chosen))}
-        >
+        <Button disabled={!chosen} pending={choosing.isPending && !asking} onClick={start}>
           {t("picker.start")}
         </Button>
       </div>
+      {setup?.questions.length ? (
+        <SetupWizard
+          key={setup.key}
+          setup={setup}
+          open={asking}
+          onOpenChange={setAsking}
+          pending={choosing.isPending}
+          onStart={(answers) => choosing.mutate({ setup, answers })}
+        />
+      ) : null}
     </section>
   );
 }

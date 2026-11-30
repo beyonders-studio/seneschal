@@ -1,0 +1,156 @@
+{
+  "base_word": "base",
+  "recipe_word": "recipe",
+  "kit_word": "treatment kit",
+  "features": {"making": false, "selling": false},
+  "questions": [
+    {
+      "key": "records_use",
+      "default": true,
+      "yes": {
+        "features": {"kits": true},
+        "kits": [
+          "classic_facial",
+          "express_facial",
+          "chemical_peel",
+          "dermaplaning",
+          "brow_wax_shape",
+          "lip_chin_wax",
+          "brazilian_wax",
+          "lash_lift_tint"
+        ]
+      }
+    },
+    {
+      "key": "sells_retail",
+      "default": false,
+      "yes": {
+        "features": {"selling": true},
+        "types": [{"key": "retail", "kind": "product", "shape": "bought"}],
+        "categories": [
+          {
+            "key": "retail_skin_care",
+            "kinds": ["product"],
+            "picking": "earliest_expiry",
+            "type": "retail",
+            "warn_days": 90
+          },
+          {"key": "retail_tools", "kinds": ["product"], "picking": "first_in", "type": "retail"}
+        ],
+        "reasons": ["pulled_for_back_bar", "given_as_sample"]
+      }
+    }
+  ],
+  "units": ["box", "pack", "roll", "sleeve", "case"],
+  "types": [
+    {"key": "back_bar", "kind": "material", "shape": "ingredient"},
+    {"key": "chemical", "kind": "material", "shape": "chemical"},
+    {"key": "disposable", "kind": "material", "shape": "packaging"}
+  ],
+  "categories": [
+    {
+      "key": "cleansers_toners",
+      "kinds": ["material"],
+      "picking": "earliest_expiry",
+      "type": "back_bar",
+      "warn_days": 60
+    },
+    {
+      "key": "exfoliants_enzymes",
+      "kinds": ["material"],
+      "picking": "earliest_expiry",
+      "type": "back_bar",
+      "warn_days": 60
+    },
+    {
+      "key": "peels_acids",
+      "kinds": ["material"],
+      "picking": "earliest_expiry",
+      "type": "chemical",
+      "warn_days": 60,
+      "needs_sds": true
+    },
+    {
+      "key": "masks",
+      "kinds": ["material"],
+      "picking": "earliest_expiry",
+      "type": "back_bar",
+      "warn_days": 60
+    },
+    {
+      "key": "serums_moisturizers",
+      "kinds": ["material"],
+      "picking": "earliest_expiry",
+      "type": "back_bar",
+      "warn_days": 60
+    },
+    {
+      "key": "wax_care",
+      "kinds": ["material"],
+      "picking": "earliest_expiry",
+      "type": "back_bar",
+      "warn_days": 90
+    },
+    {
+      "key": "lash_brow",
+      "kinds": ["material"],
+      "picking": "earliest_expiry",
+      "type": "chemical",
+      "warn_days": 30,
+      "needs_sds": true
+    },
+    {
+      "key": "disinfection_cleaning",
+      "kinds": ["material"],
+      "picking": "earliest_expiry",
+      "type": "chemical",
+      "warn_days": 60,
+      "needs_sds": true
+    },
+    {"key": "disposables", "kinds": ["material"], "picking": "first_in", "type": "disposable"},
+    {
+      "key": "sharps_blades",
+      "kinds": ["material"],
+      "picking": "earliest_expiry",
+      "type": "disposable",
+      "warn_days": 90
+    }
+  ],
+  "properties": [
+    {
+      "key": "signal_word",
+      "kind": "material",
+      "type": "select",
+      "options": ["danger", "warning"]
+    },
+    {
+      "key": "pictograms",
+      "kind": "material",
+      "type": "multi_select",
+      "options": [
+        "explosive",
+        "flammable",
+        "oxidizer",
+        "compressed_gas",
+        "corrosive",
+        "toxic",
+        "harmful",
+        "health_hazard",
+        "environment"
+      ]
+    },
+    {"key": "first_aid", "kind": "material", "type": "text"},
+    {"key": "storage", "kind": "material", "type": "text"},
+    {"key": "protective_equipment", "kind": "material", "type": "text"},
+    {"key": "professional_use_only", "kind": "material", "type": "checkbox"}
+  ],
+  "reasons": [
+    "used_in_treatment",
+    "spoiled_after_opening",
+    "spilled",
+    "contaminated",
+    "tester_demo",
+    "damaged_packaging"
+  ],
+  "hold_reasons": ["client_reaction"]
+}

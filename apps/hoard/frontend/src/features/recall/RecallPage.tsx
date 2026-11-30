@@ -45,7 +45,7 @@ function madeLots(steps: TraceStepRead[]): TraceStepRead[] {
 }
 
 /** One recalled lot: the lots made from it, the shipments it reached and,
- *  once any was, where it was moved to. */
+ *  once any was, where it was moved to, and the uses that used it up. */
 function TraceCard({ trace }: { trace: TraceRead }) {
   const { t } = useTranslation("trace");
   const labels = useMovementLabels();
@@ -54,6 +54,9 @@ function TraceCard({ trace }: { trace: TraceRead }) {
     .filter((step) => step.kind === "shipment")
     .sort((a, b) => Number(a.assumed) - Number(b.assumed));
   const moved = trace.steps.filter((step) => step.kind === "transfer");
+  const used = trace.steps
+    .filter((step) => step.kind === "use")
+    .sort((a, b) => Number(a.assumed) - Number(b.assumed));
   return (
     <Card>
       <CardHeader>
@@ -90,6 +93,12 @@ function TraceCard({ trace }: { trace: TraceRead }) {
           <section className="flex flex-col gap-2">
             <h3 className="text-sm font-medium">{t("recall.moved")}</h3>
             <StepsTable steps={moved} />
+          </section>
+        )}
+        {used.length > 0 && (
+          <section className="flex flex-col gap-2">
+            <h3 className="text-sm font-medium">{t("recall.used")}</h3>
+            <StepsTable steps={used} />
           </section>
         )}
       </CardContent>

@@ -32,13 +32,26 @@ _CHANGE: dict[int | str, dict[str, Any]] = {
 Word = Annotated[str, Field(min_length=1, max_length=100)]
 
 
+class SetupQuestionRead(BaseModel):
+    """A question a setup asks, yes or no, before it is added."""
+
+    #: The page words it by its key, the same for every setup that asks it.
+    key: str
+    #: The answer the page offers first.
+    default: bool
+    #: The question whose yes it follows: asked only then.
+    after: str | None
+
+
 class SetupRead(BaseModel):
     key: str
     #: Whether the organization has added it.
     added: bool
-    #: The keys whose words adding it sends, which the page's locale holds
-    #: under the setup's key.
+    #: The keys whose words adding it sends, whatever the answers, which the
+    #: page's locale holds under the setup's key.
     words: list[str]
+    #: What it asks before it is added, in order.
+    questions: list[SetupQuestionRead]
 
 
 class SetupsRead(BaseModel):
@@ -52,10 +65,20 @@ class SetupsRead(BaseModel):
 class SetupAdd(BaseModel):
     #: The word for each of the setup's keys.
     words: dict[str, Word]
+    #: Each question's answer, by its key; one not given takes its default.
+    answers: dict[str, bool] = Field(default_factory=dict)
 
 
 async def _read(db: AsyncSession, setup: setups.Setup) -> SetupRead:
-    return SetupRead(key=setup.key, added=await setups.added(db, setup), words=setup.words())
+    return SetupRead(
+        key=setup.key,
+        added=await setups.added(db, setup),
+        words=setup.offered().words(),
+        questions=[
+            SetupQuestionRead(key=each.key, default=each.default, after=each.after)
+            for each in setup.questions
+        ],
+    )
 
 
 async def _read_all(db: AsyncSession) -> SetupsRead:
@@ -83,15 +106,15 @@ async def start_blank(_admin: AdminDep, db: WriteSessionDep) -> SetupsRead:
 async def add_setup(
     setup_key: str, body: SetupAdd, _admin: AdminDep, db: WriteSessionDep
 ) -> SetupRead:
-    """Add what a setup brings, once: an organization that has begun, with a
-    setup or blank, adds none."""
+    """Add what a setup brings, as its questions were answered, once: an
+    organization that has begun, with a setup or blank, adds none."""
     setup = setups.setups().get(setup_key)
     if setup is None:
         raise refuse(status.HTTP_404_NOT_FOUND, HoardError.NOT_FOUND)
     if await setups.started(db):
         raise refuse(status.HTTP_409_CONFLICT, setups.SetupError.SETUP_STARTED)
     try:
-        await setups.add(db, setup, body.words)
+        await setups.add(db, setup.answered(body.answers), body.words)
     except setups.SetupRefused as refused:
         raise refuse(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.code) from None
     await db.commit()

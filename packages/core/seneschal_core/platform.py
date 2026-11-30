@@ -61,7 +61,21 @@ class HookCall:
 class EndpointCall:
     plugin: Plugin
     claims: ContextClaims
+    #: What the caller sent, each value as Initiative checked it against the
+    #: endpoint's declaration and wrote it: as text, a whole number included.
     params: Mapping[str, Any]
+
+    def whole(self, key: str) -> int | None:
+        """``key``'s value as a whole number, written as one or as its digits;
+        None when it isn't one or wasn't sent."""
+        value = self.params.get(key)
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, int):
+            return value
+        if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+            return int(value)
+        return None
 
 
 HookHandler = Callable[[HookCall], Awaitable[Mapping[str, Any] | None]]

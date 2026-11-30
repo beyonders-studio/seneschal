@@ -15,7 +15,9 @@ import {
 import { useReadSettings } from "@/api/generated/settings/settings";
 import { today } from "@/features/adjustments/labels";
 import { useQuantity } from "@/features/items/format";
+import { DrawnAgainstCountedReport } from "@/features/reports/UsesReports";
 import { errorMessage } from "@/lib/errors";
+import { useFeatures } from "@/lib/features";
 import { useMoney } from "@/lib/money";
 import { useSeesCosts } from "@/lib/permissions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
@@ -42,11 +44,13 @@ interface Period {
 }
 
 /** Reports over a period, in Reports: what the goods cost (for those who see
- *  costs), the mass balance, and certified volume in against sold. The period
- *  runs from the first of the year to today until the reader picks another. */
+ *  costs), the mass balance, certified volume in against sold, and, where
+ *  use is recorded by kit, what uses drew against what was counted. The period runs from the first of the year to today
+ *  until the reader picks another. */
 export function CostOfGoodsSection() {
   const { t } = useTranslation("reports");
   const seesCosts = useSeesCosts();
+  const { kits } = useFeatures();
   const [end, setEnd] = useState(today);
   const [start, setStart] = useState(() => `${end.slice(0, 4)}-01-01`);
   const valid = Boolean(start && end) && start <= end;
@@ -69,6 +73,7 @@ export function CostOfGoodsSection() {
           {seesCosts && <CostOfGoodsReport start={start} end={end} />}
           <MassBalanceReport start={start} end={end} />
           <CertifiedVolumeReport start={start} end={end} />
+          {kits && <DrawnAgainstCountedReport start={start} end={end} />}
         </>
       ) : (
         <p className="text-sm text-muted-foreground">{t("period.invalid")}</p>
@@ -77,7 +82,7 @@ export function CostOfGoodsSection() {
   );
 }
 
-function Report({
+export function Report({
   title,
   description,
   actions,
@@ -104,6 +109,7 @@ function CostOfGoodsReport({ start, end }: Period) {
   const { t } = useTranslation("reports");
   const money = useMoney();
   const taxed = useReadSettings().data?.purchase_tax_in_cost;
+  const { kits } = useFeatures();
   const { data, error, isError, refetch } = useReadCostOfGoodsReport({ start, end });
 
   let body: ReactNode;
@@ -119,6 +125,9 @@ function CostOfGoodsReport({ start, end }: Period) {
       [t("costOfGoods.starting"), money(data.starting)],
       [t("costOfGoods.purchases"), money(data.purchases)],
       [t("costOfGoods.personalUse"), money(data.personal_use)],
+      ...(kits || Number(data.supplies_used) !== 0
+        ? [[t("costOfGoods.suppliesUsed"), money(data.supplies_used)] as [string, string]]
+        : []),
       [t("costOfGoods.closing"), money(data.closing)],
     ];
     body = (
@@ -142,6 +151,9 @@ function CostOfGoodsReport({ start, end }: Period) {
         <p className="text-sm text-muted-foreground">
           {t("costOfGoods.shipped", { amount: money(data.shipped) })}
         </p>
+        {Number(data.supplies_used) !== 0 && (
+          <p className="text-sm text-muted-foreground">{t("costOfGoods.suppliesHint")}</p>
+        )}
         {data.uncosted_runs > 0 && (
           <p className="text-sm text-destructive">
             {t("costOfGoods.uncosted", { count: data.uncosted_runs })}

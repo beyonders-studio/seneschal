@@ -8,6 +8,33 @@ All notable changes to Hoard are recorded here. The format follows
 
 ### Added
 
+- **A setup wizard.** The first time Hoard is opened, a kind of business that has questions asks them, one a step, before Hoard is set up: esthetics asks whether to record what each treatment uses (yes to start) and whether the studio sells retail.
+  - Selling retail adds retail categories, flagged 90 days before they expire to leave time to sell them, turns on Orders, and adds the waste reasons *pulled for the back bar* and *given as a sample*. Retail sold at the studio's own till leaves Hoard's stock when the shelf is counted.
+- **Kits, and recording what was used up.** For a business that uses up supplies while it works, such as a facial using cleanser, cotton and gloves. A kit is what one piece of work uses; the work itself, its bookings and its clients stay in the software that runs them.
+  - Turn on *Recording use by kit* in Settings › What Hoard is for, and name a kit your own way in Settings › Words.
+  - Stock › Kits lists each kit and what one uses, in any unit that converts. To those who see costs it shows what one costs.
+  - Stock › Used records what was used: tap how many of each kit were used today, or for one piece of work, and add extras such as more wax than usual. Hoard takes it out of stock straight away. Opened lots go first and expired lots last, and it shows each lot before you record, flagging one that expires soon. Choose a lot to draw from instead. Change or delete a record, and what it drew is worked out again or goes back.
+  - Reports gain *Used against counted*: what uses drew of each item against what stocktakes found missing. Cost of goods counts *supplies used up* on a line of its own, as a tax return does.
+  - A lot's trace and a recall follow stock into what used it up, and the recall PDF lists it.
+  - The esthetics setup calls a kit a treatment kit, and starts with one for each of eight common treatments, from a classic facial to a lash lift and tint. Each uses nothing until you list what it uses.
+  - An AI assistant can add kits, and preview and record what was used.
+- **Better dashboard widgets.** *Supplies to check* (formerly *Expiring soon*) can show the materials whose safety data sheet is missing or due for review instead, chosen when the tile is placed. A widget for making or selling things says so when that's turned off, rather than drawing nothing.
+- **Opened lots.** Hoard counts lots, not bottles, so opening one bottle of six keeps it apart from the rest.
+  - *Open a lot* on an item's page or a lot's page moves what you opened into a lot of its own, with the same number and the day it was opened. It's marked *Opened* on its item's page and its own, and links back to the lot it came from.
+  - Say how long a material, base or product keeps once opened, in days, weeks or months. An opened lot then expires that long after it's opened, or on the lot's own expiry if that's sooner, so it's flagged *Expires soon* and *Expired* by its own date.
+  - What's used is taken from an opened lot before anything still sealed; a shipment takes sealed lots first.
+  - A trace and a recall follow stock into the lots opened from it.
+  - Undo an opening from the opened lot's page while nothing has been used from it yet.
+  - An AI assistant can open a lot too.
+- **Safety data sheets.**
+  - Say which materials need one: per category in Settings › Categories, or on a material.
+  - Link a material's sheet from Initiative's files, with the date it was revised, in the *Safety data sheets* section of its page. A new *Chemical* type shape puts that section first and hides what an ingredient declares.
+  - Stock › Safety data sheets is the binder: every material that needs a sheet or has one, its sheets, and where it's kept. It flags a material with no sheet, and a sheet due for review once Settings › Safety data sheet reviews says how many years to allow. Print it as your binder's index.
+  - Receiving a material that needs a sheet and has none asks for one.
+  - The esthetics setup's peels, lash and brow, and disinfection categories need sheets, and its Chemical type takes the new shape.
+- **A starting setup for esthetics and skin care,** the first for a business that uses up supplies rather than making things. It turns off making and selling. It starts with back-bar, chemical and disposable types; categories from cleansers to sharps, each warning before its lots expire (30 days for lash and brow, 90 for wax); hazard details on materials (signal word, pictograms, first aid, storage, protective equipment); waste reasons such as *Used in a treatment*; and a hold reason for a client's reaction.
+- **Turn off what your business doesn't do.** Settings › What Hoard is for has two switches. *Making things* hides recipes, production runs and bases. *Selling things* hides products, orders and stores. What was recorded stays, ready if you turn it back on. While one is off, Hoard refuses changes to what it hides, and auto-manufacture makes nothing. Making stays on while a run is in progress, and selling while a store is connected. Initiative still lists the Production and Orders pages; opened, they say they aren't used here. Hoard's own bar, at its own address, leaves them out.
+- **Warnings before stock expires.** A lot is flagged *Expires soon* on its item's page and its own a set number of days before its expiry, and *Expired* once it has passed. Set the days in Settings › Expiring soon (30 until changed), per category in Settings › Categories, or on a material, base or product. Each day Hoard tells Initiative about each lot that has come to expire soon or has expired, once, as the events *Lot expiring soon* and *Lot expired*, so an automation can make a task or send a message; a lot on hold is left out. The Stock overview dashboard lists what expires soon. Lots that had already expired before this release aren't announced.
 - **Count stocktakes by lot.** Starting a stocktake, choose to count each item, every lot (a full count), or some lots (a spot check). Counting lots, each lot at the location is a row of its own, and so is an item's stock in no lot; a count adjusts that lot. Scan to count finds the row a label counts, and adds a lot found while counting. Finishing a full count sets the lots of a counted item that weren't counted to nothing.
 - **Open Hoard at its own address.** Go to Hoard's address in any browser and sign in with your Initiative account, then choose the initiative to open it in. A bar along the top lists Hoard's pages and lets you switch place or sign out. Signing out of Initiative, or losing access there, signs you out of Hoard too. Deployments set a new secret, `HOARD_SEALING_KEY`; without it, Hoard opens only inside Initiative, as before.
 - **GTINs on materials, bases and products.** Record the barcode number on what you buy or sell (a UPC, EAN or GTIN-14) beside its SKU, and search finds it by either. A product's variations each have their own, listed on the product's page. A layout that leaves the GTIN out also leaves it out of the item's form, so a business that doesn't use GTINs never sees the field.
@@ -23,6 +50,10 @@ All notable changes to Hoard are recorded here. The format follows
 
 - **The catalogue exports read as spreadsheets:** categories, types, units and suppliers by name, products with their variations, and recipes with their lines. They export as CSV only.
 - **An import carries on past a row it can't write,** such as one a store refuses, and lists it when it's done.
+
+### Fixed
+
+- **A tile's *Days back* setting is used.** Waste by reason and Planned against actual looked back 30 days whatever a tile said.
 
 ### Security
 

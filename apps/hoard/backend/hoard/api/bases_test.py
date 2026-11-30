@@ -311,3 +311,20 @@ async def test_a_base_page_shows_its_figures_and_its_history(
         "total"
     ] == 0
     assert (await client.get("/api/v1/stocktakes")).json()["items"][0]["count"] is None
+
+
+async def test_a_bases_warning_days_and_days_after_opening_stay_as_they_are_unless_sent(
+    client, sign_in, db: WriteSession, unit
+):
+    await db.commit()
+    await sign_in(client)
+    body = {"name": "Mixed tint", "tracking_unit_id": unit.id}
+    tint = (
+        await client.post("/api/v1/bases", json={**body, "warn_days": 0, "open_days": 7})
+    ).json()
+    path = f"/api/v1/bases/{tint['id']}"
+    assert (tint["warn_days"], tint["open_days"]) == (0, 7)
+
+    kept = (await client.put(path, json=body)).json()
+    assert (kept["warn_days"], kept["open_days"]) == (0, 7)
+    assert (await client.put(path, json={**body, "warn_days": None})).json()["warn_days"] is None

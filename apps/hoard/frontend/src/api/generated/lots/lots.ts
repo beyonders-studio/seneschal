@@ -4,23 +4,26 @@
  * Hoard
  * OpenAPI spec version: 0.4.0
  */
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { HTTPValidationError, LotRead } from "../hoard.schemas";
+import type { HTTPValidationError, LotOpen, LotRead } from "../hoard.schemas";
 
 import { apiMutator } from "../../mutator";
-import type { ErrorType } from "../../mutator";
+import type { ErrorType, BodyType } from "../../mutator";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
@@ -169,3 +172,182 @@ export function useReadLot<
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+/**
+ * Open some of a lot (a bottle of several, say) into a lot of its own at
+ * the same location, which expires by its item's days after opening, and
+ * answer that lot.
+ * @summary Open Lot
+ */
+export const openLot = (
+  lotId: number,
+  lotOpen: BodyType<LotOpen>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<LotRead>(
+    {
+      url: `/api/v1/lots/${lotId}/open`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: lotOpen,
+      signal,
+    },
+    options
+  );
+};
+
+export const getOpenLotMutationKey = () => ["openLot"] as const;
+
+export const getOpenLotMutationOptions = <
+  TError = ErrorType<void | HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof openLot>>,
+    TError,
+    OpenLotMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof openLot>>,
+  TError,
+  OpenLotMutationVariables,
+  TContext
+> => {
+  const mutationKey = getOpenLotMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof openLot>>,
+    OpenLotMutationVariables
+  > = (props) => {
+    const { lotId, data } = props ?? {};
+
+    return openLot(lotId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type OpenLotMutationResult = NonNullable<Awaited<ReturnType<typeof openLot>>>;
+export type OpenLotMutationBody = BodyType<LotOpen>;
+export type OpenLotMutationError = ErrorType<void | HTTPValidationError>;
+export type OpenLotMutationVariables = { lotId: number; data: BodyType<LotOpen> };
+
+/**
+ * Open some of a lot (a bottle of several, say) into a lot of its own at
+ * the same location, which expires by its item's days after opening, and
+ * answer that lot.
+ * @summary Open Lot
+ */
+export const useOpenLot = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof openLot>>,
+      TError,
+      OpenLotMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof openLot>>,
+  TError,
+  OpenLotMutationVariables,
+  TContext
+> => {
+  return useMutation(getOpenLotMutationOptions(options), queryClient);
+};
+/**
+ * Undo opening a lot, while nothing but its opening names it: its stock
+ * goes back into the lot it was opened from, and it goes.
+ * @summary Undo Lot Opening
+ */
+export const undoLotOpening = (
+  lotId: number,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<void>(
+    { url: `/api/v1/lots/${lotId}/opening`, method: "DELETE", signal },
+    options
+  );
+};
+
+export const getUndoLotOpeningMutationKey = () => ["undoLotOpening"] as const;
+
+export const getUndoLotOpeningMutationOptions = <
+  TError = ErrorType<void | HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof undoLotOpening>>,
+    TError,
+    UndoLotOpeningMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof undoLotOpening>>,
+  TError,
+  UndoLotOpeningMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUndoLotOpeningMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof undoLotOpening>>,
+    UndoLotOpeningMutationVariables
+  > = (props) => {
+    const { lotId } = props ?? {};
+
+    return undoLotOpening(lotId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UndoLotOpeningMutationResult = NonNullable<Awaited<ReturnType<typeof undoLotOpening>>>;
+
+export type UndoLotOpeningMutationError = ErrorType<void | HTTPValidationError>;
+export type UndoLotOpeningMutationVariables = { lotId: number };
+
+/**
+ * Undo opening a lot, while nothing but its opening names it: its stock
+ * goes back into the lot it was opened from, and it goes.
+ * @summary Undo Lot Opening
+ */
+export const useUndoLotOpening = <
+  TError = ErrorType<void | HTTPValidationError>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof undoLotOpening>>,
+      TError,
+      UndoLotOpeningMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof undoLotOpening>>,
+  TError,
+  UndoLotOpeningMutationVariables,
+  TContext
+> => {
+  return useMutation(getUndoLotOpeningMutationOptions(options), queryClient);
+};

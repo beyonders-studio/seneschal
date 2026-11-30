@@ -1,0 +1,55 @@
+{
+  "missing": "No safety data sheet",
+  "old": "Due for review",
+  "revised": "revised {{date}}",
+  "undated": "revision date not given",
+  "section": {
+    "title": "Safety data sheets",
+    "missing": "This material needs a safety data sheet and has none. Link the one its supplier sent.",
+    "empty": "No safety data sheet linked. This material doesn't need one.",
+    "revisedOn": "Revised on, as the sheet says",
+    "failed": "The safety data sheets couldn't be read.",
+    "unlink": "Unlink {{name}}",
+    "linkFailed": "The safety data sheet couldn't be linked.",
+    "unlinkFailed": "The safety data sheet couldn't be unlinked."
+  },
+  "binder": {
+    "title": "Safety data sheets",
+    "description": "Every material that needs a safety data sheet or has one, with when each sheet was revised and where the material is kept. Print it as the index of your binder.",
+    "missingCount_one": "{{count}} material needs a safety data sheet.",
+    "missingCount_other": "{{count}} materials need a safety data sheet.",
+    "print": "Print",
+    "empty": "No material needs a safety data sheet yet. Say which do in Settings › Categories, or on a material.",
+    "archived": "No longer used",
+    "material": "Material",
+    "category": "Category",
+    "sheets": "Safety data sheets",
+    "onHand": "On hand",
+    "stockedAt": "Kept at",
+    "none": "None",
+    "unnamed": "A file you can't open",
+    "failed": "The binder couldn't be read."
+  },
+  "errors": {
+    "SDS_MATERIAL_ONLY": "Only a material has a safety data sheet."
+  },
+  "needs": {
+    "label": "Needs a safety data sheet",
+    "category": "As its category says",
+    "yes": "Yes",
+    "no": "No"
+  },
+  "review": {
+    "title": "Safety data sheet reviews",
+    "description": "The binder flags a material whose newest safety data sheet was revised longer ago than this, or doesn't say when, so you can ask its supplier for a newer one.",
+    "label": "Flag a safety data sheet as due for review",
+    "never": "Never",
+    "years_one": "{{count}} year after its revision",
+    "years_other": "{{count}} years after its revision",
+    "saved": "Review setting saved."
+  },
+  "receive": {
+    "missing": "{{item}} needs a safety data sheet and has none. The box it came in usually holds one.",
+    "open": "Link its safety data sheet"
+  }
+}

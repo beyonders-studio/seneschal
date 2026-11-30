@@ -43,6 +43,7 @@ from hoard.api.deps import HoardError, SeesCostsDep
 from hoard.api.properties import HoardPropertySummary, values_of
 from hoard.api.settings import (
     SettingsError,
+    WarnDays,
     found,
     refused_as,
     require_references,
@@ -134,6 +135,12 @@ class ProductRead(BaseModel):
     #: Its type, which decides the page it is shown on.
     type_id: int
     low_stock_limit: Decimal | None
+    #: How many days before a lot of one of its variations expires it is
+    #: flagged as expiring soon; null takes its category's.
+    warn_days: int | None
+    #: How many days a lot of one of its variations keeps once opened; null
+    #: for no limit beyond its expiry (``hoard.opening``).
+    open_days: int | None
     #: What is on hand of all its variations, at every location.
     on_hand: Decimal
     #: The price of a variation without its own; null without ``costs``.
@@ -289,6 +296,10 @@ class ProductWrite(BaseModel):
     #: its kind's default without one; left as it is unless sent.
     type_id: int | None = None
     low_stock_limit: items.Amount | None = None
+    #: Left as it is unless sent; null takes its category's.
+    warn_days: WarnDays | None = None
+    #: Left as it is unless sent; null for no limit beyond a lot's expiry.
+    open_days: items.OpenDays | None = None
     default_price: items.Amount | None = None
     #: Left as it is unless sent; null takes the organization's.
     auto_manufacture: AutoManufacture | None = None
@@ -338,8 +349,8 @@ def _hidden(sees_costs: bool, *fields: str) -> set[str]:
 
 def _written(body: ProductWrite | ProductVariationWrite, sees_costs: bool, price: str) -> dict:
     """What a write changes: its price only from a member who sees costs, and
-    auto-manufacture only when it is sent."""
-    unsent = {"auto_manufacture"} - body.model_fields_set
+    auto-manufacture, warning days and days after opening only when they are sent."""
+    unsent = {"auto_manufacture", "warn_days", "open_days"} - body.model_fields_set
     return body.model_dump(
         exclude=_hidden(sees_costs, price) | unsent | {"store_versions", "type_id", "gtin"}
     )

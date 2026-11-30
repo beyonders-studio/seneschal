@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
-import { CategoryKind, type SettingsTypeRead, TypeShape } from "@/api/generated/hoard.schemas";
+import { type CategoryKind, type SettingsTypeRead, TypeShape } from "@/api/generated/hoard.schemas";
 import {
   createSettingsType,
   deleteSettingsType,
@@ -15,12 +15,13 @@ import { useTypeName } from "@/features/settings/names";
 import { SettingChoice } from "@/features/settings/SettingChoice";
 import { SettingsSection } from "@/features/settings/SettingsSection";
 import { errorMessage } from "@/lib/errors";
+import { useKinds } from "@/lib/features";
 import { Badge } from "@/ui/badge";
 
 /** The shapes each kind's types take, the first its default type's, as the
  *  backend's `SHAPES` holds them. */
 const SHAPES: Record<CategoryKind, TypeShape[]> = {
-  material: [TypeShape.ingredient, TypeShape.packaging],
+  material: [TypeShape.ingredient, TypeShape.packaging, TypeShape.chemical],
   base: [TypeShape.base],
   product: [TypeShape.made, TypeShape.bought, TypeShape.bundle],
 };
@@ -32,6 +33,7 @@ export function TypesSection() {
   const { t } = useTranslation("catalog");
   const queryClient = useQueryClient();
   const types = useListSettingsTypes().data;
+  const kinds = useKinds();
   const typeName = useTypeName();
   const queryKey = getListSettingsTypesQueryKey();
   const shape = (type: SettingsTypeRead) => (
@@ -55,7 +57,7 @@ export function TypesSection() {
   return (
     <SettingsSection id="types" title={t("settings.types.title")}>
       <p className="text-sm text-muted-foreground">{t("settings.types.hint")}</p>
-      {Object.values(CategoryKind).map((kind) => (
+      {kinds.map((kind) => (
         <div key={kind} className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">{t(`settings.types.${kind}`)}</h3>
           <NamedList

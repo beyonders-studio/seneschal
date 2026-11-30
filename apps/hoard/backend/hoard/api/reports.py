@@ -1,6 +1,7 @@
 """Reports on stock: what to reorder, what stock is worth, what the goods
-cost over a period, and the mass balance over one. What stock is worth and
-what the goods cost are read only by a member who sees costs."""
+cost over a period, and the mass balance over one; and what uses drew
+against what stocktakes found missing (``hoard.kits``). What stock is worth and what the goods cost
+are read only by a member who sees costs."""
 
 from __future__ import annotations
 
@@ -11,7 +12,8 @@ from enum import StrEnum
 from fastapi import APIRouter, status
 from pydantic import BaseModel
 
-from hoard import cogs, reports
+from hoard import cogs, kits, reports
+from hoard.api.adjustments import AdjustmentItem, describe_items
 from hoard.api.deps import SeesCostsDep
 from hoard.records import (
     CategoryKind,
@@ -20,6 +22,7 @@ from hoard.records import (
     PropertyType,
     RecordKind,
 )
+from hoard.units import tracking_units
 from seneschal_core.api import OrganizationSessionDep, refuse
 
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -73,7 +76,7 @@ class ReportValuation(BaseModel):
 
 class ReportCostOfGoods(BaseModel):
     """What the goods cost over a period, in the organization's currency:
-    opening + starting + purchases − personal use − closing."""
+    opening + starting + purchases − personal use − supplies used − closing."""
 
     currency: str
     #: The stock's value at the start of the period's first day.
@@ -84,6 +87,9 @@ class ReportCostOfGoods(BaseModel):
     purchases: Decimal
     #: Stock taken for personal use during the period.
     personal_use: Decimal
+    #: What uses during the period drew, which a tax return counts as
+    #: supplies, an expense of its own.
+    supplies_used: Decimal
     #: The stock's value at the end of the period's last day.
     closing: Decimal
     cost_of_goods: Decimal
@@ -193,3 +199,46 @@ async def read_mass_balance_report(
         ReportBalanceRow.model_validate(balance, from_attributes=True)
         for balance in await cogs.mass_balance(db, start, end, split_by)
     ]
+
+
+class ReportDrawnAgainstCounted(BaseModel):
+    """One item's use over a period, in its tracking unit: what uses drew,
+    against what stocktakes found missing. What is missing is what was used
+    beyond what uses recorded, wasted unrecorded, or lost."""
+
+    item: AdjustmentItem
+    tracking_unit_id: int | None
+    #: What uses drew.
+    drawn: Decimal
+    #: What stocktakes found missing, less what they found over.
+    missing: Decimal
+    #: What adjustments by hand took out, less what they put in.
+    discarded: Decimal
+
+
+@router.get(
+    "/drawn-against-counted",
+    responses={401: {"description": "NOT_AUTHENTICATED"}, 422: {"description": "PERIOD_INVALID"}},
+)
+async def read_drawn_against_counted_report(
+    start: date, end: date, db: OrganizationSessionDep
+) -> list[ReportDrawnAgainstCounted]:
+    """Each item uses drew from ``start`` to ``end``, both days included:
+    what they drew, what stocktakes found missing and what was thrown away by
+    hand over the same days, at every location, by name."""
+    _period(start, end)
+    rows = await kits.drawn_against_counted(db, start, end)
+    item_ids = {row.item_id for row in rows}
+    described = await describe_items(db, item_ids)
+    tracked = await tracking_units(db, item_ids)
+    read = [
+        ReportDrawnAgainstCounted(
+            item=described[row.item_id],
+            tracking_unit_id=tracked.get(row.item_id),
+            drawn=row.drawn,
+            missing=row.missing,
+            discarded=row.discarded,
+        )
+        for row in rows
+    ]
+    return sorted(read, key=lambda row: (row.item.name.casefold(), row.item.id))

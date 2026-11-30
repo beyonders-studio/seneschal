@@ -20,6 +20,7 @@ import { Route as OrdersOrderIdRouteImport } from './routes/orders/$orderId'
 import { Route as ProductionIndexRouteImport } from './routes/production/index'
 import { Route as StockIndexRouteImport } from './routes/stock/index'
 import { Route as StockRecallRouteImport } from './routes/stock/recall'
+import { Route as StockSdsRouteImport } from './routes/stock/sds'
 import { Route as OrdersListingsIndexRouteImport } from './routes/orders/listings/index'
 import { Route as ProductionRecipesIndexRouteImport } from './routes/production/recipes/index'
 import { Route as ProductionRunsIndexRouteImport } from './routes/production/runs/index'
@@ -28,6 +29,8 @@ import { Route as SettingsImportImporterRouteImport } from './routes/settings_.i
 import { Route as StockAdjustmentsIndexRouteImport } from './routes/stock/adjustments/index'
 import { Route as StockBasesIndexRouteImport } from './routes/stock/bases/index'
 import { Route as StockBasesBaseIdRouteImport } from './routes/stock/bases/$baseId'
+import { Route as StockKitsIndexRouteImport } from './routes/stock/kits/index'
+import { Route as StockKitsKitIdRouteImport } from './routes/stock/kits/$kitId'
 import { Route as StockLotsLotIdRouteImport } from './routes/stock/lots/$lotId'
 import { Route as StockMaterialsIndexRouteImport } from './routes/stock/materials/index'
 import { Route as StockMaterialsMaterialIdRouteImport } from './routes/stock/materials/$materialId'
@@ -37,6 +40,8 @@ import { Route as StockPurchasesIndexRouteImport } from './routes/stock/purchase
 import { Route as StockPurchasesPurchaseIdRouteImport } from './routes/stock/purchases/$purchaseId'
 import { Route as StockStocktakesIndexRouteImport } from './routes/stock/stocktakes/index'
 import { Route as StockStocktakesStocktakeIdRouteImport } from './routes/stock/stocktakes/$stocktakeId'
+import { Route as StockUsesIndexRouteImport } from './routes/stock/uses/index'
+import { Route as StockUsesUseIdRouteImport } from './routes/stock/uses/$useId'
 
 const OrdersRouteRoute = OrdersRouteRouteImport.update({
   id: '/orders',
@@ -93,6 +98,11 @@ const StockRecallRoute = StockRecallRouteImport.update({
   path: '/recall',
   getParentRoute: () => StockRouteRoute,
 } as any)
+const StockSdsRoute = StockSdsRouteImport.update({
+  id: '/sds',
+  path: '/sds',
+  getParentRoute: () => StockRouteRoute,
+} as any)
 const OrdersListingsIndexRoute = OrdersListingsIndexRouteImport.update({
   id: '/listings/',
   path: '/listings/',
@@ -131,6 +141,16 @@ const StockBasesIndexRoute = StockBasesIndexRouteImport.update({
 const StockBasesBaseIdRoute = StockBasesBaseIdRouteImport.update({
   id: '/bases/$baseId',
   path: '/bases/$baseId',
+  getParentRoute: () => StockRouteRoute,
+} as any)
+const StockKitsIndexRoute = StockKitsIndexRouteImport.update({
+  id: '/kits/',
+  path: '/kits/',
+  getParentRoute: () => StockRouteRoute,
+} as any)
+const StockKitsKitIdRoute = StockKitsKitIdRouteImport.update({
+  id: '/kits/$kitId',
+  path: '/kits/$kitId',
   getParentRoute: () => StockRouteRoute,
 } as any)
 const StockLotsLotIdRoute = StockLotsLotIdRouteImport.update({
@@ -181,6 +201,16 @@ const StockStocktakesStocktakeIdRoute =
     path: '/stocktakes/$stocktakeId',
     getParentRoute: () => StockRouteRoute,
   } as any)
+const StockUsesIndexRoute = StockUsesIndexRouteImport.update({
+  id: '/uses/',
+  path: '/uses/',
+  getParentRoute: () => StockRouteRoute,
+} as any)
+const StockUsesUseIdRoute = StockUsesUseIdRouteImport.update({
+  id: '/uses/$useId',
+  path: '/uses/$useId',
+  getParentRoute: () => StockRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/orders': typeof OrdersRouteRouteWithChildren
@@ -191,26 +221,31 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/stock/recall': typeof StockRecallRoute
+  '/stock/sds': typeof StockSdsRoute
   '/orders/': typeof OrdersIndexRoute
   '/production/': typeof ProductionIndexRoute
   '/stock/': typeof StockIndexRoute
   '/production/runs/$runId': typeof ProductionRunsRunIdRoute
   '/settings/import/$importer': typeof SettingsImportImporterRoute
   '/stock/bases/$baseId': typeof StockBasesBaseIdRoute
+  '/stock/kits/$kitId': typeof StockKitsKitIdRoute
   '/stock/lots/$lotId': typeof StockLotsLotIdRoute
   '/stock/materials/$materialId': typeof StockMaterialsMaterialIdRoute
   '/stock/products/$productId': typeof StockProductsProductIdRoute
   '/stock/purchases/$purchaseId': typeof StockPurchasesPurchaseIdRoute
   '/stock/stocktakes/$stocktakeId': typeof StockStocktakesStocktakeIdRoute
+  '/stock/uses/$useId': typeof StockUsesUseIdRoute
   '/orders/listings/': typeof OrdersListingsIndexRoute
   '/production/recipes/': typeof ProductionRecipesIndexRoute
   '/production/runs/': typeof ProductionRunsIndexRoute
   '/stock/adjustments/': typeof StockAdjustmentsIndexRoute
   '/stock/bases/': typeof StockBasesIndexRoute
+  '/stock/kits/': typeof StockKitsIndexRoute
   '/stock/materials/': typeof StockMaterialsIndexRoute
   '/stock/products/': typeof StockProductsIndexRoute
   '/stock/purchases/': typeof StockPurchasesIndexRoute
   '/stock/stocktakes/': typeof StockStocktakesIndexRoute
+  '/stock/uses/': typeof StockUsesIndexRoute
 }
 export interface FileRoutesByTo {
   '/reports': typeof ReportsRoute
@@ -218,26 +253,31 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/stock/recall': typeof StockRecallRoute
+  '/stock/sds': typeof StockSdsRoute
   '/orders': typeof OrdersIndexRoute
   '/production': typeof ProductionIndexRoute
   '/stock': typeof StockIndexRoute
   '/production/runs/$runId': typeof ProductionRunsRunIdRoute
   '/settings/import/$importer': typeof SettingsImportImporterRoute
   '/stock/bases/$baseId': typeof StockBasesBaseIdRoute
+  '/stock/kits/$kitId': typeof StockKitsKitIdRoute
   '/stock/lots/$lotId': typeof StockLotsLotIdRoute
   '/stock/materials/$materialId': typeof StockMaterialsMaterialIdRoute
   '/stock/products/$productId': typeof StockProductsProductIdRoute
   '/stock/purchases/$purchaseId': typeof StockPurchasesPurchaseIdRoute
   '/stock/stocktakes/$stocktakeId': typeof StockStocktakesStocktakeIdRoute
+  '/stock/uses/$useId': typeof StockUsesUseIdRoute
   '/orders/listings': typeof OrdersListingsIndexRoute
   '/production/recipes': typeof ProductionRecipesIndexRoute
   '/production/runs': typeof ProductionRunsIndexRoute
   '/stock/adjustments': typeof StockAdjustmentsIndexRoute
   '/stock/bases': typeof StockBasesIndexRoute
+  '/stock/kits': typeof StockKitsIndexRoute
   '/stock/materials': typeof StockMaterialsIndexRoute
   '/stock/products': typeof StockProductsIndexRoute
   '/stock/purchases': typeof StockPurchasesIndexRoute
   '/stock/stocktakes': typeof StockStocktakesIndexRoute
+  '/stock/uses': typeof StockUsesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -249,26 +289,31 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/stock/recall': typeof StockRecallRoute
+  '/stock/sds': typeof StockSdsRoute
   '/orders/': typeof OrdersIndexRoute
   '/production/': typeof ProductionIndexRoute
   '/stock/': typeof StockIndexRoute
   '/production/runs/$runId': typeof ProductionRunsRunIdRoute
   '/settings_/import/$importer': typeof SettingsImportImporterRoute
   '/stock/bases/$baseId': typeof StockBasesBaseIdRoute
+  '/stock/kits/$kitId': typeof StockKitsKitIdRoute
   '/stock/lots/$lotId': typeof StockLotsLotIdRoute
   '/stock/materials/$materialId': typeof StockMaterialsMaterialIdRoute
   '/stock/products/$productId': typeof StockProductsProductIdRoute
   '/stock/purchases/$purchaseId': typeof StockPurchasesPurchaseIdRoute
   '/stock/stocktakes/$stocktakeId': typeof StockStocktakesStocktakeIdRoute
+  '/stock/uses/$useId': typeof StockUsesUseIdRoute
   '/orders/listings/': typeof OrdersListingsIndexRoute
   '/production/recipes/': typeof ProductionRecipesIndexRoute
   '/production/runs/': typeof ProductionRunsIndexRoute
   '/stock/adjustments/': typeof StockAdjustmentsIndexRoute
   '/stock/bases/': typeof StockBasesIndexRoute
+  '/stock/kits/': typeof StockKitsIndexRoute
   '/stock/materials/': typeof StockMaterialsIndexRoute
   '/stock/products/': typeof StockProductsIndexRoute
   '/stock/purchases/': typeof StockPurchasesIndexRoute
   '/stock/stocktakes/': typeof StockStocktakesIndexRoute
+  '/stock/uses/': typeof StockUsesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -281,26 +326,31 @@ export interface FileRouteTypes {
     | '/settings'
     | '/orders/$orderId'
     | '/stock/recall'
+    | '/stock/sds'
     | '/orders/'
     | '/production/'
     | '/stock/'
     | '/production/runs/$runId'
     | '/settings/import/$importer'
     | '/stock/bases/$baseId'
+    | '/stock/kits/$kitId'
     | '/stock/lots/$lotId'
     | '/stock/materials/$materialId'
     | '/stock/products/$productId'
     | '/stock/purchases/$purchaseId'
     | '/stock/stocktakes/$stocktakeId'
+    | '/stock/uses/$useId'
     | '/orders/listings/'
     | '/production/recipes/'
     | '/production/runs/'
     | '/stock/adjustments/'
     | '/stock/bases/'
+    | '/stock/kits/'
     | '/stock/materials/'
     | '/stock/products/'
     | '/stock/purchases/'
     | '/stock/stocktakes/'
+    | '/stock/uses/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/reports'
@@ -308,26 +358,31 @@ export interface FileRouteTypes {
     | '/settings'
     | '/orders/$orderId'
     | '/stock/recall'
+    | '/stock/sds'
     | '/orders'
     | '/production'
     | '/stock'
     | '/production/runs/$runId'
     | '/settings/import/$importer'
     | '/stock/bases/$baseId'
+    | '/stock/kits/$kitId'
     | '/stock/lots/$lotId'
     | '/stock/materials/$materialId'
     | '/stock/products/$productId'
     | '/stock/purchases/$purchaseId'
     | '/stock/stocktakes/$stocktakeId'
+    | '/stock/uses/$useId'
     | '/orders/listings'
     | '/production/recipes'
     | '/production/runs'
     | '/stock/adjustments'
     | '/stock/bases'
+    | '/stock/kits'
     | '/stock/materials'
     | '/stock/products'
     | '/stock/purchases'
     | '/stock/stocktakes'
+    | '/stock/uses'
   id:
     | '__root__'
     | '/orders'
@@ -338,26 +393,31 @@ export interface FileRouteTypes {
     | '/settings'
     | '/orders/$orderId'
     | '/stock/recall'
+    | '/stock/sds'
     | '/orders/'
     | '/production/'
     | '/stock/'
     | '/production/runs/$runId'
     | '/settings_/import/$importer'
     | '/stock/bases/$baseId'
+    | '/stock/kits/$kitId'
     | '/stock/lots/$lotId'
     | '/stock/materials/$materialId'
     | '/stock/products/$productId'
     | '/stock/purchases/$purchaseId'
     | '/stock/stocktakes/$stocktakeId'
+    | '/stock/uses/$useId'
     | '/orders/listings/'
     | '/production/recipes/'
     | '/production/runs/'
     | '/stock/adjustments/'
     | '/stock/bases/'
+    | '/stock/kits/'
     | '/stock/materials/'
     | '/stock/products/'
     | '/stock/purchases/'
     | '/stock/stocktakes/'
+    | '/stock/uses/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -449,6 +509,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StockRecallRouteImport
       parentRoute: typeof StockRouteRoute
     }
+    '/stock/sds': {
+      id: '/stock/sds'
+      path: '/sds'
+      fullPath: '/stock/sds'
+      preLoaderRoute: typeof StockSdsRouteImport
+      parentRoute: typeof StockRouteRoute
+    }
     '/orders/listings/': {
       id: '/orders/listings/'
       path: '/listings'
@@ -503,6 +570,20 @@ declare module '@tanstack/react-router' {
       path: '/bases/$baseId'
       fullPath: '/stock/bases/$baseId'
       preLoaderRoute: typeof StockBasesBaseIdRouteImport
+      parentRoute: typeof StockRouteRoute
+    }
+    '/stock/kits/': {
+      id: '/stock/kits/'
+      path: '/kits'
+      fullPath: '/stock/kits/'
+      preLoaderRoute: typeof StockKitsIndexRouteImport
+      parentRoute: typeof StockRouteRoute
+    }
+    '/stock/kits/$kitId': {
+      id: '/stock/kits/$kitId'
+      path: '/kits/$kitId'
+      fullPath: '/stock/kits/$kitId'
+      preLoaderRoute: typeof StockKitsKitIdRouteImport
       parentRoute: typeof StockRouteRoute
     }
     '/stock/lots/$lotId': {
@@ -568,6 +649,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StockStocktakesStocktakeIdRouteImport
       parentRoute: typeof StockRouteRoute
     }
+    '/stock/uses/': {
+      id: '/stock/uses/'
+      path: '/uses'
+      fullPath: '/stock/uses/'
+      preLoaderRoute: typeof StockUsesIndexRouteImport
+      parentRoute: typeof StockRouteRoute
+    }
+    '/stock/uses/$useId': {
+      id: '/stock/uses/$useId'
+      path: '/uses/$useId'
+      fullPath: '/stock/uses/$useId'
+      preLoaderRoute: typeof StockUsesUseIdRouteImport
+      parentRoute: typeof StockRouteRoute
+    }
   }
 }
 
@@ -607,36 +702,46 @@ const ProductionRouteRouteWithChildren = ProductionRouteRoute._addFileChildren(
 
 interface StockRouteRouteChildren {
   StockRecallRoute: typeof StockRecallRoute
+  StockSdsRoute: typeof StockSdsRoute
   StockIndexRoute: typeof StockIndexRoute
   StockBasesBaseIdRoute: typeof StockBasesBaseIdRoute
+  StockKitsKitIdRoute: typeof StockKitsKitIdRoute
   StockLotsLotIdRoute: typeof StockLotsLotIdRoute
   StockMaterialsMaterialIdRoute: typeof StockMaterialsMaterialIdRoute
   StockProductsProductIdRoute: typeof StockProductsProductIdRoute
   StockPurchasesPurchaseIdRoute: typeof StockPurchasesPurchaseIdRoute
   StockStocktakesStocktakeIdRoute: typeof StockStocktakesStocktakeIdRoute
+  StockUsesUseIdRoute: typeof StockUsesUseIdRoute
   StockAdjustmentsIndexRoute: typeof StockAdjustmentsIndexRoute
   StockBasesIndexRoute: typeof StockBasesIndexRoute
+  StockKitsIndexRoute: typeof StockKitsIndexRoute
   StockMaterialsIndexRoute: typeof StockMaterialsIndexRoute
   StockProductsIndexRoute: typeof StockProductsIndexRoute
   StockPurchasesIndexRoute: typeof StockPurchasesIndexRoute
   StockStocktakesIndexRoute: typeof StockStocktakesIndexRoute
+  StockUsesIndexRoute: typeof StockUsesIndexRoute
 }
 
 const StockRouteRouteChildren: StockRouteRouteChildren = {
   StockRecallRoute: StockRecallRoute,
+  StockSdsRoute: StockSdsRoute,
   StockIndexRoute: StockIndexRoute,
   StockBasesBaseIdRoute: StockBasesBaseIdRoute,
+  StockKitsKitIdRoute: StockKitsKitIdRoute,
   StockLotsLotIdRoute: StockLotsLotIdRoute,
   StockMaterialsMaterialIdRoute: StockMaterialsMaterialIdRoute,
   StockProductsProductIdRoute: StockProductsProductIdRoute,
   StockPurchasesPurchaseIdRoute: StockPurchasesPurchaseIdRoute,
   StockStocktakesStocktakeIdRoute: StockStocktakesStocktakeIdRoute,
+  StockUsesUseIdRoute: StockUsesUseIdRoute,
   StockAdjustmentsIndexRoute: StockAdjustmentsIndexRoute,
   StockBasesIndexRoute: StockBasesIndexRoute,
+  StockKitsIndexRoute: StockKitsIndexRoute,
   StockMaterialsIndexRoute: StockMaterialsIndexRoute,
   StockProductsIndexRoute: StockProductsIndexRoute,
   StockPurchasesIndexRoute: StockPurchasesIndexRoute,
   StockStocktakesIndexRoute: StockStocktakesIndexRoute,
+  StockUsesIndexRoute: StockUsesIndexRoute,
 }
 
 const StockRouteRouteWithChildren = StockRouteRoute._addFileChildren(

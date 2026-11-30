@@ -20,11 +20,18 @@ from sqlalchemy import func, or_
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from hoard import stock, units
+from hoard import sds, stock, units
 from hoard.api import items
 from hoard.api.deps import SeesCostsDep
 from hoard.api.properties import HoardPropertySummary, values_of
-from hoard.api.settings import SettingsError, found, refused_as, require_references, type_of
+from hoard.api.settings import (
+    SettingsError,
+    WarnDays,
+    found,
+    refused_as,
+    require_references,
+    type_of,
+)
 from hoard.api.shapes import Page, PageDep
 from hoard.records import CategoryKind, Item, ItemStatus, Material, RecordKind, Unit
 from hoard.units import UnitRefused
@@ -70,6 +77,14 @@ class MaterialRead(BaseModel):
     #: weight; only declarations read it.
     unit_weight: Decimal | None
     low_stock_limit: Decimal | None
+    #: How many days before one of its lots expires it is flagged as expiring
+    #: soon; null takes its category's.
+    warn_days: int | None
+    #: How many days a lot of it keeps once opened; null for no limit beyond
+    #: its expiry (``hoard.opening``).
+    open_days: int | None
+    #: Whether it needs a safety data sheet; null takes its category's.
+    needs_sds: bool | None
     category_id: int | None
     #: Its type, which decides the page it is shown on.
     type_id: int
@@ -91,6 +106,10 @@ class MaterialDetail(MaterialRead, items.ItemHoldings, items.ItemStamps):
 
     #: Its picture's id, which reads it (``/items/{id}/picture/{picture_id}``).
     picture_id: int | None
+    #: Whether it needs a safety data sheet, by its own say or its category's.
+    sds_needed: bool
+    #: Whether it needs one and has none (``hoard.sds``).
+    sds_missing: bool
 
 
 class MaterialWrite(BaseModel):
@@ -109,6 +128,12 @@ class MaterialWrite(BaseModel):
     #: Kept only for a material not tracked by weight.
     unit_weight: items.Positive | None = None
     low_stock_limit: items.Amount | None = None
+    #: Left as it is unless sent; null takes its category's.
+    warn_days: WarnDays | None = None
+    #: Left as it is unless sent; null for no limit beyond a lot's expiry.
+    open_days: items.OpenDays | None = None
+    #: Left as it is unless sent; null takes its category's.
+    needs_sds: bool | None = None
     category_id: int | None = None
     #: Its type: as it is made, its category's default type unless sent, and
     #: its kind's default without one; left as it is unless sent.
@@ -151,6 +176,8 @@ async def _detail(db: AsyncSession, material_id: int, sees_costs: bool) -> Mater
             **_read(material, item, held.on_hand, sees_costs, values),
             **held.model_dump(),
             "picture_id": await items.picture_id(db, material_id),
+            "sds_needed": (await sds.needed(db, [material_id]))[material_id],
+            "sds_missing": material_id in await sds.missing_ids(db, [material_id]),
         }
     )
 
@@ -174,7 +201,10 @@ async def write_material(db: AsyncSession, material: Material, body: MaterialWri
         raise refuse(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.code) from None
     gtin = await items.gtin_written(db, body, material)
     material.sqlmodel_update(
-        body.model_dump(exclude={"start", "type_id", "gtin"})
+        body.model_dump(
+            exclude={"start", "type_id", "gtin"}
+            | ({"warn_days", "open_days", "needs_sds"} - body.model_fields_set)
+        )
         | gtin
         | {
             "type_id": await type_of(

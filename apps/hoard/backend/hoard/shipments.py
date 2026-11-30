@@ -53,7 +53,7 @@ from hoard.records import (
     ShipmentLine,
     ShipmentStatus,
 )
-from hoard.stock import draw_lots, lot_scan
+from hoard.stock import assume_lots, draw_lots, lot_scan
 from seneschal_core.db import WriteSession
 
 
@@ -110,33 +110,22 @@ async def lines(db: WriteSession, shipment_id: int) -> list[ShipmentLine]:
 
 
 async def _assume_lots(db: WriteSession, shipment: Shipment) -> list[ShipmentLine]:
-    """Assume a lot for each line that names none, splitting a line over as
-    many lots as it takes. Answers the lines."""
-    found = await lines(db, shipment.id)
-    drawn: dict[int, Decimal] = defaultdict(Decimal)
-    for line in found:
-        if line.lot_id is not None:
-            drawn[line.lot_id] += line.quantity
-    picked: list[ShipmentLine] = []
-    for line in found:
-        if line.lot_id is not None:
-            picked.append(line)
-            continue
-        current: ShipmentLine | None = line
-        for lot_id, take in await draw_lots(
-            db, line.item_id, shipment.location_id, line.quantity, drawn
-        ):
-            if current is None:
-                current = ShipmentLine(
-                    organization_id=db.organization_id,
-                    shipment_id=shipment.id,
-                    order_line_id=line.order_line_id,
-                    item_id=line.item_id,
-                )
-                db.add(current)
-            current.lot_id, current.quantity, current.assumed = lot_id, take, lot_id is not None
-            picked.append(current)
-            current = None
+    """Assume a lot for each line that names none, sealed lots first
+    (``hoard.stock.assume_lots``). Answers the lines."""
+
+    def split(like: ShipmentLine) -> ShipmentLine:
+        line = ShipmentLine(
+            organization_id=db.organization_id,
+            shipment_id=shipment.id,
+            order_line_id=like.order_line_id,
+            item_id=like.item_id,
+        )
+        db.add(line)
+        return line
+
+    picked = await assume_lots(
+        db, shipment.location_id, await lines(db, shipment.id), split, opened_first=False
+    )
     await db.flush()
     return picked
 
@@ -382,7 +371,7 @@ async def scan_lot(db: WriteSession, shipment: Shipment, lots: Sequence[Lot]) ->
         (
             lot_id
             for lot_id, _ in await draw_lots(
-                db, lot.item_id, shipment.location_id, line.quantity, drawn
+                db, lot.item_id, shipment.location_id, line.quantity, drawn, opened_first=False
             )
         ),
         None,

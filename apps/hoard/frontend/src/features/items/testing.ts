@@ -98,6 +98,9 @@ const STAMPS = {
 export const material = (fields: Partial<MaterialRead> = {}): MaterialRead => ({
   id: 5,
   name: "Oolong",
+  warn_days: null,
+  open_days: null,
+  needs_sds: null,
   status: "active",
   notes: null,
   sku: "OOL-1",
@@ -125,12 +128,16 @@ export const materialDetail = (fields: Partial<MaterialDetail> = {}): MaterialDe
   stock: [],
   lots: [],
   picture_id: null,
+  sds_needed: false,
+  sds_missing: false,
   ...fields,
 });
 
 export const product = (fields: Partial<ProductRead> = {}): ProductRead => ({
   id: 7,
   name: "Chai",
+  warn_days: null,
+  open_days: null,
   status: "active",
   category_id: 3,
   type_id: 32,
@@ -195,6 +202,8 @@ export const variation = (fields: Partial<ProductVariationRead> = {}): ProductVa
 export const base = (fields: Partial<BaseRead> = {}): BaseRead => ({
   id: 8,
   name: "Chai spice",
+  warn_days: null,
+  open_days: null,
   status: "active",
   notes: null,
   sku: null,

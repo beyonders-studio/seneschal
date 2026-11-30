@@ -15,14 +15,22 @@ time, as a copy of it. A lot keeps going to and coming back from the same lot
 at each location. A hold moves with its lot: the lot it moved into is held the
 same way, and a lot moved whole takes its hold with it. A transfer is undone
 by moving the stock back.
+
+**Drawing** (:func:`draw_lots`) takes an item's lots in the order its picking
+rule does, an opened lot (``hoard.opening``) before any still sealed: what is
+used comes out of what is open. What is sent out takes sealed lots first.
+:func:`assume_lots` names a lot for each line of a run, a shipment or a use
+that names none, splitting a line over as many lots as it takes.
 """
 
 from __future__ import annotations
 
-from collections.abc import MutableMapping
+from collections import defaultdict
+from collections.abc import Callable, MutableMapping, Sequence
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
+from typing import Any, Protocol
 
 from sqlalchemy import delete, func, text, update
 from sqlalchemy.dialects.postgresql import insert
@@ -285,16 +293,25 @@ async def draw_lots(
     location_id: int,
     quantity: Decimal,
     drawn: MutableMapping[int, Decimal],
+    *,
+    opened_first: bool = True,
+    fresh_on: date | None = None,
 ) -> list[tuple[int | None, Decimal]]:
     """The lots ``quantity`` of an item at a location is assumed to come from,
     and how much from each: the lots holding stock there that are not on
-    hold, in the order the item's picking rule (:func:`picking`) takes them,
-    each no further than its balance less what ``drawn`` already takes from
-    it, which this adds to. Whatever the lots do not hold draws on no lot
-    (``None``), and so does all of it where the rule assumes no lot."""
+    hold, opened lots first (or, not ``opened_first``, last), then in the
+    order the item's picking rule (:func:`picking`) takes them, each no
+    further than its balance less what ``drawn`` already takes from it, which
+    this adds to. Given ``fresh_on``, lots expired before that day come after
+    every other. Whatever the lots do not hold draws on no lot (``None``),
+    and so does all of it where the rule assumes no lot."""
     rule = await picking(db, item_id)
     if rule is Picking.RECORDED:
         return [(None, quantity)]
+    sealed = col(Lot.opened_on).is_(None)
+    order: list[Any] = [sealed if opened_first else ~sealed, *_ORDER[rule]]
+    if fresh_on is not None:
+        order.insert(0, func.coalesce(col(Lot.expires_on) < fresh_on, False))
     lots = await db.exec(
         select(Lot)
         .where(
@@ -302,7 +319,7 @@ async def draw_lots(
             Lot.location_id == location_id,
             col(Lot.id).not_in(held_lots()),
         )
-        .order_by(*_ORDER[rule])
+        .order_by(*order)
         .execution_options(populate_existing=True)
     )
     draws: list[tuple[int | None, Decimal]] = []
@@ -319,6 +336,56 @@ async def draw_lots(
     if need > 0:
         draws.append((None, need))
     return draws
+
+
+class Drawing(Protocol):
+    """A line that draws an item from a lot: a run's, a shipment's or a use's."""
+
+    item_id: int
+    lot_id: int | None
+    quantity: Decimal
+    #: Whether Hoard assumed its lot, rather than someone naming it.
+    assumed: bool
+
+
+async def assume_lots[L: Drawing](
+    db: AsyncSession,
+    location_id: int,
+    lines: Sequence[L],
+    split: Callable[[L], L],
+    *,
+    opened_first: bool = True,
+    fresh_on: date | None = None,
+) -> list[L]:
+    """Assume a lot for each of ``lines`` that names none, as
+    :func:`draw_lots` takes them at ``location_id``, splitting a line over as
+    many lots as it takes: ``split`` adds a line like the one it is given.
+    What the lines that name a lot take of it is not assumed again. Answers
+    the lines, the ones that named a lot as they were."""
+    drawn: dict[int, Decimal] = defaultdict(Decimal)
+    for line in lines:
+        if line.lot_id is not None:
+            drawn[line.lot_id] += line.quantity
+    picked: list[L] = []
+    for line in lines:
+        if line.lot_id is not None:
+            picked.append(line)
+            continue
+        current: L | None = line
+        for lot_id, take in await draw_lots(
+            db,
+            line.item_id,
+            location_id,
+            line.quantity,
+            drawn,
+            opened_first=opened_first,
+            fresh_on=fresh_on,
+        ):
+            current = current or split(line)
+            current.lot_id, current.quantity, current.assumed = lot_id, take, lot_id is not None
+            picked.append(current)
+            current = None
+    return picked
 
 
 async def transfer(
@@ -394,26 +461,46 @@ async def _lot_at(db: WriteSession, lot: Lot, location_id: int) -> Lot:
             select(Lot)
             .join(other, col(other.lot_id) == Lot.id)
             .join(this, col(this.transfer_id) == col(other.transfer_id))
-            .where(this.lot_id == lot.id, other.location_id == location_id)
+            .where(
+                this.lot_id == lot.id,
+                this.kind == AdjustmentKind.TRANSFER,
+                other.location_id == location_id,
+            )
             .order_by(col(Lot.id))
         )
     ).first()
     if linked is not None:
         return linked
-    copy = Lot(
-        **lot.model_dump(
-            include={
-                "organization_id",
-                "item_id",
-                "number",
-                "dated_on",
-                "expires_on",
-                "notes",
-                "allergens",
-                "fragrance_allergens",
-            }
-        ),
+    return await copy_lot(
+        db,
+        lot,
         location_id=location_id,
+        opened_on=lot.opened_on,
+        opened_from_id=lot.opened_from_id,
+    )
+
+
+async def copy_lot(db: WriteSession, lot: Lot, **values: Any) -> Lot:
+    """A new lot of ``lot``'s item, number, dates, notes and allergens, at its
+    location, with its properties and documents, ``values`` changing any of
+    them."""
+    copy = Lot(
+        **{
+            **lot.model_dump(
+                include={
+                    "organization_id",
+                    "item_id",
+                    "location_id",
+                    "number",
+                    "dated_on",
+                    "expires_on",
+                    "notes",
+                    "allergens",
+                    "fragrance_allergens",
+                }
+            ),
+            **values,
+        }
     )
     db.add(copy)
     await db.flush()

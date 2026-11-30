@@ -31,7 +31,9 @@ import { RecordStamps, StockTable } from "@/features/items/Holdings";
 import { IdSelect } from "@/features/items/IdSelect";
 import { LowStockBadge, StatusBadge } from "@/features/items/ItemList";
 import { LotsTable } from "@/features/items/lots";
+import { OpenDays } from "@/features/items/OpenDaysField";
 import { UsageTable, UsedInTable } from "@/features/items/usage";
+import { WarnDays } from "@/features/items/WarnDaysField";
 import { Glance, Profitability } from "@/features/products/glance";
 import { ProductImages } from "@/features/products/ProductImages";
 import { PricingPanel } from "@/features/products/pricing";
@@ -107,13 +109,20 @@ const Stock = ({ item }: { item: ProductDetail }) => {
 /** Each variation's lots, under its name where it has one. */
 const Lots = ({ item }: { item: ProductDetail }) => {
   const variationName = useVariationName();
-  if (!named(item)) return <LotsTable lots={item.variations.flatMap((each) => each.lots)} />;
+  const queryClient = useQueryClient();
+  const opening = {
+    openDays: item.open_days,
+    onChanged: () =>
+      void queryClient.invalidateQueries({ queryKey: getReadProductQueryKey(item.id) }),
+  };
+  if (!named(item))
+    return <LotsTable lots={item.variations.flatMap((each) => each.lots)} opening={opening} />;
   return (
     <div className="flex flex-col gap-3">
       {item.variations.map((variation) => (
         <div key={variation.id} className="flex flex-col gap-1">
           <h4 className="text-sm font-medium">{variationName(variation)}</h4>
-          <LotsTable lots={variation.lots} />
+          <LotsTable lots={variation.lots} opening={opening} />
         </div>
       ))}
     </div>
@@ -209,6 +218,8 @@ const EVERYTHING = {
       type: "section",
       children: [
         "low_stock_limit",
+        "warn_days",
+        "open_days",
         "category",
         "type",
         "gtins",
@@ -255,6 +266,7 @@ const SHAPES = shapeSpecs("product", EVERYTHING, {
   made: MADE,
   bought: without(MADE, ["recipe", "runs"]),
   bundle: without(MADE, [
+    "open_days",
     "stock",
     "lots",
     "usage",
@@ -293,6 +305,18 @@ export const PRODUCTS: HoardKind<ProductRead, ProductDetail> = {
       "hoard:common.lowStockLimit",
       (product) => product.low_stock_limit,
       LowStockLimit
+    ),
+    builtin(
+      "warn_days",
+      "catalog:items.warnDays",
+      (product) => product.warn_days,
+      ({ item }) => <WarnDays days={item.warn_days} />
+    ),
+    builtin(
+      "open_days",
+      "catalog:items.openDays",
+      (product) => product.open_days,
+      ({ item }) => <OpenDays days={item.open_days} />
     ),
     builtin(
       "default_price",

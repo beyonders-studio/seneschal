@@ -1,8 +1,14 @@
 import { useQueries } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { MemberName } from "@/api/generated/hoard.schemas";
-import { getListMemberNamesQueryOptions } from "@/api/generated/members/members";
+import {
+  getListMemberNamesQueryOptions,
+  listMemberNames,
+  searchMemberNames,
+} from "@/api/generated/members/members";
+import type { Member, SearchMembers } from "@/ui/member-picker";
 
 /** The most references one lookup names (the API's bound). */
 const PER_LOOKUP = 100;
@@ -40,4 +46,24 @@ export function useMemberNames(
     if (member) return member.name ?? t("members.former");
     return failed ? t("members.unknown") : "";
   };
+}
+
+/** Finds the community's members by name, known by the references Hoard keeps. */
+export function useSearchMembers(): SearchMembers<string, string> {
+  const { t } = useTranslation("connection");
+  return useCallback<SearchMembers<string, string>>(
+    async (_scope, query) => {
+      const named =
+        "search" in query
+          ? await searchMemberNames({ search: query.search })
+          : query.ids.length
+            ? await listMemberNames({ member_ref: query.ids })
+            : [];
+      return named.map(({ member_ref, name }): Member<string> => {
+        const shown = name ?? t("members.former");
+        return { id: member_ref, name: shown, initials: shown.slice(0, 2).toUpperCase() };
+      });
+    },
+    [t]
+  );
 }

@@ -7,6 +7,8 @@ from decimal import Decimal
 from typing import Any
 
 from hoard import plugin_manifest
+from hoard.records import OrganizationSettings
+from hoard.reports_test import _read
 from seneschal_core.db import WriteSession
 
 
@@ -65,3 +67,36 @@ async def test_an_unavailable_community_reads_nothing(client, initiative_stand_i
     )
 
     assert (answer.status_code, answer.json()) == (403, {"detail": "COMMUNITY_UNAVAILABLE"})
+
+
+async def test_sheets_to_fix_say_which_view_of_their_widget_they_are(
+    client, initiative_stand_in, community_ref, db: WriteSession, material
+):
+    await material("Glycolic peel", needs_sds=True)
+    await db.commit()
+
+    sheets = await _read(client, initiative_stand_in, community_ref, plugin_manifest.SDS_MISSING)
+
+    assert sheets == {
+        "material": ["Glycolic peel"],
+        "problem": ["missing"],
+        "revised_on": [None],
+        "view": "sds",
+    }
+
+
+async def test_a_read_of_what_is_turned_off_answers_no_rows_and_says_so(
+    client, initiative_stand_in, community_ref, db: WriteSession
+):
+    db.add(OrganizationSettings(organization_id=db.organization_id, making=False, selling=False))
+    await db.commit()
+
+    for endpoint, feature in (
+        (plugin_manifest.MAKE_NEXT, "making"),
+        (plugin_manifest.COST_TO_MAKE, "making"),
+        (plugin_manifest.ALLERGEN_MATRIX, "selling"),
+        (plugin_manifest.SALES_BY_WEEK, "selling"),
+    ):
+        answered = await _read(client, initiative_stand_in, community_ref, endpoint)
+        assert answered["off"] == feature, endpoint
+        assert all(answered[key] == [] for key in answered if key not in ("off", "view"))

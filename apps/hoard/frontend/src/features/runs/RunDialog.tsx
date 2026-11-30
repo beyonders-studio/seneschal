@@ -1,9 +1,8 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useCallback, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { RunPlan, RunPreview, RunRead } from "@/api/generated/hoard.schemas";
-import { listMemberNames, searchMemberNames } from "@/api/generated/members/members";
 import {
   getListRunsQueryKey,
   getReadRunQueryKey,
@@ -19,6 +18,7 @@ import { IdSelect } from "@/features/items/IdSelect";
 import { UnitPicker } from "@/features/items/UnitPicker";
 import { useSettingsNames } from "@/features/settings/names";
 import { errorMessage } from "@/lib/errors";
+import { useSearchMembers } from "@/lib/members";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
@@ -34,7 +34,7 @@ import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
-import { type Member, MemberPicker, type SearchMembers } from "@/ui/member-picker";
+import { MemberPicker } from "@/ui/member-picker";
 import { Switch } from "@/ui/switch";
 import { Textarea } from "@/ui/textarea";
 
@@ -73,26 +73,6 @@ export function RunDialog({
         />
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** Finds the community's members by name, known by the references Hoard keeps. */
-function useSearchMembers(): SearchMembers<string, string> {
-  const { t } = useTranslation("connection");
-  return useCallback<SearchMembers<string, string>>(
-    async (_scope, query) => {
-      const named =
-        "search" in query
-          ? await searchMemberNames({ search: query.search })
-          : query.ids.length
-            ? await listMemberNames({ member_ref: query.ids })
-            : [];
-      return named.map(({ member_ref, name }): Member<string> => {
-        const shown = name ?? t("members.former");
-        return { id: member_ref, name: shown, initials: shown.slice(0, 2).toUpperCase() };
-      });
-    },
-    [t]
   );
 }
 

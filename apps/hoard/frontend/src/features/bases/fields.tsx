@@ -17,7 +17,9 @@ import { RecordStamps, StockTable } from "@/features/items/Holdings";
 import { LowStockBadge, StatusBadge } from "@/features/items/ItemList";
 import { ItemPicture } from "@/features/items/ItemPicture";
 import { LotsTable } from "@/features/items/lots";
+import { OpenDays } from "@/features/items/OpenDaysField";
 import { UsageTable, UsedInTable } from "@/features/items/usage";
+import { WarnDays } from "@/features/items/WarnDaysField";
 import { BaseRecipe } from "@/features/recipes/BaseRecipe";
 import { useSettingsNames } from "@/features/settings/names";
 import { useMoney } from "@/lib/money";
@@ -98,6 +100,17 @@ const Stock = ({ item }: { item: BaseDetail }) => {
   );
 };
 
+const Lots = ({ item }: { item: BaseDetail }) => (
+  <LotsTable
+    lots={item.lots}
+    opening={{
+      openDays: item.open_days,
+      unit: useSettingsNames().unit(item.tracking_unit_id),
+      onChanged: useRefetch(item),
+    }}
+  />
+);
+
 const Picture = ({ item }: { item: BaseDetail }) => (
   <ItemPicture item={item} onChanged={useRefetch(item)} />
 );
@@ -120,6 +133,8 @@ const BASE = {
         "made",
         "last_stocktake",
         "low_stock_limit",
+        "warn_days",
+        "open_days",
         "sku",
         "gtin",
         "category",
@@ -189,6 +204,18 @@ export const BASES: HoardKind<BaseRead, BaseDetail> = {
       LowStockLimit
     ),
     builtin(
+      "warn_days",
+      "catalog:items.warnDays",
+      (base) => base.warn_days,
+      ({ item }) => <WarnDays days={item.warn_days} />
+    ),
+    builtin(
+      "open_days",
+      "catalog:items.openDays",
+      (base) => base.open_days,
+      ({ item }) => <OpenDays days={item.open_days} />
+    ),
+    builtin(
       "tracking_unit",
       "catalog:materials.trackingUnit",
       (base) => base.tracking_unit_id,
@@ -231,12 +258,7 @@ export const BASES: HoardKind<BaseRead, BaseDetail> = {
       ({ item }) => <AutoManufactureField base={item} />
     ),
     builtin("stock", "catalog:items.stock", (base) => base.id, Stock),
-    builtin(
-      "lots",
-      "catalog:items.lots",
-      (base) => base.id,
-      ({ item }) => <LotsTable lots={item.lots} />
-    ),
+    builtin("lots", "catalog:items.lots", (base) => base.id, Lots),
     builtin("usage", "catalog:items.usage.title", (base) => base.id, Usage),
     builtin(
       "used_in",

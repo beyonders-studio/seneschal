@@ -11,10 +11,10 @@ import {
 } from "@/api/generated/recipes/recipes";
 import { toast } from "@/components/Toaster";
 import { useMovementLabels } from "@/features/adjustments/labels";
-import { useQuantity, useRatio, useShare } from "@/features/items/format";
+import { useQuantity } from "@/features/items/format";
 import { IdSelect } from "@/features/items/IdSelect";
-import { StatusBadge } from "@/features/items/ItemList";
 import { RecipeDialog } from "@/features/recipes/RecipeDialog";
+import { RecipeLinesTable } from "@/features/recipes/RecipeLines";
 import { useSettingsNames } from "@/features/settings/names";
 import { errorMessage } from "@/lib/errors";
 import { useMoney } from "@/lib/money";
@@ -24,7 +24,6 @@ import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 /** Whether `text` is a quantity a recipe scales to: a number above zero. */
 const isQuantity = (text: string) => text.trim() !== "" && Number(text) > 0;
@@ -45,8 +44,6 @@ export function RecipeCard({ recipe, heading }: { recipe: RecipeRead; heading?: 
   const { unit } = useSettingsNames();
   const { item } = useMovementLabels();
   const quantity = useQuantity();
-  const ratio = useRatio();
-  const share = useShare();
   const money = useMoney();
   const [scaleTo, setScaleTo] = useState("");
   // The line whose amount it scales to; null for what it makes.
@@ -132,72 +129,12 @@ export function RecipeCard({ recipe, heading }: { recipe: RecipeRead; heading?: 
       {shown.lines.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("card.noLines")}</p>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("card.item")}</TableHead>
-              {!bundle && <TableHead className="text-end">{t("card.ratio")}</TableHead>}
-              <TableHead className="text-end">{t("card.amount")}</TableHead>
-              {!bundle && <TableHead className="text-end">{t("card.share")}</TableHead>}
-              <TableHead className="text-end">{t("hoard:common.onHand")}</TableHead>
-              {cost && <TableHead className="text-end">{t("hoard:common.cost")}</TableHead>}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shown.lines.map((line) => (
-              <TableRow key={line.item.id}>
-                <TableCell>
-                  <span className="inline-flex items-center gap-2">
-                    {item(line.item)}
-                    <StatusBadge status={line.item.archived ? "archived" : "active"} />
-                  </span>
-                </TableCell>
-                {!bundle && (
-                  <TableCell className="text-end tabular-nums">{ratio(line.ratio)}</TableCell>
-                )}
-                <TableCell className="text-end tabular-nums">
-                  {withUnit(line.amount, line.unit_id)}
-                </TableCell>
-                {!bundle && (
-                  <TableCell
-                    className="text-end tabular-nums"
-                    title={line.percent === null ? t("card.notWeighed") : undefined}
-                  >
-                    {line.percent === null ? "–" : share(line.percent)}
-                  </TableCell>
-                )}
-                <TableCell className="text-end tabular-nums">
-                  {withUnit(line.on_hand, line.tracking_unit_id)}
-                </TableCell>
-                {cost && (
-                  <TableCell className="text-end tabular-nums">
-                    {line.cost?.amount ? (
-                      <span
-                        className="inline-flex items-center gap-2"
-                        title={line.cost.last_known ? t("card.lastKnownHint") : undefined}
-                      >
-                        {line.cost.last_known && (
-                          <Badge variant="outline">{t("card.lastKnown")}</Badge>
-                        )}
-                        {money(line.cost.amount)}
-                      </span>
-                    ) : (
-                      <Badge variant="warning">{t("card.noCost")}</Badge>
-                    )}
-                  </TableCell>
-                )}
-              </TableRow>
-            ))}
-            {cost?.labour && (
-              <TableRow>
-                <TableCell colSpan={bundle ? 3 : 5}>
-                  {t("card.labour", { count: recipe.minutes ?? 0 })}
-                </TableCell>
-                <TableCell className="text-end tabular-nums">{money(cost.labour)}</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
+        <RecipeLinesTable
+          lines={shown.lines}
+          cost={cost}
+          minutes={recipe.minutes}
+          measures={!bundle}
+        />
       )}
       {cost && (
         <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-sm">

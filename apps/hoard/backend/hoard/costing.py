@@ -13,7 +13,8 @@ An item's average is derived from its adjustments, in date order:
 * stock reaching zero starts the average again from zero cost;
 * a transfer moves stock between locations at the average, and is passed by:
   the average is the item's at every location, so moving all of it, which
-  touches zero between its two halves, leaves the average as it was.
+  touches zero between its two halves, leaves the average as it was; so is
+  an opening, which moves stock from a lot into the lot opened from it.
 
 A completed production run costs what it consumed at each item's average on
 its date, and its output comes in at that cost divided by the quantity made.
@@ -57,6 +58,9 @@ COSTED_KINDS = frozenset(
         AdjustmentKind.RETURN,
     }
 )
+#: The kinds that move stock already held, at the average, which they leave
+#: as it was.
+MOVES = frozenset({AdjustmentKind.TRANSFER, AdjustmentKind.OPENING})
 
 
 async def _derive(db: WriteSession, item_id: int) -> tuple[Decimal, set[int]]:
@@ -90,7 +94,7 @@ async def _derive(db: WriteSession, item_id: int) -> tuple[Decimal, set[int]]:
     quantity = average = Decimal(0)
     runs: set[int] = set()
     for adjustment in adjustments.all():
-        if adjustment.kind is AdjustmentKind.TRANSFER:
+        if adjustment.kind in MOVES:
             adjustment.unit_cost = average
             continue
         if adjustment.change > 0:

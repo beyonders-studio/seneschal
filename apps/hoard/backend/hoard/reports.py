@@ -228,8 +228,8 @@ DAYS = 30
 
 
 def _since(call: EndpointCall) -> datetime:
-    days = call.params.get("days")
-    back = days if isinstance(days, int) and days > 0 else DAYS
+    days = call.whole("days")
+    back = days if days is not None and days > 0 else DAYS
     return datetime.now(UTC) - timedelta(days=back)
 
 

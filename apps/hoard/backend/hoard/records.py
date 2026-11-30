@@ -16,6 +16,10 @@
 * **Production runs** make a variation or a base from a recipe, in batches,
   into the output lot that shares the run's code. Each run keeps its own
   lines of what it consumes, from which lots.
+* **Kits**: what is used up together doing one piece of work, such as the
+  supplies of a facial, each with its recipe of what one uses. A **use**
+  records what was used up at a location on a day, by kit and count and
+  extras, and keeps its lines of what it drew, from which lots.
 * **Lots**: a number, a date, an expiry and notes, per item and location,
   each with a running balance.
 * **Stock levels**: what is on hand of an item at a location.
@@ -39,7 +43,8 @@
 * **Holds**: a lot kept from use, for a reason among the **hold reasons**,
   until it is released or discarded.
 * **Document links**: an Initiative file linked to a lot, a product, a
-  material or a base.
+  material, a base or a run, and what it is to its record: a material's
+  safety data sheet, with its revision date.
 * **Task links**: the Initiative task that tracks a run or a purchase.
 * **The event outbox**: events recorded with the change that caused them,
   waiting to be sent to Initiative.
@@ -101,6 +106,18 @@ DEFAULT_CURRENCY = "USD"
 IMAGE_TYPES = frozenset({"image/gif", "image/jpeg", "image/png", "image/webp"})
 #: The most one product image may hold, in bytes.
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
+#: How many days before a lot expires it is flagged as expiring soon, until
+#: an organization sets its own (``hoard.expiry``).
+DEFAULT_WARN_DAYS = 30
+#: The most days ahead a warning may be set: ten years.
+MOST_WARN_DAYS = 3650
+#: The check every warning keeps: none, or nought to ten years of days.
+WARN_DAYS_CHECK = f"warn_days BETWEEN 0 AND {MOST_WARN_DAYS}"
+#: The most days an item may keep once opened: ten years.
+MOST_OPEN_DAYS = 3650
+#: The check every item's days after opening keep: none, or nought (the day
+#: it is opened only) to ten years.
+OPEN_DAYS_CHECK = f"open_days BETWEEN 0 AND {MOST_OPEN_DAYS}"
 #: The currencies a money property can be kept in: ISO 4217's codes for the
 #: currencies in circulation, as the UI kit offers them.
 CURRENCY_CODES = tuple(
@@ -147,11 +164,14 @@ class TypeShape(StrEnum):
     BOUGHT = "bought"
     #: A product sold as what its recipe holds: its stock and lots hidden.
     BUNDLE = "bundle"
+    #: A material that is a hazardous chemical: its safety data sheet first,
+    #: and what an ingredient declares hidden (``hoard.sds``).
+    CHEMICAL = "chemical"
 
 
 #: The shapes each kind's types take, the first its default type's.
 SHAPES: dict[CategoryKind, tuple[TypeShape, ...]] = {
-    CategoryKind.MATERIAL: (TypeShape.INGREDIENT, TypeShape.PACKAGING),
+    CategoryKind.MATERIAL: (TypeShape.INGREDIENT, TypeShape.PACKAGING, TypeShape.CHEMICAL),
     CategoryKind.BASE: (TypeShape.BASE,),
     CategoryKind.PRODUCT: (TypeShape.MADE, TypeShape.BOUGHT, TypeShape.BUNDLE),
 }
@@ -199,6 +219,11 @@ class AdjustmentKind(StrEnum):
     RETURN = "return"
     #: One half of a transfer: out of one location, or into the other.
     TRANSFER = "transfer"
+    #: One half of opening a lot: out of it, or into the lot of its own the
+    #: opened stock is kept in, at the same location (``hoard.opening``).
+    OPENING = "opening"
+    #: A recorded use's line: what was used up, out (``hoard.kits``).
+    USE = "use"
 
 
 class RecordKind(StrEnum):
@@ -491,6 +516,7 @@ class Category(OrganizationRow, Stamped, table=True):
         referable("categories"),
         UniqueConstraint("organization_id", "kind", "name", name="uq_categories_kind_name"),
         reference("categories", "default_type_id", "item_types"),
+        CheckConstraint(WARN_DAYS_CHECK, name="ck_categories_warn_days"),
     )
 
     id: int = identity()
@@ -509,6 +535,13 @@ class Category(OrganizationRow, Stamped, table=True):
     #: The type a record of its kind takes when it is made in it, unless
     #: another is chosen; cleared when the type is removed.
     default_type_id: int | None = Field(default=None, sa_type=BigInteger)
+    #: How many days before a lot of its items expires it is flagged as
+    #: expiring soon, for an item that names none; None takes the
+    #: organization's (``hoard.expiry``).
+    warn_days: int | None = None
+    #: Whether its materials need a safety data sheet, for one that doesn't
+    #: say (``hoard.sds``).
+    needs_sds: bool = False
 
 
 class ItemType(OrganizationRow, Stamped, table=True):
@@ -608,6 +641,8 @@ class Material(OrganizationRow, Stamped, table=True):
         CheckConstraint("unit_weight > 0", name="ck_materials_unit_weight"),
         CheckConstraint(ALLERGENS_CHECK, name="ck_materials_allergens"),
         CheckConstraint(FRAGRANCE_ALLERGENS_CHECK, name="ck_materials_fragrance_allergens"),
+        CheckConstraint(WARN_DAYS_CHECK, name="ck_materials_warn_days"),
+        CheckConstraint(OPEN_DAYS_CHECK, name="ck_materials_open_days"),
     )
 
     #: Its item's id.
@@ -629,6 +664,15 @@ class Material(OrganizationRow, Stamped, table=True):
     #: weight; only declarations read it.
     unit_weight: Decimal | None = amount(None)
     low_stock_limit: Decimal | None = amount(None)
+    #: How many days before one of its lots expires it is flagged as expiring
+    #: soon; None takes its category's (``hoard.expiry``).
+    warn_days: int | None = None
+    #: How many days a lot of it keeps once opened, the day it is opened
+    #: counting as nought; None for no limit beyond its expiry (``hoard.opening``).
+    open_days: int | None = None
+    #: Whether it needs a safety data sheet; None takes its category's
+    #: (``hoard.sds``).
+    needs_sds: bool | None = None
     category_id: int | None = Field(default=None, sa_type=BigInteger)
     #: Its type, which decides only the page it is shown on; its kind's
     #: default type unless another is given (``hoard.stock``).
@@ -660,6 +704,8 @@ class Base(OrganizationRow, Stamped, table=True):
         reference("bases", "category_id", "categories"),
         reference("bases", "type_id", "item_types"),
         CheckConstraint("cure_days > 0", name="ck_bases_cure_days"),
+        CheckConstraint(WARN_DAYS_CHECK, name="ck_bases_warn_days"),
+        CheckConstraint(OPEN_DAYS_CHECK, name="ck_bases_open_days"),
     )
 
     #: Its item's id.
@@ -677,6 +723,12 @@ class Base(OrganizationRow, Stamped, table=True):
     #: default type unless another is given (``hoard.stock``).
     type_id: int = Field(default=None, sa_type=BigInteger)
     low_stock_limit: Decimal | None = amount(None)
+    #: How many days before one of its lots expires it is flagged as expiring
+    #: soon; None takes its category's (``hoard.expiry``).
+    warn_days: int | None = None
+    #: How many days a lot of it keeps once opened, the day it is opened
+    #: counting as nought; None for no limit beyond its expiry (``hoard.opening``).
+    open_days: int | None = None
     #: How many days what a run makes of it cures before it is used; None for none.
     cure_days: int | None = None
     #: Whether a run that uses it makes it first; never while it cures.
@@ -693,6 +745,8 @@ class Product(OrganizationRow, Stamped, table=True):
         reference("products", "category_id", "categories"),
         reference("products", "type_id", "item_types"),
         CheckConstraint("cure_days > 0", name="ck_products_cure_days"),
+        CheckConstraint(WARN_DAYS_CHECK, name="ck_products_warn_days"),
+        CheckConstraint(OPEN_DAYS_CHECK, name="ck_products_open_days"),
         CheckConstraint(ALLERGENS_CHECK, name="ck_products_allergens"),
         CheckConstraint(FRAGRANCE_ALLERGENS_CHECK, name="ck_products_fragrance_allergens"),
     )
@@ -706,6 +760,13 @@ class Product(OrganizationRow, Stamped, table=True):
     type_id: int = Field(default=None, sa_type=BigInteger)
     default_price: Decimal | None = amount(None)
     low_stock_limit: Decimal | None = amount(None)
+    #: How many days before a lot of one of its variations expires it is
+    #: flagged as expiring soon; None takes its category's (``hoard.expiry``).
+    warn_days: int | None = None
+    #: How many days a lot of one of its variations keeps once opened, the day
+    #: it is opened counting as nought; None for no limit beyond its expiry
+    #: (``hoard.opening``).
+    open_days: int | None = None
     #: Sold as the variations its recipe holds.
     bundle: bool = False
     #: Whether a store order makes it; None takes the organization's.
@@ -885,7 +946,9 @@ class PurchaseLine(OrganizationRow, Stamped, table=True):
 
 
 class Lot(OrganizationRow, Stamped, table=True):
-    """A lot of an item at a location, with its running balance."""
+    """A lot of an item at a location, with its running balance. An **opened**
+    lot holds what was opened of another lot of the same number, kept apart
+    from what is still sealed (``hoard.opening``)."""
 
     __tablename__ = "lots"
     __table_args__ = (
@@ -893,9 +956,11 @@ class Lot(OrganizationRow, Stamped, table=True):
         reference("lots", "item_id", "items", ondelete="CASCADE"),
         reference("lots", "location_id", "locations"),
         reference("lots", "purchase_line_id", "purchase_lines", ondelete="CASCADE"),
+        reference("lots", "opened_from_id", "lots"),
         Index("ix_lots_item", "organization_id", "item_id", "location_id"),
         CheckConstraint(ALLERGENS_CHECK, name="ck_lots_allergens"),
         CheckConstraint(FRAGRANCE_ALLERGENS_CHECK, name="ck_lots_fragrance_allergens"),
+        CheckConstraint("(opened_on IS NULL) = (opened_from_id IS NULL)", name="ck_lots_opened"),
     )
 
     id: int = identity()
@@ -915,6 +980,17 @@ class Lot(OrganizationRow, Stamped, table=True):
     #: The fragrance allergens its supplier declares for this lot; None where
     #: they are not known, and its item's hold.
     fragrance_allergens: dict[str, str] | None = fragrance_allergens()
+    #: The expiry ``lot-expiring`` was last recorded for, so it is recorded
+    #: once for each date the lot is given (``hoard.expiry``).
+    expiring_sent_for: date | None = None
+    #: The same for ``lot-expired``.
+    expired_sent_for: date | None = None
+    #: The day it was opened, for an opened lot; its expiry is then the
+    #: earlier of the lot's and that day plus its item's days after opening.
+    opened_on: date | None = None
+    #: The lot it was opened from, or, for one moved to another location since,
+    #: the lot that one was opened from.
+    opened_from_id: int | None = Field(default=None, sa_type=BigInteger)
 
 
 class StockLevel(OrganizationRow, table=True):
@@ -1020,10 +1096,12 @@ class StocktakeRow(OrganizationRow, Stamped, table=True):
 
 
 class Transfer(OrganizationRow, Stamped, table=True):
-    """Stock moved from one location to another, as one record: an
-    adjustment out of the one and an adjustment into the other, of the same
-    item, the same quantity and the same day, each naming its location's lot
-    of it or, for stock in no lot, none."""
+    """Stock moved out of one place and into another, as one record: an
+    adjustment out and an adjustment in, of the same item, the same quantity
+    and the same day. A transfer's (:attr:`AdjustmentKind.TRANSFER`) go from
+    one location to another, each naming its location's lot of it or, for
+    stock in no lot, none. An opening's (:attr:`AdjustmentKind.OPENING`) go
+    from a lot to the lot opened from it, at the same location."""
 
     __tablename__ = "transfers"
     __table_args__ = (referable("transfers"),)
@@ -1053,6 +1131,7 @@ class Adjustment(OrganizationRow, Stamped, table=True):
         reference("adjustments", "return_line_id", "return_lines", ondelete="CASCADE"),
         reference("adjustments", "hold_id", "holds"),
         reference("adjustments", "transfer_id", "transfers", ondelete="CASCADE"),
+        reference("adjustments", "use_line_id", "use_lines", ondelete="CASCADE"),
         Index("ix_adjustments_item", "organization_id", "item_id", "dated_on", "id"),
         Index("ix_adjustments_production_run", "organization_id", "production_run_id"),
         Index(
@@ -1065,8 +1144,9 @@ class Adjustment(OrganizationRow, Stamped, table=True):
         UniqueConstraint("stocktake_row_id", name="uq_adjustments_stocktake_row_id"),
         UniqueConstraint("production_run_line_id", name="uq_adjustments_production_run_line_id"),
         UniqueConstraint("shipment_line_id", name="uq_adjustments_shipment_line_id"),
+        UniqueConstraint("use_line_id", name="uq_adjustments_use_line_id"),
         UniqueConstraint("return_line_id", "kind", name="uq_adjustments_return_line_kind"),
-        UniqueConstraint("transfer_id", "location_id", name="uq_adjustments_transfer_location"),
+        Index("uq_adjustments_transfer_half", "transfer_id", text("(change > 0)"), unique=True),
         CheckConstraint("change <> 0", name="ck_adjustments_change"),
         CheckConstraint(
             "(kind = 'purchase') = (purchase_line_id IS NOT NULL)",
@@ -1095,8 +1175,10 @@ class Adjustment(OrganizationRow, Stamped, table=True):
         ),
         CheckConstraint("hold_id IS NULL OR kind = 'manual'", name="ck_adjustments_hold"),
         CheckConstraint(
-            "(kind = 'transfer') = (transfer_id IS NOT NULL)", name="ck_adjustments_transfer"
+            "(kind IN ('transfer', 'opening')) = (transfer_id IS NOT NULL)",
+            name="ck_adjustments_transfer",
         ),
+        CheckConstraint("(kind = 'use') = (use_line_id IS NOT NULL)", name="ck_adjustments_use"),
     )
 
     id: int = identity()
@@ -1113,7 +1195,8 @@ class Adjustment(OrganizationRow, Stamped, table=True):
     #: row, the completed production run (one of its lines consumed, or, with
     #: no line, its output made), the shipped shipment line, or the return
     #: line: what came back, in, and, for what came back damaged, the manual
-    #: adjustment writing it off; or the transfer it is half of.
+    #: adjustment writing it off; the transfer or opening it is half of; or
+    #: the line of a recorded use.
     purchase_line_id: int | None = Field(default=None, sa_type=BigInteger)
     stocktake_row_id: int | None = Field(default=None, sa_type=BigInteger)
     production_run_id: int | None = Field(default=None, sa_type=BigInteger)
@@ -1123,6 +1206,7 @@ class Adjustment(OrganizationRow, Stamped, table=True):
     #: The hold a manual adjustment discards its lot from.
     hold_id: int | None = Field(default=None, sa_type=BigInteger)
     transfer_id: int | None = Field(default=None, sa_type=BigInteger)
+    use_line_id: int | None = Field(default=None, sa_type=BigInteger)
 
 
 class OrganizationSettings(OrganizationRow, Stamped, table=True):
@@ -1136,6 +1220,8 @@ class OrganizationSettings(OrganizationRow, Stamped, table=True):
         CheckConstraint(REGIMES_CHECK, name="ck_settings_regimes"),
         CheckConstraint("labour_rate >= 0", name="ck_settings_labour_rate"),
         CheckConstraint("overhead >= 0", name="ck_settings_overhead"),
+        CheckConstraint(WARN_DAYS_CHECK, name="ck_settings_warn_days"),
+        CheckConstraint("sds_review_years BETWEEN 1 AND 50", name="ck_settings_sds_review_years"),
     )
 
     id: int = identity()
@@ -1147,6 +1233,9 @@ class OrganizationSettings(OrganizationRow, Stamped, table=True):
     #: What the organization calls a recipe, such as "formula"; pages say the
     #: translated word for a recipe until someone names it.
     recipe_word: str | None = None
+    #: What the organization calls a kit, such as "treatment kit"; pages say
+    #: the translated word for a kit until someone names it.
+    kit_word: str | None = None
     #: Whether an admin, asked which kind of business this is on first opening
     #: Hoard, answered that it is none Hoard has a starting setup for.
     started_blank: bool = False
@@ -1167,6 +1256,20 @@ class OrganizationSettings(OrganizationRow, Stamped, table=True):
     #: Whether the tax paid on a purchase counts in what its lines cost, for a
     #: business that can't claim it back.
     purchase_tax_in_cost: bool = False
+    #: How many days before a lot expires it is flagged as expiring soon, for
+    #: an item that neither it nor its category names (``hoard.expiry``).
+    warn_days: int = DEFAULT_WARN_DAYS
+    #: Whether it makes things: bases, recipes and production runs. Off, they
+    #: are hidden and refused, and kept as they are (``hoard.api.deps``).
+    making: bool = True
+    #: Whether it sells things: products, orders and stores. The same.
+    selling: bool = True
+    #: Whether it records what is used up, by kit (``hoard.kits``). Off until
+    #: an admin, or the setup chosen first, turns it on.
+    kits: bool = False
+    #: How many years after its revision a safety data sheet is flagged as old;
+    #: None never flags one (``hoard.sds``).
+    sds_review_years: int | None = None
 
 
 class Image(OrganizationRow, Stamped, table=True):
@@ -1316,7 +1419,8 @@ class Layout(OrganizationRow, Stamped, table=True):
 
 class Recipe(OrganizationRow, Stamped, table=True):
     """What one batch of a variation or a base is made from, and how much of
-    it a batch makes; or what a bundle product holds. Each has at most one.
+    it a batch makes; what a bundle product holds; or what one of a kit
+    uses, written by amount, a batch being one of it. Each has at most one.
 
     A recipe is written by amount, each line's amount per batch, or by ratio,
     each line's parts, which its ingredients total splits among the lines
@@ -1330,12 +1434,19 @@ class Recipe(OrganizationRow, Stamped, table=True):
         reference("recipes", "variation_id", "variations", ondelete="CASCADE"),
         reference("recipes", "base_id", "bases", ondelete="CASCADE"),
         reference("recipes", "product_id", "products", ondelete="CASCADE"),
+        reference("recipes", "kit_id", "kits", ondelete="CASCADE"),
         reference("recipes", "total_unit_id", "units"),
         UniqueConstraint("organization_id", "variation_id", name="uq_recipes_variation"),
         UniqueConstraint("organization_id", "base_id", name="uq_recipes_base"),
         UniqueConstraint("organization_id", "product_id", name="uq_recipes_product"),
+        UniqueConstraint("organization_id", "kit_id", name="uq_recipes_kit"),
         CheckConstraint(
-            "num_nonnulls(variation_id, base_id, product_id) = 1", name="ck_recipes_output"
+            "num_nonnulls(variation_id, base_id, product_id, kit_id) = 1",
+            name="ck_recipes_output",
+        ),
+        CheckConstraint(
+            "kit_id IS NULL OR (batch_quantity = 1 AND NOT by_ratio)",
+            name="ck_recipes_kit",
         ),
         CheckConstraint(
             "batch_quantity > 0 AND (minutes IS NULL OR minutes >= 0)", name="ck_recipes_batch"
@@ -1352,6 +1463,8 @@ class Recipe(OrganizationRow, Stamped, table=True):
     base_id: int | None = Field(default=None, sa_type=BigInteger)
     #: A bundle product, whose lines are the variations it holds.
     product_id: int | None = Field(default=None, sa_type=BigInteger)
+    #: A kit, whose lines are what one of it uses.
+    kit_id: int | None = Field(default=None, sa_type=BigInteger)
     #: How much one batch makes, in its output's unit.
     batch_quantity: Decimal = amount(Decimal(1))
     #: How long one batch takes.
@@ -1472,6 +1585,91 @@ class ProductionRunLine(OrganizationRow, Stamped, table=True):
     assumed: bool = False
 
 
+class Kit(OrganizationRow, Stamped, table=True):
+    """What is used up together doing one piece of work, such as the supplies
+    of a facial. Its recipe (:class:`Recipe`) holds what one uses, which
+    recording a use of it draws from stock (``hoard.kits``). It makes nothing.
+    What the work is, when it is booked and for whom belong to the software
+    that runs the work, not to Hoard."""
+
+    __tablename__ = "kits"
+    __table_args__ = (
+        referable("kits"),
+        UniqueConstraint("organization_id", "name", name="uq_kits_name"),
+    )
+
+    id: int = identity()
+    name: str
+    status: ItemStatus = item_status()
+
+
+class Use(OrganizationRow, Stamped, table=True):
+    """What was used up at a location on a day, and what it drew from stock:
+    a day's tally, or one piece of work. Recording it draws at once
+    (``hoard.kits``)."""
+
+    __tablename__ = "uses"
+    __table_args__ = (
+        referable("uses"),
+        reference("uses", "location_id", "locations"),
+        Index("ix_uses_dated_on", "organization_id", "dated_on"),
+    )
+
+    id: int = identity()
+    dated_on: date
+    location_id: int = Field(sa_type=BigInteger)
+    #: Who used it: a member's reference.
+    member_ref: str | None = None
+    #: The initiative it was recorded from.
+    initiative_id: int | None = Field(default=None, sa_type=BigInteger)
+    notes: str | None = None
+
+
+class UseKit(OrganizationRow, Stamped, table=True):
+    """How many of one kit a use used."""
+
+    __tablename__ = "use_kits"
+    __table_args__ = (
+        referable("use_kits"),
+        reference("use_kits", "use_id", "uses", ondelete="CASCADE"),
+        reference("use_kits", "kit_id", "kits"),
+        UniqueConstraint("use_id", "kit_id", name="uq_use_kits_kit"),
+        CheckConstraint("count > 0", name="ck_use_kits_count"),
+    )
+
+    id: int = identity()
+    use_id: int = Field(sa_type=BigInteger)
+    kit_id: int = Field(sa_type=BigInteger)
+    count: int
+
+
+class UseLine(OrganizationRow, Stamped, table=True):
+    """What a use drew of one item, in its tracking unit, and from which lot:
+    one of a kit's lines times its count, or, with no kit, an extra (more than
+    usual, or a one-off). Its lot is the one named for its item, or the one
+    Hoard assumed (``assumed``)."""
+
+    __tablename__ = "use_lines"
+    __table_args__ = (
+        referable("use_lines"),
+        reference("use_lines", "use_id", "uses", ondelete="CASCADE"),
+        reference("use_lines", "use_kit_id", "use_kits", ondelete="CASCADE"),
+        reference("use_lines", "item_id", "items"),
+        reference("use_lines", "lot_id", "lots"),
+        Index("ix_use_lines_use", "organization_id", "use_id"),
+        CheckConstraint("quantity > 0", name="ck_use_lines_quantity"),
+    )
+
+    id: int = identity()
+    use_id: int = Field(sa_type=BigInteger)
+    #: The kit it was drawn for; None for an extra.
+    use_kit_id: int | None = Field(default=None, sa_type=BigInteger)
+    item_id: int = Field(sa_type=BigInteger)
+    lot_id: int | None = Field(default=None, sa_type=BigInteger)
+    quantity: Decimal = amount()
+    assumed: bool = False
+
+
 class HoldReason(OrganizationRow, Stamped, table=True):
     """Why a lot is on hold. A default reason carries its ``key`` and has no
     name until someone gives it one, as an adjustment reason does; a setup's
@@ -1536,10 +1734,27 @@ class Hold(OrganizationRow, Stamped, table=True):
     ready_sent_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
 
 
+class DocumentRole(StrEnum):
+    """What a linked file is to its record, where Hoard reads it as more than
+    a document."""
+
+    #: A material's safety data sheet (``hoard.sds``).
+    SDS = "sds"
+
+
+#: The check every document link's role keeps: none, or one of
+#: :class:`DocumentRole`'s, an SDS only on a material.
+DOCUMENT_ROLES_CHECK = "role IS NULL OR (role IN ({}) AND material_id IS NOT NULL)".format(
+    ", ".join(f"'{role}'" for role in DocumentRole)
+)
+
+
 class DocumentLink(OrganizationRow, Stamped, table=True):
     """An Initiative file linked to one lot, product, material, base or
-    production run, such as a supplier's certificate or a report of a problem.
-    Hoard keeps only the file's id."""
+    production run, such as a supplier's certificate or a report of a problem,
+    and what it is to its record when that is more than a document: a
+    material's safety data sheet, with the date it was revised. Hoard keeps
+    only the file's id."""
 
     __tablename__ = "document_links"
     __table_args__ = (
@@ -1561,6 +1776,7 @@ class DocumentLink(OrganizationRow, Stamped, table=True):
             "num_nonnulls(lot_id, product_id, material_id, base_id, run_id) = 1",
             name="ck_document_links_record",
         ),
+        CheckConstraint(DOCUMENT_ROLES_CHECK, name="ck_document_links_role"),
     )
 
     id: int = identity()
@@ -1571,6 +1787,10 @@ class DocumentLink(OrganizationRow, Stamped, table=True):
     material_id: int | None = Field(default=None, sa_type=BigInteger)
     base_id: int | None = Field(default=None, sa_type=BigInteger)
     run_id: int | None = Field(default=None, sa_type=BigInteger)
+    #: What the file is to its record; None for a document.
+    role: DocumentRole | None = Field(default=None, sa_type=Text)
+    #: When a safety data sheet was last revised, as it says.
+    revised_on: date | None = None
 
 
 class TaskLink(OrganizationRow, Stamped, table=True):

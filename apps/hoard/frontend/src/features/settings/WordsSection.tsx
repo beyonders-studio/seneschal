@@ -14,6 +14,7 @@ import { useChangesSettings } from "@/features/settings/NamedList";
 import { SettingsSection } from "@/features/settings/SettingsSection";
 import { COMMUNITY_WORDS, type CommunityWord, setCommunityWords } from "@/i18n";
 import { errorMessage } from "@/lib/errors";
+import { useFeatures } from "@/lib/features";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
@@ -35,22 +36,30 @@ export function CommunityWords() {
   return null;
 }
 
-/** What the community calls a base and a recipe, which an admin names; each
- *  left empty is Hoard's own word in the reader's language. */
+/** The words an organization names for what it does: a base and a recipe
+ *  while it makes things, a kit while it records use by kit. */
+function useShownWords(): CommunityWord[] {
+  const { making, kits } = useFeatures();
+  return COMMUNITY_WORDS.filter((word) => (word === "kit" ? kits : making));
+}
+
+/** What the community calls a base, a recipe and a kit, which an admin
+ *  names; each left empty is Hoard's own word in the reader's language. */
 export function WordsSection() {
   const { t } = useTranslation("catalog");
   const settings = useReadSettings().data;
   const changes = useChangesSettings();
-  if (!settings) return null;
+  const shown = useShownWords();
+  if (!settings || shown.length === 0) return null;
   const words = wordsOf(settings);
   return (
     <SettingsSection id="words" title={t("settings.words.title")}>
       <p className="text-sm text-muted-foreground">{t("settings.words.description")}</p>
       {changes ? (
-        <WordsForm key={JSON.stringify(words)} current={words} />
+        <WordsForm key={JSON.stringify(words)} current={words} shown={shown} />
       ) : (
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-          {COMMUNITY_WORDS.map((word) => (
+          {shown.map((word) => (
             <div key={word} className="contents">
               <dt className="text-muted-foreground">{t(`settings.words.${word}`)}</dt>
               <dd>{words[word] ?? t(`hoard:words.${word}`)}</dd>
@@ -62,13 +71,19 @@ export function WordsSection() {
   );
 }
 
-function WordsForm({ current }: { current: Record<CommunityWord, string | null> }) {
+function WordsForm({
+  current,
+  shown,
+}: {
+  current: Record<CommunityWord, string | null>;
+  shown: CommunityWord[];
+}) {
   const { t } = useTranslation("catalog");
   const queryClient = useQueryClient();
   const [typed, setTyped] = useState(() =>
     Object.fromEntries(COMMUNITY_WORDS.map((word) => [word, current[word] ?? ""]))
   );
-  const changed = COMMUNITY_WORDS.filter((word) => orNull(typed[word]) !== current[word]);
+  const changed = shown.filter((word) => orNull(typed[word]) !== current[word]);
   const save = useMutation({
     mutationFn: () =>
       updateSettings(
@@ -86,7 +101,7 @@ function WordsForm({ current }: { current: Record<CommunityWord, string | null> 
   };
   return (
     <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
-      {COMMUNITY_WORDS.map((word) => (
+      {shown.map((word) => (
         <Field
           key={word}
           label={t(`settings.words.${word}`)}

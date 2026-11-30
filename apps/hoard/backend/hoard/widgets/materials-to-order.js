@@ -3,9 +3,11 @@
 // table: its supplier, how much is short, the day it is needed and the day to
 // order it by. Initiative runs this in its widget sandbox, which calls
 // `render` and draws the scene it returns.
+// While the organization has making things turned off, it says so.
 
 var WORDS = {
   en: {
+    off: "Making things is turned off in Hoard's settings.",
     nothing: "Nothing to order",
     material: "Material",
     supplier: "Supplier",
@@ -17,6 +19,9 @@ var WORDS = {
 
 function render(data, _config, context) {
   var words = WORDS[String((context && context.locale) || "en").split("-")[0]] || WORDS.en;
+  if (data && data.values && data.values.off) {
+    return { v: 1, scene: { kind: "empty", message: words.off } };
+  }
   var rows = (data && data.rows) || [];
   if (!rows.length) return { v: 1, scene: { kind: "empty", message: words.nothing } };
   return {

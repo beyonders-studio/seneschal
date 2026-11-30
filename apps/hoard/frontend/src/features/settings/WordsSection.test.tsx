@@ -24,7 +24,7 @@ const selectedTab = async (list: string) => {
   return within(tabs).getByRole("tab", { selected: true }).textContent;
 };
 
-afterEach(() => setCommunityWords({ base: null, recipe: null }));
+afterEach(() => setCommunityWords({ base: null, recipe: null, kit: null }));
 
 describe("A community's words", () => {
   it("say recipe and base until the community names its own", async () => {

@@ -9,8 +9,24 @@ one kind, in one of its shapes), categories (its kinds of item, each for the
 kinds of record it sorts, with the rule for which of its lots goes first and,
 by key, the type a record made in it takes), properties of records, each with
 its key, adjustment reasons for waste, hold reasons, each with its key, and
-the words for a base and a recipe. A setup that leaves out ``types`` brings
-none. Adding one adds what the organization does not have and changes nothing
+the words for a base, a recipe and a kit. A setup that leaves out
+``types`` brings none. A setup may say what the business is for
+(``features``): whether it makes things and sells things, each on unless the
+setup turns it off, and whether it records what is used up by kit, off
+unless the setup turns it on; the kits it starts with, by name only, each
+using nothing until the business lists what one uses (``hoard.kits``); how
+many days before each category's lots expire they are flagged
+(``warn_days``, ``hoard.expiry``); and whether its materials need a safety
+data sheet (``needs_sds``, ``hoard.sds``).
+
+**Questions.** A setup may ask questions, yes or no, before it is added
+(:class:`SetupQuestion`): *Do you sell retail?* Each answer adds a part of a
+setup's file to the setup, which turns a switch on or off and brings what
+that answer needs, such as retail categories. A question may follow
+another, asked only when that one was answered yes. Setups for different
+industries ask the same questions by the same keys, which the page words.
+
+Adding one adds what the organization does not have and changes nothing
 it does, so adding it again changes nothing: a word the organization has
 named already stays. Only an organization that has not yet begun adds one
 (:func:`started`): a setup is chosen once, never added later.
@@ -28,10 +44,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert
@@ -46,10 +63,12 @@ from hoard.records import (
     HoldReason,
     Item,
     ItemType,
+    Kit,
     OrganizationSettings,
     Picking,
     PropertyDefinition,
     PropertyType,
+    Recipe,
     RecordKind,
     TypeShape,
     Unit,
@@ -63,10 +82,12 @@ SETUPS_DIR = Path(__file__).parent / "setups"
 BASE = "base"
 #: The same for a recipe.
 RECIPE = "recipe"
+#: The same for a kit.
+KIT = "kit"
 
 #: The settings a setup may name a word for, each with the word a setup that
 #: keeps it gives.
-WORDS = {"base_word": BASE, "recipe_word": RECIPE}
+WORDS = {"base_word": BASE, "recipe_word": RECIPE, "kit_word": KIT}
 
 
 class SetupError(StrEnum):
@@ -103,6 +124,26 @@ class SetupCategory:
     #: The key of the setup's type a record made in it takes, for the one of
     #: its kinds that type is for.
     type: str | None = None
+    #: How many days before its items' lots expire they are flagged; None
+    #: takes the organization's.
+    warn_days: int | None = None
+    #: Whether its materials need a safety data sheet (``hoard.sds``).
+    needs_sds: bool = False
+
+
+@dataclass(frozen=True)
+class SetupQuestion:
+    """A question a setup asks before it is added, and what each answer adds
+    to it: a part of a setup's file (:func:`_merged`)."""
+
+    key: str
+    #: The answer the page offers first.
+    default: bool
+    #: The question whose yes it follows: asked only then, and otherwise
+    #: answered no.
+    after: str | None
+    yes: dict[str, Any] = field(default_factory=dict, compare=False)
+    no: dict[str, Any] = field(default_factory=dict, compare=False)
 
 
 @dataclass(frozen=True)
@@ -129,6 +170,37 @@ class Setup:
     reasons: tuple[str, ...]
     #: Why a lot is put on hold, by key.
     hold_reasons: tuple[str, ...]
+    #: Whether the business makes things, and sells things.
+    making: bool = True
+    selling: bool = True
+    #: Whether it records what is used up, by kit (``features.kits``).
+    kits_on: bool = False
+    #: What it calls a kit: :data:`KIT`, or a word of its own.
+    kit_word: str = KIT
+    #: The kits it starts with, by key.
+    kits: tuple[str, ...] = ()
+    #: What it asks before it is added (:meth:`answered`).
+    questions: tuple[SetupQuestion, ...] = ()
+    #: Its file as read, which answers add to.
+    data: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
+
+    def answered(self, answers: dict[str, bool]) -> Setup:
+        """The setup as ``answers`` leave it: each question's answer, or its
+        default when not given, adds its part, in the order it asks them."""
+        merged = {name: value for name, value in self.data.items() if name != "questions"}
+        said: dict[str, bool] = {}
+        for question in self.questions:
+            asked = question.after is None or said.get(question.after, False)
+            said[question.key] = asked and answers.get(question.key, question.default)
+            merged = _merged(merged, question.yes if said[question.key] else question.no)
+        return _parsed(self.key, merged)
+
+    def offered(self) -> Setup:
+        """Everything any answers could add to it: what a page sends words for."""
+        merged = {name: value for name, value in self.data.items() if name != "questions"}
+        for question in self.questions:
+            merged = _merged(_merged(merged, question.yes), question.no)
+        return _parsed(self.key, merged)
 
     def words(self) -> list[str]:
         """The keys whose words the member adding it sends."""
@@ -147,13 +219,46 @@ class Setup:
             ),
             *(f"reasons.{reason}" for reason in self.reasons),
             *(f"hold_reasons.{reason}" for reason in self.hold_reasons),
+            *(f"kits.{kit}" for kit in self.kits),
         ]
 
 
+#: The lists of a setup's file an answer adds to, each entry a key or an
+#: object with one.
+_LISTS = ("units", "types", "categories", "properties", "reasons", "hold_reasons", "kits")
+
+
+def _key_of(entry: Any) -> str:
+    return entry["key"] if isinstance(entry, dict) else entry
+
+
+def _merged(data: dict[str, Any], part: dict[str, Any]) -> dict[str, Any]:
+    """A setup's file with ``part`` added: its lists' entries after the file's,
+    but for keys the file has already; its features over the file's; and its
+    words in place of the file's."""
+    merged = dict(data)
+    for name, value in part.items():
+        if name in _LISTS:
+            held = list(merged.get(name, ()))
+            keys = {_key_of(entry) for entry in held}
+            merged[name] = held + [entry for entry in value if _key_of(entry) not in keys]
+        elif name == "features":
+            merged[name] = {**merged.get(name, {}), **value}
+        elif name in WORDS:
+            merged[name] = value
+        else:
+            raise ValueError(f"an answer can't add {name}")
+    return merged
+
+
 def _setup(path: Path) -> Setup:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    return _parsed(path.stem, json.loads(path.read_text(encoding="utf-8")))
+
+
+def _parsed(key: str, data: dict[str, Any]) -> Setup:
+    features = data.get("features", {})
     return Setup(
-        key=path.stem,
+        key=key,
         base_word=data["base_word"],
         recipe_word=data["recipe_word"],
         units=tuple(data["units"]),
@@ -169,6 +274,8 @@ def _setup(path: Path) -> Setup:
                 kinds=tuple(CategoryKind(kind) for kind in each["kinds"]),
                 picking=Picking(each["picking"]),
                 type=each.get("type"),
+                warn_days=each.get("warn_days"),
+                needs_sds=each.get("needs_sds", False),
             )
             for each in data["categories"]
         ),
@@ -183,6 +290,22 @@ def _setup(path: Path) -> Setup:
         ),
         reasons=tuple(data["reasons"]),
         hold_reasons=tuple(data["hold_reasons"]),
+        making=features.get("making", True),
+        selling=features.get("selling", True),
+        kits_on=features.get("kits", False),
+        kit_word=data.get("kit_word", KIT),
+        kits=tuple(data.get("kits", ())),
+        questions=tuple(
+            SetupQuestion(
+                key=each["key"],
+                default=each.get("default", False),
+                after=each.get("after"),
+                yes=each.get("yes", {}),
+                no=each.get("no", {}),
+            )
+            for each in data.get("questions", ())
+        ),
+        data=data,
     )
 
 
@@ -265,6 +388,8 @@ async def add(db: WriteSession, setup: Setup, words: Mapping[str, str]) -> None:
                     "name": words[f"categories.{category.key}"],
                     "picking": category.picking,
                     "default_type_id": types.get((kind, category.type)),
+                    "warn_days": category.warn_days,
+                    "needs_sds": category.needs_sds,
                 }
                 for category in setup.categories
                 for kind in category.kinds
@@ -295,6 +420,7 @@ async def add(db: WriteSession, setup: Setup, words: Mapping[str, str]) -> None:
                 for reason in setup.hold_reasons
             ],
         ),
+        (Kit, [{"name": words[f"kits.{kit}"]} for kit in setup.kits]),
     ]
     for model, values in rows:
         if values:
@@ -303,12 +429,24 @@ async def add(db: WriteSession, setup: Setup, words: Mapping[str, str]) -> None:
                 .values([{**organization, **row} for row in values])
                 .on_conflict_do_nothing()
             )
-    if named := {word: words[word] for word, kept in WORDS.items() if getattr(setup, word) != kept}:
+    if setup.kits:
+        # Every kit has its recipe: empty, until the business fills it in.
+        kitted = select(Recipe.kit_id).where(col(Recipe.kit_id).is_not(None))
+        bare = await db.exec(select(Kit.id).where(col(Kit.id).not_in(kitted)))
+        db.add_all(
+            Recipe(organization_id=db.organization_id, kit_id=kit_id) for kit_id in bare.all()
+        )
+        await db.flush()
+    named = {word: words[word] for word, kept in WORDS.items() if getattr(setup, word) != kept}
+    if named or not (setup.making and setup.selling) or setup.kits_on:
         settings = (await db.exec(select(OrganizationSettings))).first()
         if settings is None:
             settings = OrganizationSettings(organization_id=db.organization_id)
         for word, said in named.items():
             if getattr(settings, word) is None:
                 setattr(settings, word, said)
+        settings.making = settings.making and setup.making
+        settings.selling = settings.selling and setup.selling
+        settings.kits = settings.kits or setup.kits_on
         db.add(settings)
         await db.flush()

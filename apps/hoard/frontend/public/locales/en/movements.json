@@ -95,7 +95,8 @@
       "production": "Production run",
       "shipment": "Shipment",
       "return": "Return",
-      "transfer": "Moved"
+      "transfer": "Moved",
+      "opening": "Opened"
     }
   },
   "stocktakes": {
@@ -172,6 +173,7 @@
     "ADJUSTMENT_CHANGE_ZERO": "A change can't be nothing.",
     "STOCKTAKE_CATEGORY_KIND": "That category sorts the other kind of record.",
     "ADJUSTMENT_FROM_TRANSFER": "A move stays as it is. To undo it, move the stock back.",
+    "ADJUSTMENT_FROM_OPENING": "An opening stays as it is. To undo it, open the opened lot's page and undo it there.",
     "STOCKTAKE_NOT_BY_LOT": "This stocktake counts items, not lots.",
     "STOCKTAKE_LOT_MISMATCH": "That lot isn't at this stocktake's location."
   }

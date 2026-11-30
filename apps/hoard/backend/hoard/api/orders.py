@@ -247,17 +247,19 @@ def _lot(lot: Lot, held: set[int]) -> OrderLot:
     )
 
 
-#: The order each picking rule takes an item's lots in, the first first.
+#: The order each picking rule takes an item's lots in for shipping, the
+#: first first: sealed lots before opened ones (``hoard.stock.draw_lots``).
 _PICKING: dict[Picking, Callable[[Lot], tuple[Any, ...]]] = {
     Picking.EARLIEST_EXPIRY: lambda lot: (
+        lot.opened_on is not None,
         lot.expires_on is None,
         lot.expires_on or date.max,
         lot.dated_on,
         lot.id,
     ),
-    Picking.FIRST_IN: lambda lot: (lot.dated_on, lot.id),
-    Picking.LAST_IN: lambda lot: (-lot.dated_on.toordinal(), -lot.id),
-    Picking.RECORDED: lambda lot: (lot.dated_on, lot.id),
+    Picking.FIRST_IN: lambda lot: (lot.opened_on is not None, lot.dated_on, lot.id),
+    Picking.LAST_IN: lambda lot: (lot.opened_on is not None, -lot.dated_on.toordinal(), -lot.id),
+    Picking.RECORDED: lambda lot: (lot.opened_on is not None, lot.dated_on, lot.id),
 }
 
 

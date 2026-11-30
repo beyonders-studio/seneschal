@@ -10,10 +10,15 @@ from sqlmodel import select
 from hoard import units
 from hoard.records import (
     AdjustmentReason,
+    Channel,
     DefaultReason,
     Item,
     ItemType,
+    Location,
     OrganizationSettings,
+    ProductionRun,
+    RunStatus,
+    Store,
     Unit,
 )
 from seneschal_core.db import WriteSession
@@ -25,11 +30,17 @@ async def test_settings_read_as_their_defaults_until_changed(client, sign_in, db
         "currency": "USD",
         "base_word": None,
         "recipe_word": None,
+        "kit_word": None,
         "auto_manufacture": "off",
         "regimes": [],
         "labour_rate": None,
         "overhead": None,
         "purchase_tax_in_cost": False,
+        "warn_days": 30,
+        "making": True,
+        "selling": True,
+        "kits": False,
+        "sds_review_years": None,
     }
 
     db.add(OrganizationSettings(organization_id=db.organization_id, currency="EUR"))
@@ -43,11 +54,17 @@ async def test_settings_read_as_their_defaults_until_changed(client, sign_in, db
         "currency": "EUR",
         "base_word": None,
         "recipe_word": None,
+        "kit_word": None,
         "auto_manufacture": "out_of_stock",
         "regimes": [],
         "labour_rate": None,
         "overhead": None,
         "purchase_tax_in_cost": False,
+        "warn_days": 30,
+        "making": True,
+        "selling": True,
+        "kits": False,
+        "sds_review_years": None,
     }
     # Regimes are kept once each, in their own order.
     ticked = await client.put(
@@ -402,3 +419,82 @@ async def test_an_organization_has_the_standard_units_which_stay_as_they_are(
         "/api/v1/settings/units/conversion", params={"from_unit_id": dozen["id"]}
     )
     assert of_itself.json() == {"factor": "12.000000"}
+
+
+async def test_an_admin_sets_how_many_days_ahead_lots_are_flagged_as_expiring_soon(client, sign_in):
+    await sign_in(client, admin=True)
+    changed = await client.put("/api/v1/settings", json={"warn_days": 45})
+    assert changed.json()["warn_days"] == 45
+    for days in (-1, 3651):
+        refused = await client.put("/api/v1/settings", json={"warn_days": days})
+        assert refused.status_code == 422
+    kept = await client.put("/api/v1/settings", json={"currency": "CAD"})
+    assert kept.json()["warn_days"] == 45
+
+    peels = (
+        await client.post(
+            "/api/v1/settings/categories",
+            json={"kind": "material", "name": "Peels", "warn_days": 60},
+        )
+    ).json()
+    assert peels["warn_days"] == 60
+    path = f"/api/v1/settings/categories/{peels['id']}"
+    # A change that leaves it out keeps it; null clears it, taking the organization's.
+    assert (await client.patch(path, json={"picking": "first_in"})).json()["warn_days"] == 60
+    assert (await client.patch(path, json={"warn_days": None})).json()["warn_days"] is None
+    assert (await client.patch(path, json={"warn_days": 3651})).status_code == 422
+
+
+async def test_an_admin_turns_making_and_selling_off_once_nothing_needs_them(
+    client, sign_in, db: WriteSession, main: Location, material
+):
+    oolong = await material("Oolong")
+    run = ProductionRun(
+        organization_id=db.organization_id,
+        code="R-1",
+        item_id=oolong.id,
+        location_id=main.id,
+        status=RunStatus.IN_PROGRESS,
+    )
+    store = Store(organization_id=db.organization_id, channel=Channel.SHOPIFY, connected=True)
+    db.add_all([run, store])
+    await db.commit()
+    await sign_in(client, admin=True)
+
+    for setting, code in (("making", "RUN_IN_PROGRESS"), ("selling", "STORE_CONNECTED")):
+        refused = await client.put("/api/v1/settings", json={setting: False})
+        assert (refused.status_code, refused.json()) == (409, {"detail": code})
+
+    run.status = RunStatus.NOT_STARTED
+    store.connected = False
+    db.add_all([run, store])
+    await db.commit()
+    turned = (await client.put("/api/v1/settings", json={"making": False, "selling": False})).json()
+    assert (turned["making"], turned["selling"]) == (False, False)
+    back = (await client.put("/api/v1/settings", json={"making": True})).json()
+    assert (back["making"], back["selling"]) == (True, False)
+
+
+async def test_an_admin_says_which_categories_need_safety_data_sheets_and_when_to_review_them(
+    client, sign_in
+):
+    await sign_in(client, admin=True)
+    chemicals = (
+        await client.post(
+            "/api/v1/settings/categories",
+            json={"kind": "material", "name": "Chemicals", "needs_sds": True},
+        )
+    ).json()
+    assert chemicals["needs_sds"] is True
+    path = f"/api/v1/settings/categories/{chemicals['id']}"
+    assert (await client.patch(path, json={"name": "Hazards"})).json()["needs_sds"] is True
+    assert (await client.patch(path, json={"needs_sds": False})).json()["needs_sds"] is False
+
+    assert (await client.put("/api/v1/settings", json={"sds_review_years": 3})).json()[
+        "sds_review_years"
+    ] == 3
+    assert (await client.put("/api/v1/settings", json={"sds_review_years": 0})).status_code == 422
+    kept = await client.put("/api/v1/settings", json={"currency": "CAD"})
+    assert kept.json()["sds_review_years"] == 3
+    cleared = await client.put("/api/v1/settings", json={"sds_review_years": None})
+    assert cleared.json()["sds_review_years"] is None

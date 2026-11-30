@@ -5,7 +5,8 @@ that a purchase, a stocktake or an order's shipment or return made, a damaged
 return's write-off included, is changed through that record. A **transfer**
 moves stock from one location to another as a pair of adjustments
 (``hoard.stock.transfer``); it is never changed, and is undone by moving the
-stock back. Editing or
+stock back. An **opening** moves stock from a lot into the lot opened from it
+the same way (``hoard.opening``), and is undone on the opened lot. Editing or
 deleting a manual or starting adjustment re-derives its item's cost
 (``hoard.costing``). A starting adjustment's unit cost is typed in; every other
 one's is derived. Without :data:`~hoard.api.deps.SeesCostsDep` no unit cost is
@@ -75,6 +76,8 @@ class AdjustmentError(StrEnum):
     ADJUSTMENT_CHANGE_ZERO = "ADJUSTMENT_CHANGE_ZERO"
     #: Half of a transfer, which is undone by moving the stock back.
     ADJUSTMENT_FROM_TRANSFER = "ADJUSTMENT_FROM_TRANSFER"
+    #: Half of opening a lot, which is undone on the opened lot.
+    ADJUSTMENT_FROM_OPENING = "ADJUSTMENT_FROM_OPENING"
 
 
 class AdjustmentItem(BaseModel):
@@ -164,7 +167,7 @@ class AdjustmentRead(BaseModel):
     stocktake_id: int | None
     #: The order whose shipment, or what came back of it, made it.
     order_id: int | None
-    #: The transfer it is half of.
+    #: The transfer, or the opening, it is half of.
     transfer_id: int | None
     created_at: datetime
     created_by: str | None
@@ -385,6 +388,8 @@ async def _editable(db: WriteSession, adjustment_id: int) -> Adjustment:
     adjustment = await known(db, Adjustment, adjustment_id)
     if adjustment.kind is AdjustmentKind.TRANSFER:
         raise refuse(status.HTTP_409_CONFLICT, AdjustmentError.ADJUSTMENT_FROM_TRANSFER)
+    if adjustment.kind is AdjustmentKind.OPENING:
+        raise refuse(status.HTTP_409_CONFLICT, AdjustmentError.ADJUSTMENT_FROM_OPENING)
     by_hand = adjustment.kind in (AdjustmentKind.MANUAL, AdjustmentKind.STARTING)
     # A damaged return's write-off is manual, but its return made it.
     if not by_hand or adjustment.return_line_id is not None:
@@ -400,7 +405,7 @@ async def _editable(db: WriteSession, adjustment_id: int) -> Adjustment:
         403: {"description": "COSTS_HIDDEN"},
         409: {
             "description": "ADJUSTMENT_FROM_RECORD, ADJUSTMENT_FROM_TRANSFER, "
-            "ADJUSTMENT_COST_DERIVED"
+            "ADJUSTMENT_FROM_OPENING, ADJUSTMENT_COST_DERIVED"
         },
         422: {"description": "ADJUSTMENT_CHANGE_ZERO"},
     },
@@ -432,7 +437,10 @@ async def update_adjustment(
     status_code=status.HTTP_204_NO_CONTENT,
     responses={
         **NOT_FOUND,
-        409: {"description": "ADJUSTMENT_FROM_RECORD, ADJUSTMENT_FROM_TRANSFER"},
+        409: {
+            "description": "ADJUSTMENT_FROM_RECORD, ADJUSTMENT_FROM_TRANSFER, "
+            "ADJUSTMENT_FROM_OPENING"
+        },
     },
 )
 async def delete_adjustment(db: WriteSessionDep, adjustment_id: int) -> None:

@@ -28,11 +28,13 @@ from hoard.api.adjustments import describe_items, location_or_main
 from hoard.api.deps import HoardError
 from hoard.api.properties import HoardPropertySummary, values_of
 from hoard.api.settings import SettingsError, found
+from hoard.expiry import Expiry, lot_expiry, warn_days
 from hoard.holds import held_lots
 from hoard.recipes import RecipeOutput
 from hoard.records import (
     IMAGE_TYPES,
     MAX_IMAGE_BYTES,
+    MOST_OPEN_DAYS,
     Adjustment,
     AdjustmentKind,
     Base,
@@ -148,6 +150,8 @@ OptionalText = Text | None
 Amount = Annotated[Decimal, Field(ge=0, max_digits=20, decimal_places=6)]
 #: The same, above zero.
 Positive = Annotated[Decimal, Field(gt=0, max_digits=20, decimal_places=6)]
+#: How many days an item keeps once opened, the day it is opened counting as nought.
+OpenDays = Annotated[int, Field(ge=0, le=MOST_OPEN_DAYS)]
 #: How many days what a run makes cures before it is used or sold.
 CureDays = Annotated[int, Field(gt=0, le=3650)]
 #: Words someone writes about a record.
@@ -201,6 +205,13 @@ class ItemLotRead(BaseModel):
     balance: Decimal
     #: Whether it is on hold.
     on_hold: bool
+    #: Whether it expires soon, within its item's warning days, or has
+    #: expired; null for a lot that holds no stock or isn't near its expiry.
+    expiry: Expiry | None
+    #: The day it was opened, for an opened lot (``hoard.opening``).
+    opened_on: date | None
+    #: The lot it was opened from, for an opened lot.
+    opened_from_id: int | None
     #: What it holds of the properties people add to lots.
     properties: list[HoardPropertySummary]
 
@@ -286,7 +297,8 @@ async def holdings(
     db: AsyncSession, item_ids: Iterable[int], figures: dict[int, summary.Summary] | None = None
 ) -> dict[int, ItemHoldings]:
     """Each item's figures, as ``figures`` holds them when given, its stock
-    and bin per location, and its lots, oldest first."""
+    and bin per location, and its lots, oldest first, each opened lot after
+    the lot it was opened from."""
     ids = list(item_ids)
     if figures is None:
         figures = await summary.summarise(db, ids)
@@ -344,12 +356,16 @@ async def holdings(
         await db.exec(
             select(Lot, col(Lot.id).in_(held_lots()))
             .where(col(Lot.item_id).in_(ids))
-            .order_by(col(Lot.dated_on), col(Lot.id))
+            # A lot opened from another comes right after it.
+            .order_by(col(Lot.dated_on), func.coalesce(Lot.opened_from_id, Lot.id), col(Lot.id))
         )
     ).all()
     values = await values_of(db, RecordKind.LOT, [lot.id for lot, _ in lots])
+    days = await warn_days(db, ids)
+    today = date.today()
     for lot, on_hold in lots:
-        held[lot.item_id].lots.append(lot_read(lot, on_hold, values[lot.id]))
+        expires = lot_expiry(lot, days[lot.item_id], today)
+        held[lot.item_id].lots.append(lot_read(lot, on_hold, values[lot.id], expires))
     return held
 
 
@@ -391,9 +407,11 @@ async def _used_in(
     return found
 
 
-def lot_read(lot: Lot, on_hold: bool, properties: list[HoardPropertySummary]) -> ItemLotRead:
+def lot_read(
+    lot: Lot, on_hold: bool, properties: list[HoardPropertySummary], expiry: Expiry | None
+) -> ItemLotRead:
     return ItemLotRead.model_validate(
-        {**lot.model_dump(), "on_hold": on_hold, "properties": properties}
+        {**lot.model_dump(), "on_hold": on_hold, "properties": properties, "expiry": expiry}
     )
 
 

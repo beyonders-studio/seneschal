@@ -532,3 +532,22 @@ async def test_a_new_product_takes_its_categorys_default_type_and_keeps_its_type
     listed = (await client.get("/api/v1/products", params={"type_id": made})).json()
     assert [each["name"] for each in listed["items"]] == ["Chai", "Mug", "Tumbler"]
     assert (await client.get("/api/v1/products", params={"type_id": bought})).json()["total"] == 0
+
+
+async def test_a_products_warning_days_and_days_after_opening_stay_as_they_are_unless_sent(
+    client, sign_in
+):
+    await sign_in(client)
+    serum = (
+        await client.post(
+            "/api/v1/products", json={"name": "Serum", "warn_days": 90, "open_days": 180}
+        )
+    ).json()
+    path = f"/api/v1/products/{serum['id']}"
+    assert (serum["warn_days"], serum["open_days"]) == (90, 180)
+
+    kept = (await client.put(path, json={"name": "Vitamin C serum"})).json()
+    assert (kept["warn_days"], kept["open_days"]) == (90, 180)
+    assert (await client.put(path, json={"name": "Serum", "warn_days": None})).json()[
+        "warn_days"
+    ] is None

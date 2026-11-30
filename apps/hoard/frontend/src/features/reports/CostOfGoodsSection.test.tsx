@@ -15,6 +15,7 @@ const costOfGoods: ReportCostOfGoods = {
   starting: "0.000000",
   purchases: "40.000000",
   personal_use: "6.000000",
+  supplies_used: "0.000000",
   closing: "45.000000",
   cost_of_goods: "9.000000",
   shipped: "4.000000",

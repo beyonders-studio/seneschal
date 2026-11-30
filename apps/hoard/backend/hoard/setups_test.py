@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -18,9 +19,11 @@ from hoard.records import (
     CategoryKind,
     HoldReason,
     ItemType,
+    Kit,
     OrganizationSettings,
     Picking,
     PropertyDefinition,
+    Recipe,
     RecordKind,
     TypeShape,
     Unit,
@@ -59,11 +62,16 @@ def _said(words: Any, path: str) -> Any:
 
 
 def test_the_page_holds_words_for_every_key_of_every_setup():
-    words = json.loads(LOCALE.read_text(encoding="utf-8"))["setups"]
+    locale = json.loads(LOCALE.read_text(encoding="utf-8"))
+    words = locale["setups"]
     for key, setup in setups.setups().items():
-        for path in setup.words():
+        # Whatever its questions are answered, every key it could add.
+        for path in setup.offered().words():
             assert isinstance(_said(words[key], path), str), (key, path)
         assert isinstance(_said(words[key], "name"), str)
+        for question in setup.questions:
+            assert isinstance(_said(locale["questions"], f"{question.key}.title"), str)
+            assert isinstance(_said(locale["questions"], f"{question.key}.hint"), str)
 
 
 async def test_adding_drinks_twice_changes_nothing_the_second_time(db: WriteSession):
@@ -96,12 +104,21 @@ def test_the_first_open_dropdown_offers_each_industry():
         "cosmetics_soap",
         "crafts_assembly",
         "drinks",
+        "esthetics_skin_care",
         "restaurant_bar",
     ]
 
 
 @pytest.mark.parametrize(
-    "key", ["bakery_food", "cosmetics_soap", "crafts_assembly", "drinks", "restaurant_bar"]
+    "key",
+    [
+        "bakery_food",
+        "cosmetics_soap",
+        "crafts_assembly",
+        "drinks",
+        "esthetics_skin_care",
+        "restaurant_bar",
+    ],
 )
 async def test_adding_an_industrys_setup_twice_changes_nothing_the_second_time(
     db: WriteSession, key: str
@@ -119,13 +136,15 @@ async def test_adding_an_industrys_setup_twice_changes_nothing_the_second_time(
     # Packaging and the like, which never expires, go first in, first out.
     first_in = await db.exec(select(Category.name).where(Category.picking == Picking.FIRST_IN))
     assert first_in.all()
-    # Its types: packaging and bought products among them.
+    # Its types: packaging among them, and bought products where it sells.
     types = {
         name: (kind, shape)
         for name, kind, shape in await db.exec(select(ItemType.name, ItemType.kind, ItemType.shape))
     }
     assert types == {f"<types.{each.key}>": (each.kind, each.shape) for each in setup.types}
-    assert {TypeShape.PACKAGING, TypeShape.BOUGHT} <= {shape for _kind, shape in types.values()}
+    shapes = {shape for _kind, shape in types.values()}
+    assert TypeShape.PACKAGING in shapes
+    assert (TypeShape.BOUGHT in shapes) == setup.selling
     # Each category of its kind takes the type it names; one naming none takes
     # its kind's default.
     defaults = await db.exec(
@@ -289,3 +308,120 @@ async def test_a_setup_names_its_types_and_the_categories_that_default_to_them(
     ]
     with pytest.raises(ValueError):
         setups.SetupType("box", CategoryKind.MATERIAL, TypeShape.BUNDLE)
+
+
+async def test_a_setup_says_what_the_business_is_for_and_when_its_lots_are_flagged(
+    db: WriteSession,
+):
+    drinks = setups.setups()["drinks"]
+    consumables = replace(
+        drinks,
+        making=False,
+        selling=False,
+        categories=(
+            setups.SetupCategory(
+                "peels", (CategoryKind.MATERIAL,), Picking.EARLIEST_EXPIRY, warn_days=60
+            ),
+            setups.SetupCategory("gloves", (CategoryKind.MATERIAL,), Picking.FIRST_IN),
+        ),
+    )
+
+    await setups.add(db, consumables, _words(consumables))
+
+    settings = (await db.exec(select(OrganizationSettings))).one()
+    assert (settings.making, settings.selling) == (False, False)
+    flagged = await db.exec(select(Category.name, Category.warn_days).order_by(col(Category.name)))
+    assert flagged.all() == [("<categories.gloves>", None), ("<categories.peels>", 60)]
+
+
+def test_a_setup_makes_and_sells_unless_it_says_otherwise():
+    offered = setups.setups()
+    assert [key for key, each in offered.items() if not (each.making and each.selling)] == [
+        "esthetics_skin_care"
+    ]
+
+
+async def test_esthetics_uses_up_supplies_and_warns_before_they_expire(db: WriteSession):
+    words = json.loads(LOCALE.read_text(encoding="utf-8"))["setups"]["esthetics_skin_care"]
+    # Its questions answered as the page offers them first.
+    esthetics = setups.setups()["esthetics_skin_care"].answered({})
+
+    await setups.add(db, esthetics, {word: _said(words, word) for word in esthetics.words()})
+
+    settings = (await db.exec(select(OrganizationSettings))).one()
+    assert (settings.making, settings.selling) == (False, False)
+    # It records what is used up by kit, in its own word, starting with a
+    # kit for each of its common treatments.
+    assert (settings.kits, settings.kit_word) == (True, "treatment kit")
+    kits = (await db.exec(select(Kit.name).order_by(col(Kit.name)))).all()
+    assert kits[:3] == ["Brazilian wax", "Brow wax and shape", "Chemical peel"]
+    assert len(kits) == 8
+    # Each has its recipe, using nothing until the studio lists what it uses.
+    recipes = (await db.exec(select(Recipe.kit_id, Recipe.batch_quantity))).all()
+    assert len(recipes) == 8
+    assert {quantity for _, quantity in recipes} == {Decimal(1)}
+    flagged = dict((await db.exec(select(Category.name, Category.warn_days))).all())
+    assert flagged["Lash and brow"] == 30
+    assert flagged["Wax and pre- and post-wax care"] == 90
+    assert flagged["Disposables"] is None
+    kinds = (await db.exec(select(Category.kind).distinct())).all()
+    assert kinds == [CategoryKind.MATERIAL]
+    sheeted = (await db.exec(select(Category.name).where(col(Category.needs_sds)))).all()
+    assert sorted(sheeted) == ["Disinfection and cleaning", "Lash and brow", "Peels and acids"]
+    chemical = (await db.exec(select(ItemType.shape).where(ItemType.name == "Chemical"))).one()
+    assert chemical == TypeShape.CHEMICAL
+
+
+async def test_a_setups_answers_add_what_each_needs(db: WriteSession):
+    esthetics = setups.setups()["esthetics_skin_care"]
+    assert [(each.key, each.default, each.after) for each in esthetics.questions] == [
+        ("records_use", True, None),
+        ("sells_retail", False, None),
+    ]
+    plain = esthetics.answered({"records_use": False})
+    assert (plain.kits_on, plain.kits, plain.selling) == (False, (), False)
+    # The page sends words for everything any answers could add.
+    assert {"categories.retail_skin_care", "kits.classic_facial"} <= set(
+        esthetics.offered().words()
+    )
+    assert "categories.retail_skin_care" not in plain.words()
+
+    retail = esthetics.answered({"sells_retail": True})
+    await setups.add(db, retail, _words(retail))
+
+    settings = (await db.exec(select(OrganizationSettings))).one()
+    assert (settings.making, settings.selling, settings.kits) == (False, True, True)
+    shelf = (
+        await db.exec(
+            select(Category.kind, Category.warn_days, Category.needs_sds).where(
+                Category.name == "<categories.retail_skin_care>"
+            )
+        )
+    ).one()
+    assert shelf == (CategoryKind.PRODUCT, 90, False)
+    reasons = (await db.exec(select(AdjustmentReason.name))).all()
+    assert {"<reasons.pulled_for_back_bar>", "<reasons.given_as_sample>"} <= set(reasons)
+
+
+def test_an_answer_adds_only_what_a_setup_file_holds():
+    drinks = setups.setups()["drinks"]
+    asking = replace(
+        drinks,
+        questions=(setups.SetupQuestion("odd", True, None, yes={"locations": ["van"]}),),
+    )
+    with pytest.raises(ValueError):
+        asking.answered({})
+
+
+def test_a_question_that_follows_one_answered_no_is_answered_no():
+    drinks = setups.setups()["drinks"]
+    asking = replace(
+        drinks,
+        questions=(
+            setups.SetupQuestion("kits", True, None, yes={"features": {"kits": True}}),
+            setups.SetupQuestion("tea", True, "kits", yes={"kits": ["tea_set"]}),
+        ),
+    )
+
+    assert asking.answered({}).kits == ("tea_set",)
+    assert asking.answered({"kits": False, "tea": True}).kits == ()

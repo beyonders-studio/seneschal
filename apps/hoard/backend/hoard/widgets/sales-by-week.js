@@ -1,11 +1,17 @@
 // Sales by week: the units of each product sold each week over the last 12
 // weeks, from Hoard's `sales-by-week` endpoint, as a line for each product.
 // Where there are more products than a chart draws lines, the ones that sold
-// least are drawn together. Initiative runs this in its widget sandbox, which
-// calls `render` and draws the scene it returns.
+// least are drawn together. While the organization has selling turned off,
+// it says so. Initiative runs this in its widget sandbox, which calls
+// `render` and draws the scene it returns.
 
 var WORDS = {
-  en: { nothing: "No sales in the last 12 weeks", units: "Units sold", others: "Others" },
+  en: {
+    off: "Selling things is turned off in Hoard's settings.",
+    nothing: "No sales in the last 12 weeks",
+    units: "Units sold",
+    others: "Others",
+  },
 };
 
 // The most lines a chart draws.
@@ -13,6 +19,9 @@ var MAX_SERIES = 24;
 
 function render(data, _config, context) {
   var words = WORDS[String((context && context.locale) || "en").split("-")[0]] || WORDS.en;
+  if (data && data.values && data.values.off) {
+    return { v: 1, scene: { kind: "empty", message: words.off } };
+  }
   var rows = (data && data.rows) || [];
   if (!rows.length) return { v: 1, scene: { kind: "empty", message: words.nothing } };
   var byProduct = {};

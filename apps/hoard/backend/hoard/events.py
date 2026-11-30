@@ -1,7 +1,8 @@
 """The events Hoard sends Initiative, which a community's automations
 subscribe to: a production run started or completed, a purchase placed, a
 purchase line received, a purchase received in full, stock falling to its
-low-stock limit, and a lot put on hold, ready to check, or off hold.
+low-stock limit, a lot put on hold, ready to check, or off hold, and a lot
+coming to expire soon or expiring (``hoard.expiry``).
 
 An event is recorded in the outbox (:func:`record`) in the same transaction as
 the change that caused it, so it is sent if and only if the change is kept.
@@ -60,6 +61,10 @@ class EventName(StrEnum):
     #: A hold's ready date has come: its lot is ready to check.
     HOLD_READY = "hold-ready"
     HOLD_ENDED = "hold-ended"
+    #: A lot holding stock has come within its item's warning days of its expiry.
+    LOT_EXPIRING = "lot-expiring"
+    #: A lot holding stock has passed its expiry.
+    LOT_EXPIRED = "lot-expired"
 
 
 @dataclass(frozen=True)
@@ -118,6 +123,17 @@ _HOLD = [
     Return("ended", "string", "Released or discarded"),
     Return("ended_on", "string", "Ended on"),
 ]
+_LOT_EXPIRY = [
+    Return("lot_id", "int", "Lot"),
+    Return("lot", "string", "Lot number"),
+    Return("item_id", "int", "Item"),
+    Return("item", "string", "Item, by name"),
+    Return("location_id", "int", "Location"),
+    Return("expires_on", "string", "Expires on"),
+    Return("days_left", "int", "Days left"),
+    Return("left", "string", "Left"),
+    Return("unit", "string", "Unit"),
+]
 
 #: Each event's payload, in order.
 RETURNS: dict[EventName, list[Return]] = {
@@ -142,6 +158,8 @@ RETURNS: dict[EventName, list[Return]] = {
     EventName.HOLD_PLACED: _HOLD,
     EventName.HOLD_READY: _HOLD,
     EventName.HOLD_ENDED: _HOLD,
+    EventName.LOT_EXPIRING: _LOT_EXPIRY,
+    EventName.LOT_EXPIRED: _LOT_EXPIRY,
 }
 
 _RUN_IDENTITY = Identity("run", ("run_id",))
@@ -159,6 +177,8 @@ IDENTITIES: dict[EventName, Identity] = {
     EventName.HOLD_PLACED: _LOT_IDENTITY,
     EventName.HOLD_READY: _LOT_IDENTITY,
     EventName.HOLD_ENDED: _LOT_IDENTITY,
+    EventName.LOT_EXPIRING: _LOT_IDENTITY,
+    EventName.LOT_EXPIRED: _LOT_IDENTITY,
 }
 
 

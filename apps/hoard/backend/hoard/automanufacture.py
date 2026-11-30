@@ -7,7 +7,8 @@ Each variation the order sells is made at the order's location, once for all
 its lines, which name the run. Always makes what the lines sell; out of stock
 makes only what is not available for them, what other open orders commit
 counted. A bundle's own line is not made, its parts are; a variation with no
-recipe is not made.
+recipe is not made. Nothing is made while the organization has making
+turned off.
 """
 
 from __future__ import annotations
@@ -45,7 +46,11 @@ async def rule_for(db: WriteSession, variation: Variation) -> AutoManufacture:
 
 async def on_claimed(db: WriteSession, order: Order) -> None:
     """Make what ``order``, a store order that has just claimed its stock,
-    sells, where auto-manufacture says so."""
+    sells, where auto-manufacture says so; nothing while the organization
+    doesn't make things."""
+    settings = (await db.exec(select(OrganizationSettings))).first()
+    if settings is not None and not settings.making:
+        return
     found = await db.exec(
         select(OrderLine).where(OrderLine.order_id == order.id).order_by(col(OrderLine.id))
     )

@@ -6,10 +6,10 @@ The surface is chosen, and a new route is not a tool until it is named here:
 * **Reads:** every ``GET`` of the areas in :data:`READ_TAGS`, the records and
   reports a question about stock or production is answered from, and the
   settings that name their ids, less :data:`NOT_READ`.
-* **Writes:** :data:`WRITES` exactly. Make and edit the catalogue, purchases,
-  runs and orders, and record what happened to stock: a purchase line
-  received, a run started or completed, an adjustment, a transfer, a stocktake
-  counted. Nothing that deletes, reopens, cancels, unreceives or ships; nothing
+* **Writes:** :data:`WRITES` exactly. Make and edit the catalogue, kits,
+  purchases, runs and orders, and record what happened to stock: a purchase
+  line received, a run started or completed, what was used up, an adjustment, a
+  transfer, a lot opened, a stocktake counted. Nothing that deletes, reopens, cancels, unreceives or ships; nothing
   that changes settings, a store's sync or a hold; no import or export. Those
   are done in Hoard's pages.
 
@@ -45,10 +45,13 @@ READ_TAGS = frozenset(
         "recipes",
         "reports",
         "runs",
+        "sds",
         "search",
+        "kits",
         "settings",
         "stocktakes",
         "trace",
+        "uses",
     }
 )
 
@@ -80,6 +83,8 @@ WRITES = frozenset(
         "update_recipe",
         "preview_recipe",
         "create_contact",
+        "create_kit",
+        "update_kit",
         # Buying.
         "create_purchase",
         "update_purchase",
@@ -93,9 +98,14 @@ WRITES = frozenset(
         "update_run_line",
         "start_run",
         "complete_production_run",
+        # What was used up.
+        "preview_use",
+        "record_use",
+        "update_use",
         # Stock.
         "create_adjustment",
         "create_transfer",
+        "open_lot",
         "create_stocktake",
         "confirm_stocktake_row",
         # Selling.
@@ -109,7 +119,10 @@ WRITES = frozenset(
 INSTRUCTIONS = """\
 Hoard keeps a small maker's inventory and production: materials bought from
 suppliers, bases and products made from them by recipes in production runs,
-the lots each makes, and orders that sell them. Stock is counted per item, per
+the lots each makes, and orders that sell them. A business that uses
+supplies up as it works, such as a studio doing facials, lists what each
+piece of work uses as a kit, and records what was used up, which draws it
+from stock. Stock is counted per item, per
 location and per lot.
 
 You act as the person who signed you in, in the community and place they chose
@@ -120,7 +133,7 @@ Find a record by name or code with search_records, then read it by id. The
 settings' lists (units, types, categories, locations, reasons) give the ids
 records refer to. An update_ tool on a whole record (a material, base,
 product or recipe) replaces it: read it first and send it back whole with
-your change. Preview a recipe or a run before you make one.
+your change. Preview a recipe, a run or a use before you make one.
 """
 
 
