@@ -24,6 +24,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
+from initiative_plugin_sdk.web.mcp import route_key
 
 from seneschal_core import organizations
 from seneschal_core.db import Database, OrganizationSession, WriteSession, verify_serving_login
@@ -104,22 +105,16 @@ def _plugin(request: Request) -> Plugin:
 PluginDep = Annotated[Plugin, Depends(_plugin)]
 
 
-def endpoint_key(endpoint: object) -> str:
-    """How a route is named among an MCP client's tools: by the function that
-    answers it, wherever the route is mounted."""
-    return f"{getattr(endpoint, '__module__', '')}.{getattr(endpoint, '__qualname__', '')}"
-
-
 def _session(request: Request, plugin: PluginDep) -> SessionClaims:
     """The request's session: a phone app's or an MCP client's as a Bearer
     token, a page's in the cookie. Each is taken only the way it was made to
     travel, and an MCP client's only on the routes the app names as its tools
-    (:func:`seneschal_core.mcp.build_server`): none, when it serves no MCP."""
+    (:func:`seneschal_core.mcp.mount`): none, when it serves no MCP."""
     endpoint = request.scope.get("endpoint")
     try:
         return plugin.sessions.from_request(
             request,
-            route=endpoint_key(endpoint) if endpoint is not None else None,
+            route=route_key(endpoint) if endpoint is not None else None,
             mcp_routes=getattr(request.app.state, "mcp_tools", frozenset()),
         )
     except SessionRefused:

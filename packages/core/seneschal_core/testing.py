@@ -804,7 +804,7 @@ class InitiativeStandIn:
 class McpClientStandIn:
     """An MCP client on the person's computer, as far as an app's tests need
     one: it registers, signs the person in through the browser, and calls the
-    app's MCP server with the session it gets (``seneschal_core.oauth``)."""
+    app's MCP server with the session it gets (``seneschal_core.mcp``)."""
 
     #: Where the browser brings it back to: a port it listens on, on loopback.
     redirect_uri: str = "http://127.0.0.1:53682/callback"

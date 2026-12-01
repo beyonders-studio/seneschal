@@ -53,7 +53,7 @@ Theme = Literal["light", "dark"]
 #: How a session was made, which says how it may be presented: ``frame`` (a
 #: handoff in Initiative's frame) and ``browser`` (a sign-in at the app's own
 #: address) travel in the cookie; ``device`` (a sign-in in the app's phone
-#: app) and ``mcp`` (an MCP client's sign-in, :mod:`seneschal_core.oauth`)
+#: app) and ``mcp`` (an MCP client's sign-in, :mod:`seneschal_core.mcp`)
 #: travel as a Bearer token, and never in the cookie.
 Via = sdk_sessions.Via
 
@@ -88,12 +88,14 @@ class Sessions:
         #: The app's own name (``hoard``).
         self.app = app
         key = load_private_key(private_key_pem)
-        self._sdk = sdk_sessions.Sessions(
+        #: The plug-in SDK's sessions these are: what the authorization server
+        #: for MCP clients mints with (:mod:`seneschal_core.mcp`).
+        self.sdk = sdk_sessions.Sessions(
             app=app,
             key=sdk_keys.SigningKey(key, sdk_keys.thumbprint(key.public_key())),
             cookie_secure=cookie_secure,
         )
-        self.cookie_name = self._sdk.cookie_name
+        self.cookie_name = self.sdk.cookie_name
         self.cookie_secure = cookie_secure
 
     def mint(
@@ -109,7 +111,7 @@ class Sessions:
         """A session for what ``handoff`` says, for :data:`SESSION_LIFETIME`
         or until ``not_after``, whichever comes first: a session made from a
         sign-in never outlives the ID token it was made from."""
-        return self._sdk.mint(
+        return self.sdk.mint(
             organization_id=organization_id,
             community_ref=handoff.community_ref,
             member_ref=handoff.member_ref,
@@ -128,13 +130,13 @@ class Sessions:
         a secure cookie marked ``None`` is sent. A page opened at the app's own
         address is the top-level site, and its cookie is ``Lax``: it goes with
         the page's own calls and never with another site's."""
-        self._sdk.set_cookie(response, token, framed=framed)
+        self.sdk.set_cookie(response, token, framed=framed)
 
     def clear_cookie(self, response: Response) -> None:
-        self._sdk.clear_cookie(response)
+        self.sdk.clear_cookie(response)
 
     def verify(self, token: str) -> SessionClaims:
-        return _claims(self._sdk.verify(token))
+        return _claims(self.sdk.verify(token))
 
     def from_request(
         self,
@@ -145,7 +147,7 @@ class Sessions:
     ) -> SessionClaims:
         """The request's session, taken only the way it was made to travel,
         and an MCP client's only on a route in ``mcp_routes``."""
-        return _claims(self._sdk.from_request(connection, route=route, mcp_routes=mcp_routes))
+        return _claims(self.sdk.from_request(connection, route=route, mcp_routes=mcp_routes))
 
 
 def _claims(session: sdk_sessions.SessionClaims) -> SessionClaims:
