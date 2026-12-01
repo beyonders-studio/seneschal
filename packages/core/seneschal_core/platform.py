@@ -38,6 +38,9 @@ from typing import Any
 
 from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import JSONResponse
+from initiative_plugin_sdk import server as sdk_server
+from initiative_plugin_sdk.tokens import spent_until
+from sqlalchemy import text
 
 from seneschal_core import organizations
 from seneschal_core.api import ErrorCode, Plugin, PluginDep, refuse
@@ -45,11 +48,11 @@ from seneschal_core.db import OrganizationSession, WriteSession
 from seneschal_core.initiative import ContextClaims, StatementRefused, TokenRefused
 from seneschal_core.organizations import CommunityStatus, PluginStatus
 
-#: The most a call's body may hold. It is read before its token is checked.
+#: The most a call's body may hold. It is read once its token is taken.
 MAX_BODY_BYTES = 64 * 1024
-#: The most a ``webhook`` call's body may hold: a store's delivery of up to
-#: 1 MiB, escaped into a JSON string, and its headers.
-MAX_WEBHOOK_BODY_BYTES = 2 * 1024 * 1024 + MAX_BODY_BYTES
+#: The most a ``webhook`` call's body may hold: a delivery of up to 1 MiB,
+#: which Initiative re-encodes as JSON text, where escaping can triple it.
+MAX_WEBHOOK_BODY_BYTES = sdk_server.MAX_BODY_BYTES
 
 
 @dataclass(frozen=True)
@@ -104,6 +107,21 @@ async def _body(request: Request, limit: int = MAX_BODY_BYTES) -> dict[str, Any]
     if not isinstance(call, dict):
         raise refuse(status.HTTP_400_BAD_REQUEST, ErrorCode.REQUEST_INVALID)
     return call
+
+
+async def _spend(plugin: Plugin, claims: ContextClaims) -> None:
+    """Take the call's token, once: Initiative signs a fresh one for every call
+    and every retry, so one seen before is refused."""
+    async with plugin.database.session() as db:
+        new = (
+            await db.execute(
+                text("SELECT spend_token(:jti, to_timestamp(:until))"),
+                {"jti": claims.jti, "until": spent_until(int(claims.expires_at.timestamp()))},
+            )
+        ).scalar_one()
+        await db.commit()
+    if not new:
+        raise refuse(status.HTTP_401_UNAUTHORIZED, ErrorCode.INVALID_TOKEN)
 
 
 def _bearer(request: Request) -> str:
@@ -167,11 +185,12 @@ def platform_router(
         handler = hooks.get(name)
         if handler is None:
             raise refuse(status.HTTP_404_NOT_FOUND, ErrorCode.HOOK_UNKNOWN)
-        body = await _body(request, MAX_WEBHOOK_BODY_BYTES if name == "webhook" else MAX_BODY_BYTES)
         try:
             claims = await plugin.initiative.verify_lifecycle(_bearer(request), hook=name)
         except TokenRefused:
             raise refuse(status.HTTP_401_UNAUTHORIZED, ErrorCode.INVALID_TOKEN) from None
+        await _spend(plugin, claims)
+        body = await _body(request, MAX_WEBHOOK_BODY_BYTES if name == "webhook" else MAX_BODY_BYTES)
         try:
             answer = await handler(HookCall(plugin=plugin, claims=claims, body=body))
         except HookBodyInvalid:
@@ -188,11 +207,12 @@ def platform_router(
 
     @router.post("/v1/endpoints")
     async def call_endpoint(request: Request, plugin: PluginDep) -> dict[str, Any]:
-        body = await _body(request)
         try:
             claims = await plugin.initiative.verify_context(_bearer(request), public=public)
         except TokenRefused:
             raise refuse(status.HTTP_401_UNAUTHORIZED, ErrorCode.INVALID_TOKEN) from None
+        await _spend(plugin, claims)
+        body = await _body(request)
         params = body.get("params", {})
         if body.get("endpoint") != claims.endpoint_id or not isinstance(params, dict):
             raise refuse(status.HTTP_400_BAD_REQUEST, ErrorCode.REQUEST_INVALID)

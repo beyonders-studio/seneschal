@@ -30,7 +30,7 @@ from seneschal_core.db import Database, OrganizationSession, WriteSession, verif
 from seneschal_core.initiative import Initiative
 from seneschal_core.initiative_api import InitiativeApi
 from seneschal_core.organizations import Organization
-from seneschal_core.sessions import BEARER_VIAS, SessionClaims, SessionRefused, Sessions
+from seneschal_core.sessions import SessionClaims, SessionRefused, Sessions
 
 if TYPE_CHECKING:
     from seneschal_core.sign_in import SignIn
@@ -104,27 +104,26 @@ def _plugin(request: Request) -> Plugin:
 PluginDep = Annotated[Plugin, Depends(_plugin)]
 
 
+def endpoint_key(endpoint: object) -> str:
+    """How a route is named among an MCP client's tools: by the function that
+    answers it, wherever the route is mounted."""
+    return f"{getattr(endpoint, '__module__', '')}.{getattr(endpoint, '__qualname__', '')}"
+
+
 def _session(request: Request, plugin: PluginDep) -> SessionClaims:
     """The request's session: a phone app's or an MCP client's as a Bearer
     token, a page's in the cookie. Each is taken only the way it was made to
-    travel."""
-    unauthenticated = refuse(status.HTTP_401_UNAUTHORIZED, ErrorCode.NOT_AUTHENTICATED)
-    authorization = request.headers.get("authorization")
-    if authorization is not None:
-        scheme, _, token = authorization.partition(" ")
-        bearer = True
-    else:
-        scheme, token = "bearer", request.cookies.get(plugin.sessions.cookie_name, "")
-        bearer = False
-    if scheme.lower() != "bearer" or not token:
-        raise unauthenticated
+    travel, and an MCP client's only on the routes the app names as its tools
+    (:func:`seneschal_core.mcp.build_server`): none, when it serves no MCP."""
+    endpoint = request.scope.get("endpoint")
     try:
-        session = plugin.sessions.verify(token.strip())
+        return plugin.sessions.from_request(
+            request,
+            route=endpoint_key(endpoint) if endpoint is not None else None,
+            mcp_routes=getattr(request.app.state, "mcp_tools", frozenset()),
+        )
     except SessionRefused:
-        raise unauthenticated from None
-    if (session.via in BEARER_VIAS) != bearer:
-        raise unauthenticated
-    return session
+        raise refuse(status.HTTP_401_UNAUTHORIZED, ErrorCode.NOT_AUTHENTICATED) from None
 
 
 SessionDep = Annotated[SessionClaims, Depends(_session)]

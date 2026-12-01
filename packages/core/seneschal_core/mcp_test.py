@@ -80,3 +80,16 @@ async def test_the_server_is_reached_without_its_trailing_slash(
     )
 
     assert answer.status_code == 200, answer.text
+
+
+async def test_an_mcp_clients_session_reaches_only_the_apps_tools(
+    client: AsyncClient, initiative_stand_in: InitiativeStandIn, community_ref: str
+):
+    token = await _access_token(client, initiative_stand_in, community_ref)
+    bearer = {"Authorization": f"Bearer {token}"}
+
+    tool = await client.get("/api/v1/auth/me", headers=bearer)
+    other = await client.get("/api/v1/jobs", headers=bearer)
+
+    assert tool.status_code == 200
+    assert (other.status_code, other.json()) == (401, {"detail": "NOT_AUTHENTICATED"})

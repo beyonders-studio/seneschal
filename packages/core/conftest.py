@@ -52,6 +52,8 @@ def _migrate(database: AppDatabase) -> None:
         with Operations.context(context):
             migrations.create_registry()
             migrations.add_plugin_status()
+            migrations.widen_statement_version()
+            migrations.create_spent_tokens()
             jobs.create_table()
             parts.create_table()
             op.create_table(
@@ -103,6 +105,7 @@ def _migrate(database: AppDatabase) -> None:
             )
             search.create_table()
             sign_in.create_table()
+            sign_in.adopt_renewal_chains()
             op.create_table(
                 "gadgets",
                 sa.Column("id", sa.BigInteger(), sa.Identity(), primary_key=True),

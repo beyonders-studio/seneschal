@@ -60,6 +60,11 @@ COPY --from=ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86af50d4d9391d9daf4ff89ce42
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never
+# git fetches the plug-in SDK, pinned to a commit until it is published. Only
+# this build stage has it; the runtime image does not.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 # The workspace's manifests first, so the dependencies are cached until they
 # change; then the packages themselves.

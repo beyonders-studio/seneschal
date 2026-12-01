@@ -146,10 +146,12 @@ pages the image serves.
   start on a serving login that breaks any of these.
 
 **One organization per community install.** Every table but the organization
-registry carries `organization_id`, references the registry, and has row
-security enabled and forced with one policy: `organization_id` equals the
-transaction's organization (`app.organization_id`). An unset organization
-matches no row. The organization is set transaction-locally at the start of
+registry and the record of spent tokens carries `organization_id`, references
+the registry, and has row security enabled and forced with one policy:
+`organization_id` equals the transaction's organization (`app.organization_id`).
+An unset organization matches no row. A token Initiative sends is spent before
+any organization is known, so its record names none; the serving login holds
+nothing on it and spends a token only through `spend_token`. The organization is set transaction-locally at the start of
 every transaction, and comes only from a token Initiative signed: never from a
 path, query, body or header. A catalog test fails on any table that lacks the
 column, the forced row security or the policy.

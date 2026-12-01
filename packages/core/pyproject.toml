@@ -12,6 +12,7 @@ dependencies = [
   "fastmcp-slim[server]==4.1.6",
   "greenlet==3.5.6",
   "httpx2==2.16.0",
+  "initiative-plugin-sdk[api,server,sql]",
   "psycopg[binary]==3.3.6",
   "pydantic==2.14.2",
   "PyJWT==2.15.0",
@@ -25,3 +26,9 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-root = ""
+
+# The plug-in SDK's Python edition: Initiative's tokens, its client, Sign in
+# with Initiative, sessions, CSRF and renewal chains. Pinned to a commit until
+# it is published.
+[tool.uv.sources]
+initiative-plugin-sdk = { git = "https://github.com/beyonders-studio/initiative-plugin-sdk", rev = "de995d759b77ea41baddaff6dd99a48aef0d33d4", subdirectory = "python" }

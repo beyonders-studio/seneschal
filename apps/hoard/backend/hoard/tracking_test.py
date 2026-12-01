@@ -351,6 +351,37 @@ async def test_events_are_sent_after_the_commit_and_retried_in_order(
     }
 
 
+async def test_removing_hoard_from_an_initiative_holds_up_no_events(
+    app: FastAPI,
+    initiative_stand_in: InitiativeStandIn,
+    community_ref,
+    serving_database: Database,
+    db: WriteSession,
+    main,
+    material,
+):
+    # Hoard was removed from the initiative a tracked purchase is in: its
+    # task can no longer be written, but its event, and every event after
+    # it, still go out.
+    purchase = await _purchase(db, main, await material("Flour"))
+    _track(db, 41, purchase_id=purchase.id)
+    initiative_stand_in.unplaced.add(12)
+    placed = await events.purchase_event(db, EventName.PURCHASE_PLACED, purchase)
+    await events.record(db, placed)
+    await events.record(db, Event(EventName.STOCK_LOW, {"kind": "material", "id": 1}))
+    await db.commit()
+
+    await tracking.deliver(app.state.plugin, db.organization_id)
+
+    assert await _outbox(serving_database, db.organization_id) == []
+    sent = [body for community, body in initiative_stand_in.events if community == community_ref]
+    assert [body["event_type"] for body in sent] == [
+        plugin_manifest.event_id(EventName.PURCHASE_PLACED),
+        plugin_manifest.event_id(EventName.STOCK_LOW),
+    ]
+    assert (community_ref, "task", 41) not in initiative_stand_in.metadata
+
+
 async def test_an_event_initiative_refuses_is_dropped(
     app: FastAPI, initiative_stand_in, community_ref, serving_database: Database, db
 ):

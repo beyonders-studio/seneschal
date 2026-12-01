@@ -22,7 +22,10 @@ it belongs to, and kept only as its SHA-256 in ``sign_ins``, with Initiative's
 refresh token sealed beside it. ``POST /auth/refresh`` spends it: the row is
 claimed in one statement, Initiative is asked again, and a new row takes its
 place in the sign-in's chain. Presenting a renewal that was already renewed is
-taken as theft: the whole chain ends, for the thief and the person both.
+taken as theft: the whole chain ends, for the thief and the person both. The
+chain is the plug-in SDK's (``initiative_plugin_sdk.web.renewals``): the claim
+is committed before Initiative is asked and given back when it does not answer,
+and a chain ended while a renewal asks writes no renewal after it.
 Initiative checks on every renewal that the person is still signed in there
 and may still open the page in that place, so signing out of Initiative,
 leaving the community or the initiative, a changed role and an uninstall each
@@ -59,37 +62,31 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import json
 import logging
-import os
 import re
 import secrets
-import time
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from functools import cache
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
 import jwt
 import sqlalchemy as sa
 from alembic import op
-from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
+from initiative_plugin_sdk.web import renewals as sdk_renewals
+from initiative_plugin_sdk.web import sealing as sdk_sealing
+from initiative_plugin_sdk.web.sealing import Unsealable
 from pydantic import BaseModel
 from pydantic import Field as BodyField
-from sqlalchemy import CheckConstraint, Column, DateTime, LargeBinary, text
-from sqlmodel import Field, col
+from sqlalchemy import CheckConstraint, Column, DateTime, LargeBinary
+from sqlmodel import Field
 
 from seneschal_core.api import ErrorCode, Plugin, PluginDep, refuse
 from seneschal_core.auth import Me, admit, me_for, spend_jti
-from seneschal_core.db import OrganizationSession
 from seneschal_core.initiative import HandoffClaims, TokenRefused
 from seneschal_core.initiative_api import GrantRefused, InitiativeUnavailable
 from seneschal_core.migrations import isolate
@@ -143,49 +140,21 @@ def issuer_for(public_api_url: str) -> str:
 # --- sealing -----------------------------------------------------------------
 
 
-class Unsealable(Exception):
-    """Something the app did not seal, sealed for another use, or too old."""
-
-
 class Sealer:
     """Seals what the app hands out and must read back unchanged: AES-256-GCM,
     under a key derived for each use from the app's sealing secret, so a value
-    sealed for one use is never read as another's."""
-
-    #: The least secret the sealing key is made from.
-    MIN_SECRET_LENGTH = 32
+    sealed for one use is never read as another's (the plug-in SDK's)."""
 
     def __init__(self, secret: str) -> None:
-        if len(secret) < self.MIN_SECRET_LENGTH:
-            raise ValueError(
-                f"the sealing key must be at least {self.MIN_SECRET_LENGTH} characters"
-            )
-        self._secret = secret.encode()
-
-    @cache  # noqa: B019 - one per use, for the life of the sealer
-    def _aead(self, use: str) -> AESGCM:
-        key = HKDF(
-            algorithm=hashes.SHA256(), length=32, salt=None, info=f"seneschal:{use}".encode()
-        ).derive(self._secret)
-        return AESGCM(key)
+        self._sealer = sdk_sealing.Sealer(secret, namespace="seneschal")
 
     def seal(self, use: str, payload: Mapping[str, Any]) -> str:
-        nonce = os.urandom(12)
-        body = json.dumps({**payload, "iat": int(time.time())}, separators=(",", ":"))
-        sealed = self._aead(use).encrypt(nonce, body.encode(), use.encode())
-        return base64.urlsafe_b64encode(nonce + sealed).rstrip(b"=").decode()
+        return self._sealer.seal(use, payload)
 
     def unseal(self, use: str, sealed: str, *, max_age: timedelta | None = None) -> dict[str, Any]:
-        try:
-            raw = base64.urlsafe_b64decode(sealed + "=" * (-len(sealed) % 4))
-            body = json.loads(self._aead(use).decrypt(raw[:12], raw[12:], use.encode()))
-        except (ValueError, InvalidTag, TypeError) as exc:
-            raise Unsealable(use) from exc
-        if not isinstance(body, dict) or not isinstance(body.get("iat"), int):
-            raise Unsealable(use)
-        if max_age is not None and time.time() - body["iat"] > max_age.total_seconds():
-            raise Unsealable(f"{use}: too old")
-        return body
+        return self._sealer.unseal(
+            use, sealed, max_age=max_age.total_seconds() if max_age is not None else None
+        )
 
 
 # --- the chain of renewals -----------------------------------------------------
@@ -211,12 +180,14 @@ class SignInRow(OrganizationRow, table=True):
     #: Initiative's refresh token, sealed.
     initiative_refresh: str
     #: The member, by the app's reference for them.
-    member_ref: str
+    subject: str
+    #: The initiative the sign-in opened the app in; None for the community.
+    initiative_id: int | None = None
     #: One of :data:`CLIENTS`.
     client: str
     #: The phone app's install, when a device signed in; the client's
     #: fingerprint, when an MCP client did.
-    install_id: str | None = None
+    client_key: str | None = None
     user_agent: str | None = None
     #: When the person signed in: the chain's first row's time, kept on each.
     started_at: datetime = Field(sa_type=DateTime(timezone=True))
@@ -224,7 +195,8 @@ class SignInRow(OrganizationRow, table=True):
     #: When the renewal ends unused.
     expires_at: datetime = Field(sa_type=DateTime(timezone=True))
     revoked_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
-    #: ``renewed``, ``reused``, ``ended``, ``expired`` or ``signed_out``.
+    #: Why the row stopped being live: ``renewed``, ``reused``, ``misused``,
+    #: ``ended``, ``expired``, ``signed_out`` or ``replaced``.
     revoked_reason: str | None = None
 
 
@@ -264,55 +236,37 @@ def drop_table() -> None:
     op.drop_table("sign_ins")
 
 
-#: Ends every live row of the chain ``:id`` is in: its ancestors to the first
-#: sign-in, and every row descended from that.
-_END_CHAIN = text("""
-    WITH RECURSIVE up(id, parent_id) AS (
-        SELECT id, parent_id FROM sign_ins WHERE id = :id
-        UNION
-        SELECT s.id, s.parent_id FROM sign_ins s JOIN up ON s.id = up.parent_id
-    ),
-    down(id) AS (
-        SELECT id FROM up
-        UNION
-        SELECT s.id FROM sign_ins s JOIN down ON s.parent_id = down.id
+def adopt_renewal_chains() -> None:
+    """Give ``sign_ins`` the columns the plug-in SDK's renewal chains keep:
+    the member as ``subject``, the install or fingerprint as ``client_key``,
+    and the initiative the sign-in opened the app in."""
+    op.alter_column("sign_ins", "member_ref", new_column_name="subject")
+    op.alter_column("sign_ins", "install_id", new_column_name="client_key")
+    op.add_column("sign_ins", sa.Column("initiative_id", sa.BigInteger(), nullable=True))
+    op.create_check_constraint(
+        "ck_sign_ins_revoked_together",
+        "sign_ins",
+        "(revoked_at IS NULL) = (revoked_reason IS NULL)",
     )
-    UPDATE sign_ins SET revoked_at = now(), revoked_reason = :reason
-    WHERE id IN (SELECT id FROM down) AND revoked_at IS NULL
-    RETURNING id
-""")
-
-#: Claims a live renewal by its hash: the one statement two requests spending
-#: it at once cannot both pass.
-_CLAIM = text("""
-    UPDATE sign_ins SET revoked_at = now(), revoked_reason = 'renewed'
-    WHERE token_hash = :hash AND revoked_at IS NULL AND expires_at > now()
-    RETURNING id, initiative_refresh, member_ref, client, install_id, started_at
-""")
 
 
-#: Ends an install's live sign-ins in the community, when the install signs in
-#: anew: one live sign-in per member and install.
-_END_INSTALL = text("""
-    UPDATE sign_ins SET revoked_at = now(), revoked_reason = 'replaced'
-    WHERE member_ref = :member AND install_id = :install AND revoked_at IS NULL
-""")
+def drop_renewal_chains() -> None:
+    """Undo :func:`adopt_renewal_chains`."""
+    op.drop_constraint("ck_sign_ins_revoked_together", "sign_ins", type_="check")
+    op.drop_column("sign_ins", "initiative_id")
+    op.alter_column("sign_ins", "client_key", new_column_name="install_id")
+    op.alter_column("sign_ins", "subject", new_column_name="member_ref")
+
+
+#: Every sign-in's chain of renewals, in ``sign_ins``.
+CHAINS = sdk_renewals.RenewalChains(
+    table="sign_ins", tenant="organization_id", idle=BROWSER_IDLE, keep_ended=KEEP_ENDED
+)
 
 
 def _s256(verifier: str) -> str:
     digest = hashlib.sha256(verifier.encode()).digest()
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
-
-
-def _hash(secret: str) -> bytes:
-    return hashlib.sha256(secret.encode()).digest()
-
-
-async def _end_chain(db: OrganizationSession, row_id: uuid.UUID, reason: str) -> None:
-    """End the chain until a pass finds nothing left to end, so a renewal that
-    committed while it was being ended is ended too."""
-    while (await db.execute(_END_CHAIN, {"id": row_id, "reason": reason})).first() is not None:
-        pass
 
 
 class SignInEnded(Exception):
@@ -465,29 +419,22 @@ async def open_chain(
     user_agent: str | None,
     install_id: str | None = None,
 ) -> str:
-    """Start a sign-in's chain, and answer its first renewal."""
+    """Start a sign-in's chain, and answer its first renewal. A device or MCP
+    client signing in anew ends its earlier sign-in (``replaced``)."""
     sign_in = _offered(plugin)
-    secret = secrets.token_urlsafe(32)
-    now = datetime.now(UTC)
-    idle = DEVICE_IDLE if client == "device" else BROWSER_IDLE
     async with plugin.database.organization_session(organization.id) as db:
         if install_id is not None:
-            await db.execute(_END_INSTALL, {"member": claims.member_ref, "install": install_id})
-        db.add(
-            SignInRow(
-                organization_id=organization.id,
-                token_hash=_hash(secret),
-                initiative_refresh=sign_in.sealer.seal(
-                    "initiative-refresh", {"t": initiative_refresh}
-                ),
-                member_ref=claims.member_ref,
-                client=client,
-                install_id=install_id,
-                user_agent=user_agent,
-                started_at=now,
-                created_at=now,
-                expires_at=now + idle,
-            )
+            await CHAINS.replace(db, client=client, client_key=install_id)
+        secret = await CHAINS.open(
+            db,
+            organization_id=organization.id,
+            subject=claims.member_ref,
+            initiative_id=claims.initiative_id,
+            initiative_refresh=sign_in.sealer.seal("initiative-refresh", {"t": initiative_refresh}),
+            client=client,
+            client_key=install_id,
+            user_agent=user_agent,
+            idle=DEVICE_IDLE if client == "device" else BROWSER_IDLE,
         )
         await db.commit()
     return sign_in.sealer.seal("renewal", {"o": organization.id, "t": secret})
@@ -514,116 +461,67 @@ async def renew(
         organization_id, secret = int(sealed["o"]), str(sealed["t"])
     except (Unsealable, KeyError, TypeError, ValueError):
         raise SignInEnded from None
-    async with plugin.database.organization_session(organization_id) as db:
-        claimed = (await db.execute(_CLAIM, {"hash": _hash(secret)})).mappings().first()
-        if claimed is None:
-            await _refuse_unclaimed(db, secret, organization_id)
-            await db.commit()
-            raise SignInEnded
-        row_id: uuid.UUID = claimed["id"]
-        if claimed["client"] != client or claimed["install_id"] != install_id:
-            logger.warning(
-                "a renewal was presented by another client or install; its sign-in is ended "
-                "(organization %s, chain row %s)",
-                organization_id,
-                row_id,
-            )
-            await db.execute(
-                text("UPDATE sign_ins SET revoked_reason = 'misused' WHERE id = :id"),
-                {"id": row_id},
-            )
-            await _end_chain(db, row_id, "misused")
-            await db.commit()
-            raise SignInEnded
+
+    async def ask(
+        claimed: sdk_renewals.Claimed,
+    ) -> tuple[str, tuple[HandoffClaims, Organization]]:
+        # Initiative not answering raises InitiativeUnavailable, which gives
+        # the renewal back; anything that is the sign-in's end ends its chain.
         try:
             initiative_refresh = sign_in.sealer.unseal(
-                "initiative-refresh", claimed["initiative_refresh"]
+                "initiative-refresh", claimed.initiative_refresh
             )["t"]
             answer = await plugin.api.grant(
                 {"grant_type": "refresh_token", "refresh_token": initiative_refresh}
             )
             claims = await _verified(plugin, answer, nonce=None)
-            if claims.member_ref != claimed["member_ref"]:
+            if claims.member_ref != claimed.subject:
                 raise TokenRefused("the ID token names another member")
             organization = await admit(plugin, claims, spend=False)
             if organization.id != organization_id:
                 raise TokenRefused("the ID token names another community")
-        except InitiativeUnavailable:
-            # Not the person's doing: the renewal stands, to be tried again.
-            await db.rollback()
-            raise
         except (GrantRefused, TokenRefused, Unsealable, KeyError) as exc:
             logger.info("a sign-in ended at renewal: %s", type(exc).__name__)
-            await _end_chain(db, row_id, "ended")
-            await db.commit()
-            raise SignInEnded from None
+            raise _Ended(ErrorCode.SIGN_IN_ENDED) from None
         except HTTPException as exc:
-            await _end_chain(db, row_id, "ended")
-            await db.commit()
-            raise SignInEnded(str(exc.detail)) from None
-        next_secret = secrets.token_urlsafe(32)
-        now = datetime.now(UTC)
-        idle = DEVICE_IDLE if claimed["client"] == "device" else BROWSER_IDLE
-        db.add(
-            SignInRow(
-                organization_id=organization_id,
-                parent_id=row_id,
-                token_hash=_hash(next_secret),
-                initiative_refresh=sign_in.sealer.seal(
-                    "initiative-refresh", {"t": answer["refresh_token"]}
-                ),
-                member_ref=claimed["member_ref"],
-                client=claimed["client"],
-                install_id=claimed["install_id"],
-                user_agent=user_agent,
-                started_at=claimed["started_at"],
-                created_at=now,
-                expires_at=now + idle,
-            )
+            raise _Ended(str(exc.detail)) from None
+        refresh = sign_in.sealer.seal("initiative-refresh", {"t": answer["refresh_token"]})
+        return refresh, (claims, organization)
+
+    try:
+        renewed = await CHAINS.renew(
+            lambda: plugin.database.organization_session(organization_id),
+            secret,
+            client=client,
+            client_key=install_id,
+            ask=ask,
+            user_agent=user_agent,
+            idle=DEVICE_IDLE if client == "device" else BROWSER_IDLE,
         )
-        await db.execute(
-            sa.delete(SignInRow).where(
-                sa.or_(
-                    col(SignInRow.revoked_at) < now - KEEP_ENDED,
-                    col(SignInRow.expires_at) < now - KEEP_ENDED,
-                )
+    except sdk_renewals.SignInEnded as ended:
+        if ended.reason in ("misused", "reused"):
+            logger.warning(
+                "a renewal was presented %s; its sign-in is ended (organization %s)",
+                "by another client" if ended.reason == "misused" else "again after it was renewed",
+                organization_id,
             )
-        )
-        await db.commit()
+        raise SignInEnded(
+            ended.code if isinstance(ended, _Ended) else ErrorCode.SIGN_IN_ENDED
+        ) from None
+    claims, organization = renewed.answer
     return Renewed(
         claims=claims,
         organization=organization,
-        renewal=sign_in.sealer.seal("renewal", {"o": organization_id, "t": next_secret}),
+        renewal=sign_in.sealer.seal("renewal", {"o": organization_id, "t": renewed.renewal}),
     )
 
 
-async def _refuse_unclaimed(db: OrganizationSession, secret: str, organization_id: int) -> None:
-    """A renewal that could not be claimed: one already renewed is being
-    presented again, and ends its chain; one that ran out unused is ended."""
-    row = (
-        await db.execute(
-            sa.select(col(SignInRow.id), col(SignInRow.revoked_at)).where(
-                col(SignInRow.token_hash) == _hash(secret)
-            )
-        )
-    ).first()
-    if row is None:
-        return
-    renewed = (
-        await db.execute(
-            sa.select(col(SignInRow.id)).where(col(SignInRow.parent_id) == row.id).limit(1)
-        )
-    ).first()
-    if renewed is not None:
-        logger.warning(
-            "a renewal was presented again after it was renewed; its sign-in is ended "
-            "(organization %s, chain row %s)",
-            organization_id,
-            row.id,
-        )
-        await _end_chain(db, row.id, "reused")
-    elif row.revoked_at is None:
-        await _end_chain(db, row.id, "expired")
+class _Ended(sdk_renewals.SignInEnded):
+    """The sign-in ended at renewal, with the code the page is told."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__("ended")
+        self.code = code
 
 
 async def end(plugin: Plugin, renewal: str) -> None:
@@ -635,13 +533,7 @@ async def end(plugin: Plugin, renewal: str) -> None:
     except (Unsealable, KeyError, TypeError, ValueError):
         return
     async with plugin.database.organization_session(organization_id) as db:
-        row = (
-            await db.execute(
-                sa.select(col(SignInRow.id)).where(col(SignInRow.token_hash) == _hash(secret))
-            )
-        ).first()
-        if row is not None:
-            await _end_chain(db, row.id, "signed_out")
+        if await CHAINS.end(db, secret, reason="signed_out"):
             await db.commit()
 
 

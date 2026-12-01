@@ -8,24 +8,45 @@ the handoff said about the member and where the page was opened, and the
 organization the community's reference was traded for. The page's theme and
 locale ride with it; they come from the message that carried the handoff, and
 say how the page looks rather than what it may reach.
+
+Minting, checking and carrying sessions is the plug-in SDK's
+(``initiative_plugin_sdk.web.sessions``): each is taken only the way it was
+made to travel, and an MCP client's only on the routes the app names as its
+tools. What is here is the app's own: its claims' shape, with the theme and
+locale.
 """
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from datetime import datetime
+from typing import Literal
 
-import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 from fastapi import Response
+from initiative_plugin_sdk import keys as sdk_keys
+from initiative_plugin_sdk.web import sessions as sdk_sessions
+from initiative_plugin_sdk.web.sessions import BEARER_VIAS, SessionRefused
+from starlette.requests import HTTPConnection
 
-from seneschal_core.initiative import ALGORITHM, HandoffClaims
+from seneschal_core.initiative import HandoffClaims
+
+__all__ = [
+    "BEARER_VIAS",
+    "SESSION_LIFETIME",
+    "SessionClaims",
+    "SessionRefused",
+    "Sessions",
+    "Theme",
+    "Via",
+    "load_private_key",
+]
 
 #: How long a session lasts. A page whose session ended asks Initiative for a
 #: fresh handoff and exchanges it again.
-SESSION_LIFETIME = timedelta(minutes=15)
+SESSION_LIFETIME = sdk_sessions.SESSION_LIFETIME_SECONDS
 
 Theme = Literal["light", "dark"]
 
@@ -34,10 +55,7 @@ Theme = Literal["light", "dark"]
 #: address) travel in the cookie; ``device`` (a sign-in in the app's phone
 #: app) and ``mcp`` (an MCP client's sign-in, :mod:`seneschal_core.oauth`)
 #: travel as a Bearer token, and never in the cookie.
-Via = Literal["frame", "browser", "device", "mcp"]
-
-#: The sessions that travel as a Bearer token.
-BEARER_VIAS: frozenset[Via] = frozenset({"device", "mcp"})
+Via = sdk_sessions.Via
 
 
 @dataclass(frozen=True)
@@ -52,10 +70,6 @@ class SessionClaims:
     theme: Theme | None
     locale: str | None
     via: Via = "frame"
-
-
-class SessionRefused(Exception):
-    """A session this app did not sign, or one that has ended."""
 
 
 def load_private_key(pem: str) -> ed25519.Ed25519PrivateKey:
@@ -73,11 +87,13 @@ class Sessions:
     def __init__(self, *, app: str, private_key_pem: str, cookie_secure: bool) -> None:
         #: The app's own name (``hoard``).
         self.app = app
-        self._issuer = app
-        self._audience = f"{app}:session"
-        self._private_key = load_private_key(private_key_pem)
-        self._public_key = self._private_key.public_key()
-        self.cookie_name = f"{app}_session"
+        key = load_private_key(private_key_pem)
+        self._sdk = sdk_sessions.Sessions(
+            app=app,
+            key=sdk_keys.SigningKey(key, sdk_keys.thumbprint(key.public_key())),
+            cookie_secure=cookie_secure,
+        )
+        self.cookie_name = self._sdk.cookie_name
         self.cookie_secure = cookie_secure
 
     def mint(
@@ -93,71 +109,57 @@ class Sessions:
         """A session for what ``handoff`` says, for :data:`SESSION_LIFETIME`
         or until ``not_after``, whichever comes first: a session made from a
         sign-in never outlives the ID token it was made from."""
-        now = datetime.now(UTC)
-        expires = now + SESSION_LIFETIME
-        if not_after is not None:
-            expires = min(expires, not_after)
-        payload: dict[str, Any] = {
-            "iss": self._issuer,
-            "aud": self._audience,
-            "iat": int(now.timestamp()),
-            "exp": expires,
-            "sub": handoff.member_ref,
-            "organization_id": organization_id,
-            "community_ref": handoff.community_ref,
-            "page": handoff.page,
-            "initiative_id": handoff.initiative_id,
-            "admin": handoff.admin,
-            "permissions": list(handoff.permissions),
-            "theme": theme,
-            "locale": locale,
-            "via": via,
-        }
-        return jwt.encode(payload, self._private_key, algorithm=ALGORITHM)
+        return self._sdk.mint(
+            organization_id=organization_id,
+            community_ref=handoff.community_ref,
+            member_ref=handoff.member_ref,
+            page=handoff.page,
+            initiative_id=handoff.initiative_id,
+            admin=handoff.admin,
+            permissions=handoff.permissions,
+            via=via,
+            not_after=int(not_after.timestamp()) if not_after is not None else None,
+            extra={"theme": theme, "locale": locale},
+        )
 
     def set_cookie(self, response: Response, token: str, *, framed: bool) -> None:
         """Send the session in its cookie, kept as long as the session lasts.
-
         A page Initiative frames is on another site in production, where only
         a secure cookie marked ``None`` is sent. A page opened at the app's own
         address is the top-level site, and its cookie is ``Lax``: it goes with
         the page's own calls and never with another site's."""
-        expires = jwt.decode(token, options={"verify_signature": False})["exp"]
-        response.set_cookie(
-            self.cookie_name,
-            token,
-            max_age=max(0, int(expires - datetime.now(UTC).timestamp())),
-            httponly=True,
-            secure=self.cookie_secure,
-            samesite="none" if framed and self.cookie_secure else "lax",
-            path="/",
-        )
+        self._sdk.set_cookie(response, token, framed=framed)
 
     def clear_cookie(self, response: Response) -> None:
-        response.delete_cookie(self.cookie_name, httponly=True, secure=self.cookie_secure, path="/")
+        self._sdk.clear_cookie(response)
 
     def verify(self, token: str) -> SessionClaims:
-        try:
-            payload = jwt.decode(
-                token,
-                self._public_key,
-                algorithms=[ALGORITHM],
-                audience=self._audience,
-                issuer=self._issuer,
-                options={"require": ["exp", "iat", "iss", "aud", "sub", "organization_id"]},
-            )
-        except jwt.PyJWTError as exc:
-            raise SessionRefused(str(exc)) from exc
-        return SessionClaims(
-            organization_id=int(payload["organization_id"]),
-            community_ref=str(payload["community_ref"]),
-            member_ref=str(payload["sub"]),
-            page=str(payload["page"]),
-            initiative_id=payload["initiative_id"],
-            admin=payload["admin"] is True,
-            permissions=tuple(payload["permissions"]),
-            theme=payload["theme"],
-            locale=payload["locale"],
-            # A session from before ``via`` was a frame's.
-            via=payload.get("via", "frame"),
-        )
+        return _claims(self._sdk.verify(token))
+
+    def from_request(
+        self,
+        connection: HTTPConnection,
+        *,
+        route: str | None = None,
+        mcp_routes: Collection[str] | None = None,
+    ) -> SessionClaims:
+        """The request's session, taken only the way it was made to travel,
+        and an MCP client's only on a route in ``mcp_routes``."""
+        return _claims(self._sdk.from_request(connection, route=route, mcp_routes=mcp_routes))
+
+
+def _claims(session: sdk_sessions.SessionClaims) -> SessionClaims:
+    theme = session.extra.get("theme")
+    locale = session.extra.get("locale")
+    return SessionClaims(
+        organization_id=session.organization_id,
+        community_ref=session.community_ref,
+        member_ref=session.member_ref,
+        page=session.page,
+        initiative_id=session.initiative_id,
+        admin=session.admin,
+        permissions=session.permissions,
+        theme=theme if theme in ("light", "dark") else None,
+        locale=locale if isinstance(locale, str) else None,
+        via=session.via,
+    )

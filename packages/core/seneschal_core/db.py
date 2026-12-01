@@ -30,6 +30,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 ORGANIZATION_SETTING = "app.organization_id"
 #: The registry: one row per community install, the one table without the policy.
 REGISTRY_TABLE = "organizations"
+#: The record of every token Initiative sent that the app has taken
+#: (``migrations.create_spent_tokens``).
+SPENT_TOKENS_TABLE = "spent_tokens"
 #: The one policy every other table carries.
 POLICY_NAME = "organization_isolation"
 #: The policy's condition. Unset, the setting reads as NULL or as an empty
