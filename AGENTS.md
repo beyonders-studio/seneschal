@@ -124,11 +124,12 @@ pages the image serves.
   (`seneschal_core.csrf`).
 - **An MCP client** (an assistant on the person's computer) reaches an app at
   `/api/v1/mcp` wherever Sign in with Initiative is offered. The app is the
-  client's OAuth authorization server (`seneschal_core.oauth`): the client
-  registers with a loopback redirect and gets a Bearer session and a refresh
-  token from the same sign-in chain. Its tools are the app's own routes,
-  called in process with that session (`seneschal_core.mcp`), and only the
-  ones the app names (Hoard's `hoard/mcp.py`). A new route is not a tool
+  client's OAuth authorization server, the plug-in SDK's
+  (`seneschal_core.sign_in.mcp_authorization`): the client registers with a
+  loopback redirect and gets a Bearer session and a refresh token from the
+  same sign-in chain. Its tools are the app's own routes, called in process
+  with that session (`seneschal_core.mcp`, over the SDK's server), and only
+  the ones the app names (Hoard's `hoard/mcp.py`). A new route is not a tool
   until it is named there.
 - The plug-in contract is the plug-in SDK's
   ([initiative-plugin-sdk](https://github.com/beyonders-studio/initiative-plugin-sdk)).

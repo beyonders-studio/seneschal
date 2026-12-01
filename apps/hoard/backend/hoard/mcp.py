@@ -20,10 +20,9 @@ to open Hoard when they signed the assistant in.
 from __future__ import annotations
 
 from fastapi import FastAPI
-from fastmcp import FastMCP
 from fastmcp.utilities.openapi.models import HTTPRoute
 
-from seneschal_core.mcp import build_server
+from seneschal_core.mcp import McpServer, build_server
 
 #: The areas whose reads are tools.
 READ_TAGS = frozenset(
@@ -137,14 +136,13 @@ your change. Preview a recipe, a run or a use before you make one.
 """
 
 
-def is_tool(route: HTTPRoute) -> bool:
-    """Whether a route of Hoard's API is a tool."""
-    name = route.operation_id or ""
+def is_tool(route: HTTPRoute, name: str) -> bool:
+    """Whether a route of Hoard's API, answered by the function ``name``, is a tool."""
     if route.method == "GET":
         return name not in NOT_READ and not READ_TAGS.isdisjoint(route.tags)
     return name in WRITES
 
 
-def build_mcp_server(app: FastAPI) -> FastMCP:
+def build_mcp_server(app: FastAPI) -> McpServer:
     """Hoard's MCP server, from Hoard's app once its routers are included."""
     return build_server(app, name="Hoard", instructions=INSTRUCTIONS, tools=is_tool)

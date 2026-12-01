@@ -47,11 +47,12 @@ gets a session it sends as a Bearer token and a renewal it keeps itself, which
 renewal is bound to its install: presented from another, or at the browser's
 route, it ends the sign-in.
 
-**An MCP client signs in the same way too**, as an OAuth client of the app
-(:mod:`seneschal_core.oauth`): its authorize request starts the sign-in with
-``client=mcp``, and once the person is admitted the browser goes back to the
-client's own redirect URI with a code the client spends at the app's token
-endpoint. Its renewal is its refresh token, bound to the client it was made for.
+**An MCP client signs in the same way too**, as an OAuth client of the app,
+whose authorization server is the plug-in SDK's (:func:`mcp_authorization`):
+its authorize request starts the sign-in with ``client=mcp``, and once the
+person is admitted the browser goes back to the client's own redirect URI with
+a code the client spends at the app's token endpoint. Its renewal is its
+refresh token, bound to the client it was made for.
 
 The renewal travels in an HttpOnly cookie sent only to ``/api/v1/auth``, so no
 other call carries it. Every answer here is ``no-store``. A renewal that is
@@ -77,6 +78,7 @@ import sqlalchemy as sa
 from alembic import op
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
+from initiative_plugin_sdk.web import oauth as sdk_oauth
 from initiative_plugin_sdk.web import renewals as sdk_renewals
 from initiative_plugin_sdk.web import sealing as sdk_sealing
 from initiative_plugin_sdk.web.sealing import Unsealable
@@ -115,8 +117,6 @@ DEVICE_CALLBACK = "sign-in/callback"
 #: The kinds of client a sign-in is made for: a browser at the app's own
 #: address, a phone app, and an MCP client.
 CLIENTS = ("browser", "device", "mcp")
-#: How long an MCP client has to spend the code the browser brings it back with.
-MCP_CODE_LIFETIME = timedelta(minutes=2)
 #: A PKCE challenge (S256, base64url) and the verifier that answers it.
 _CHALLENGE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 _VERIFIER = re.compile(r"^[A-Za-z0-9._~-]{43,128}$")
@@ -146,13 +146,14 @@ class Sealer:
     sealed for one use is never read as another's (the plug-in SDK's)."""
 
     def __init__(self, secret: str) -> None:
-        self._sealer = sdk_sealing.Sealer(secret, namespace="seneschal")
+        #: The plug-in SDK's sealer this is.
+        self.sdk = sdk_sealing.Sealer(secret, namespace="seneschal")
 
     def seal(self, use: str, payload: Mapping[str, Any]) -> str:
-        return self._sealer.seal(use, payload)
+        return self.sdk.seal(use, payload)
 
     def unseal(self, use: str, sealed: str, *, max_age: timedelta | None = None) -> dict[str, Any]:
-        return self._sealer.unseal(
+        return self.sdk.unseal(
             use, sealed, max_age=max_age.total_seconds() if max_age is not None else None
         )
 
@@ -524,8 +525,11 @@ class _Ended(sdk_renewals.SignInEnded):
         self.code = code
 
 
-async def end(plugin: Plugin, renewal: str) -> None:
-    """End the sign-in ``renewal`` belongs to, wherever its chain has got to."""
+async def end(
+    plugin: Plugin, renewal: str, *, reason: sdk_renewals.EndReason = "signed_out"
+) -> None:
+    """End the sign-in ``renewal`` belongs to, wherever its chain has got to:
+    the person signed out, or (``misused``) a code for it was presented wrongly."""
     sign_in = _offered(plugin)
     try:
         sealed = sign_in.sealer.unseal("renewal", renewal)
@@ -533,8 +537,74 @@ async def end(plugin: Plugin, renewal: str) -> None:
     except (Unsealable, KeyError, TypeError, ValueError):
         return
     async with plugin.database.organization_session(organization_id) as db:
-        if await CHAINS.end(db, secret, reason="signed_out"):
+        if await CHAINS.end(db, secret, reason=reason):
             await db.commit()
+
+
+# --- MCP clients -----------------------------------------------------------------
+
+
+class _McpSignIns:
+    """The app's sign-in as the plug-in SDK's authorization server for MCP
+    clients takes it: the same start, return, renewals and end as everyone's."""
+
+    def __init__(self, plugin: Plugin) -> None:
+        self.plugin = plugin
+
+    def start(self, request: Request, pending: Mapping[str, Any]) -> RedirectResponse:
+        return send_to_initiative(self.plugin, {**pending, "next": "/"})
+
+    async def renew(
+        self, renewal: str, *, client_key: str, user_agent: str | None
+    ) -> sdk_oauth.Admitted:
+        try:
+            renewed = await renew(
+                self.plugin, renewal, user_agent=user_agent, client="mcp", install_id=client_key
+            )
+        except SignInEnded as ended:
+            raise sdk_oauth.SignInEnded(ended.code) from None
+        except InitiativeUnavailable:
+            raise sdk_oauth.RenewalUnavailable from None
+        claims = renewed.claims
+        return sdk_oauth.Admitted(
+            organization_id=renewed.organization.id,
+            community_ref=claims.community_ref,
+            member_ref=claims.member_ref,
+            page=claims.page,
+            initiative_id=claims.initiative_id,
+            admin=claims.admin,
+            permissions=claims.permissions,
+            expires_at=int(claims.expires_at.timestamp()),
+            renewal=renewed.renewal,
+        )
+
+    async def end(self, renewal: str, *, misused: bool) -> None:
+        await end(self.plugin, renewal, reason="misused" if misused else "signed_out")
+
+    async def spend(self, key: str, *, organization_id: int, until: int) -> bool:
+        async with self.plugin.database.organization_session(organization_id) as db:
+            first = await spend_jti(
+                db,
+                key,
+                organization_id=organization_id,
+                expires_at=datetime.fromtimestamp(until, UTC),
+            )
+            await db.commit()
+        return first
+
+
+def mcp_authorization(plugin: Plugin) -> sdk_oauth.McpAuthorization:
+    """The app as the authorization server its MCP clients sign in through,
+    minting their sessions with the app's session key."""
+    sign_in = _offered(plugin)
+    return sdk_oauth.McpAuthorization(
+        origin=sign_in.app_origin,
+        sessions=plugin.sessions.sdk,
+        sealer=sign_in.sealer.sdk,
+        sign_ins=_McpSignIns(plugin),
+        mcp_path=f"{API_PREFIX}/mcp",
+        oauth_path=f"{API_PREFIX}/auth/oauth",
+    )
 
 
 # --- routes ------------------------------------------------------------------
@@ -556,30 +626,6 @@ def _back_to_device(sign_in: SignIn, params: Mapping[str, str]) -> RedirectRespo
     code and state, or why it could not sign in."""
     response = RedirectResponse(
         sign_in.device_callback(params), status_code=status.HTTP_303_SEE_OTHER, headers=_NO_STORE
-    )
-    sign_in.clear_pending(response)
-    return response
-
-
-#: The OAuth error an MCP client is sent back with, for why the person could
-#: not sign in; any other reason is ``access_denied``.
-_OAUTH_ERRORS = {ErrorCode.INITIATIVE_UNAVAILABLE.value: "temporarily_unavailable"}
-
-
-def _back_to_mcp_client(
-    sign_in: SignIn, pending: Mapping[str, Any], params: Mapping[str, str]
-) -> RedirectResponse:
-    """Send the browser back to the MCP client's redirect URI with ``params``,
-    its own ``state`` and the app as the answer's issuer (RFC 9207)."""
-    redirect_uri = str(pending["redirect_uri"])
-    query = dict(params) | {"iss": sign_in.app_origin}
-    if pending.get("client_state") is not None:
-        query["state"] = str(pending["client_state"])
-    separator = "&" if "?" in redirect_uri else "?"
-    response = RedirectResponse(
-        f"{redirect_uri}{separator}{urlencode(query)}",
-        status_code=status.HTTP_303_SEE_OTHER,
-        headers=_NO_STORE,
     )
     sign_in.clear_pending(response)
     return response
@@ -675,7 +721,7 @@ async def finish_sign_in(request: Request, plugin: PluginDep) -> RedirectRespons
         return _back(sign_in, "/", ErrorCode.SIGN_IN_EXPIRED)
     next_path = _local(pending.get("next"))
     device = pending.get("client") == "device" and sign_in.device_scheme is not None
-    mcp = pending.get("client") == "mcp"
+    mcp = sdk_oauth.McpAuthorization.is_for_mcp_client(pending)
     client = "device" if device else "mcp" if mcp else "browser"
 
     def fail(code: str) -> RedirectResponse:
@@ -684,15 +730,20 @@ async def finish_sign_in(request: Request, plugin: PluginDep) -> RedirectRespons
                 sign_in, {"error": code, "state": str(pending.get("device_state", ""))}
             )
         if mcp:
-            error = _OAUTH_ERRORS.get(code, "access_denied")
-            return _back_to_mcp_client(
-                sign_in, pending, {"error": error, "error_description": code}
+            response = mcp_authorization(plugin).refused(
+                pending,
+                "temporarily_unavailable"
+                if code == ErrorCode.INITIATIVE_UNAVAILABLE
+                else "access_denied",
+                code,
             )
+            sign_in.clear_pending(response)
+            return response
         return _back(sign_in, next_path, code)
 
-    # RFC 9207: the answer names who gave it.
-    issuer = params.get("iss")
-    if (issuer is not None and issuer != sign_in.issuer) or not secrets.compare_digest(
+    # RFC 9207: Initiative names itself on every answer, refusals too, so an
+    # answer naming nobody is not Initiative's.
+    if params.get("iss") != sign_in.issuer or not secrets.compare_digest(
         params.get("state", ""), str(pending.get("state", ""))
     ):
         return fail(ErrorCode.SIGN_IN_FAILED)
@@ -719,6 +770,12 @@ async def finish_sign_in(request: Request, plugin: PluginDep) -> RedirectRespons
         return fail(ErrorCode.SIGN_IN_FAILED)
     except HTTPException as exc:
         return fail(str(exc.detail))
+    # The client a device's or an MCP client's sign-in is bound to.
+    install_id: str | None = None
+    if device:
+        install_id = str(pending["install"])
+    elif mcp:
+        install_id = str(pending["client_key"])
     renewal = await open_chain(
         plugin,
         organization,
@@ -726,7 +783,7 @@ async def finish_sign_in(request: Request, plugin: PluginDep) -> RedirectRespons
         str(answer["refresh_token"]),
         client=client,
         user_agent=_user_agent(request),
-        install_id=str(pending["install"]) if device or mcp else None,
+        install_id=install_id,
     )
     if device:
         device_code = sign_in.sealer.seal(
@@ -743,18 +800,11 @@ async def finish_sign_in(request: Request, plugin: PluginDep) -> RedirectRespons
             sign_in, {"code": device_code, "state": str(pending["device_state"])}
         )
     if mcp:
-        mcp_code = sign_in.sealer.seal(
-            "mcp-code",
-            {
-                "o": organization.id,
-                "jti": secrets.token_urlsafe(16),
-                "renewal": renewal,
-                "challenge": pending["challenge"],
-                "redirect_uri": pending["redirect_uri"],
-                "install": pending["install"],
-            },
+        response = mcp_authorization(plugin).signed_in(
+            pending, organization_id=organization.id, renewal=renewal
         )
-        return _back_to_mcp_client(sign_in, pending, {"code": mcp_code})
+        sign_in.clear_pending(response)
+        return response
     response = _back(sign_in, next_path)
     plugin.sessions.set_cookie(
         response,

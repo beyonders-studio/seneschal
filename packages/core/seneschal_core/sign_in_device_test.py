@@ -239,7 +239,8 @@ async def test_a_phone_sign_in_cancelled_at_initiative_goes_back_to_the_app_sayi
     oidc_state = URL(started.headers["location"]).params["state"]
 
     back = await client.get(
-        "/api/v1/auth/sign-in/return", params={"error": "access_denied", "state": oidc_state}
+        "/api/v1/auth/sign-in/return",
+        params={"error": "access_denied", "state": oidc_state, "iss": InitiativeStandIn.ORIGIN},
     )
 
     url = URL(back.headers["location"])

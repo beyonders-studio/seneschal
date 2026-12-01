@@ -60,6 +60,7 @@ All notable changes to Hoard are recorded here. The format follows
 - **Billing's plans reach Hoard.** Hoard turned down every plan billing sent, so a community whose plan had ended could still make changes.
 - **Removing Hoard from an initiative no longer holds up its updates.** A record tracked in that initiative stopped every later update to tasks and every event for the community from going out.
 - **A small clock difference with Initiative no longer refuses its calls.**
+- **An AI assistant's slower calls are no longer cut off after five seconds.**
 
 ### Security
 

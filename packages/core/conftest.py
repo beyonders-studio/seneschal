@@ -294,7 +294,7 @@ async def mcp_served(app: FastAPI, plugin: Plugin) -> AsyncIterator[FastAPI]:
         app,
         name="Core",
         instructions="Says who signed you in.",
-        tools=lambda route: route.method == "GET" and route.path == MCP_TOOL_PATH,
+        tools=lambda route, name: route.method == "GET" and route.path == MCP_TOOL_PATH,
     )
     served = mcp.mount(app, plugin, server)
     async with running(served):

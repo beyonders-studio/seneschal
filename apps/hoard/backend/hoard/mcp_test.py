@@ -35,7 +35,7 @@ def _operations(app: FastAPI) -> dict[str, tuple[str, list[str]]]:
 
 async def test_the_tools_are_the_reads_of_the_named_areas_and_the_named_writes(app: FastAPI):
     operations = _operations(app)
-    tools = {tool.name for tool in await build_mcp_server(app).list_tools()}
+    tools = {tool.name for tool in await build_mcp_server(app).server.list_tools()}
 
     assert WRITES | NOT_READ <= operations.keys(), "a named route that does not exist"
     reads = {
