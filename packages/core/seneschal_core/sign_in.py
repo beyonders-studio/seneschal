@@ -690,9 +690,9 @@ async def finish_sign_in(request: Request, plugin: PluginDep) -> RedirectRespons
             )
         return _back(sign_in, next_path, code)
 
-    # RFC 9207: the answer names who gave it.
-    issuer = params.get("iss")
-    if (issuer is not None and issuer != sign_in.issuer) or not secrets.compare_digest(
+    # RFC 9207: Initiative names itself on every answer, refusals too, so an
+    # answer naming nobody is not Initiative's.
+    if params.get("iss") != sign_in.issuer or not secrets.compare_digest(
         params.get("state", ""), str(pending.get("state", ""))
     ):
         return fail(ErrorCode.SIGN_IN_FAILED)

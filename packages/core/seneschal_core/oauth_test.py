@@ -276,7 +276,7 @@ async def test_a_person_who_cancels_at_initiative_is_sent_back_to_the_client_say
 
     returned = await client.get(
         "/api/v1/auth/sign-in/return",
-        params={"error": "access_denied", "state": oidc_state},
+        params={"error": "access_denied", "state": oidc_state, "iss": InitiativeStandIn.ORIGIN},
     )
 
     told = URL(returned.headers["location"])

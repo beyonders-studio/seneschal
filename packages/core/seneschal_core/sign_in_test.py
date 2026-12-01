@@ -174,9 +174,30 @@ async def test_a_sign_in_cancelled_at_initiative_says_so(client):
     started = await client.get(START)
     state = URL(started.headers["location"]).params["state"]
 
-    back = await client.get(RETURN, params={"error": "access_denied", "state": state})
+    back = await client.get(
+        RETURN,
+        params={"error": "access_denied", "state": state, "iss": InitiativeStandIn.ORIGIN},
+    )
 
     assert back.headers["location"] == "/?sign_in_error=SIGN_IN_CANCELLED"
+
+
+@pytest.mark.parametrize("issuer", [None, "https://elsewhere.example"])
+async def test_a_return_that_does_not_name_initiative_is_turned_away(
+    client, initiative_stand_in, community_ref, issuer
+):
+    started = await client.get(START)
+    back = URL(
+        initiative_stand_in.authorize(started.headers["location"], community_ref=community_ref)
+    )
+    params = {key: value for key, value in back.params.items() if key != "iss"}
+    if issuer is not None:
+        params["iss"] = issuer
+
+    answer = await client.get(RETURN, params=params)
+
+    assert answer.headers["location"] == "/?sign_in_error=SIGN_IN_FAILED"
+    assert "core_session" not in client.cookies
 
 
 @pytest.mark.parametrize(
