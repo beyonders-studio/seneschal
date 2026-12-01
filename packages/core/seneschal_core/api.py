@@ -24,7 +24,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
-from initiative_plugin_sdk.web.mcp import route_key
+from initiative_plugin_sdk.web.sessions import route_key
 
 from seneschal_core import organizations
 from seneschal_core.db import Database, OrganizationSession, WriteSession, verify_serving_login

@@ -9,7 +9,7 @@ dependencies = [
   "asyncpg==0.32.0",
   "cryptography==50.0.2",
   "fastapi==0.162.0",
-  "fastmcp-slim[server]==4.1.6",
+  "fastmcp-slim[server]==4.2.6",
   "greenlet==3.5.6",
   "httpx2==2.16.0",
   "initiative-plugin-sdk[api,server,sql,mcp]",
@@ -31,4 +31,4 @@ module-root = ""
 # with Initiative, sessions, CSRF and renewal chains. Pinned to a commit until
 # it is published.
 [tool.uv.sources]
-initiative-plugin-sdk = { git = "https://github.com/beyonders-studio/initiative-plugin-sdk", rev = "e89d652cf74a424c3280d72f41c7474c91237afe", subdirectory = "python" }
+initiative-plugin-sdk = { git = "https://github.com/beyonders-studio/initiative-plugin-sdk", rev = "d5d13c3e0191c5b4245582b3f01284d7c0e9a885", subdirectory = "python" }

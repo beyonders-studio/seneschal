@@ -425,7 +425,9 @@ async def open_chain(
     sign_in = _offered(plugin)
     async with plugin.database.organization_session(organization.id) as db:
         if install_id is not None:
-            await CHAINS.replace(db, client=client, client_key=install_id)
+            await CHAINS.replace(
+                db, client=client, client_key=install_id, subject=claims.member_ref
+            )
         secret = await CHAINS.open(
             db,
             organization_id=organization.id,
@@ -455,7 +457,8 @@ async def renew(
     of client, or from another install, ends its sign-in. Raises
     :class:`SignInEnded` when the person must sign in again, and
     :class:`~seneschal_core.initiative_api.InitiativeUnavailable` when
-    Initiative did not answer, leaving the renewal as it was."""
+    Initiative did not answer, or another presentation of the renewal is still
+    being renewed, leaving the renewal as it was."""
     sign_in = _offered(plugin)
     try:
         sealed = sign_in.sealer.unseal("renewal", renewal)
@@ -499,6 +502,10 @@ async def renew(
             user_agent=user_agent,
             idle=DEVICE_IDLE if client == "device" else BROWSER_IDLE,
         )
+    except sdk_renewals.RenewalUnavailable:
+        # Another presentation of the same renewal is still asking Initiative:
+        # the renewal stands, to be presented again once that one finishes.
+        raise InitiativeUnavailable("the renewal is being renewed") from None
     except sdk_renewals.SignInEnded as ended:
         if ended.reason in ("misused", "reused"):
             logger.warning(
@@ -827,7 +834,7 @@ def _ended(plugin: Plugin, sign_in: SignIn, code: str) -> JSONResponse:
     response = JSONResponse(
         {"detail": code}, status_code=status.HTTP_401_UNAUTHORIZED, headers=_NO_STORE
     )
-    plugin.sessions.clear_cookie(response)
+    plugin.sessions.clear_cookie(response, framed=False)
     sign_in.clear_renewal(response)
     return response
 
@@ -880,7 +887,7 @@ async def sign_out(request: Request, plugin: PluginDep) -> Response:
     if renewal:
         await end(plugin, renewal)
     response = Response(status_code=status.HTTP_204_NO_CONTENT, headers=_NO_STORE)
-    plugin.sessions.clear_cookie(response)
+    plugin.sessions.clear_cookie(response, framed=False)
     sign_in.clear_renewal(response)
     return response
 

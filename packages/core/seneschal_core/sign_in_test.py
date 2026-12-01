@@ -8,8 +8,9 @@ from typing import Any
 
 import pytest
 from httpx2 import URL, AsyncClient, Response
+from initiative_plugin_sdk.web.renewals import RenewalUnavailable
 
-from seneschal_core.sign_in import Sealer, Unsealable
+from seneschal_core.sign_in import CHAINS, Sealer, Unsealable
 from seneschal_core.testing import InitiativeStandIn
 
 START = "/api/v1/auth/sign-in/start"
@@ -98,6 +99,23 @@ async def test_a_renewal_is_spent_for_a_new_session_and_a_new_renewal(
     assert renewed.headers["cache-control"] == "no-store"
     assert _renewal(client) != first
     assert (await client.post(REFRESH)).status_code == 200
+
+
+async def test_a_renewal_still_being_renewed_elsewhere_is_kept_to_try_again(
+    client, initiative_stand_in, community_ref, monkeypatch
+):
+    await sign_in(client, initiative_stand_in, community_ref)
+    held = _renewal(client)
+
+    async def in_flight(*args: Any, **kwargs: Any) -> Any:
+        raise RenewalUnavailable("in_flight")
+
+    monkeypatch.setattr(CHAINS, "renew", in_flight)
+    answer = await client.post(REFRESH)
+
+    assert (answer.status_code, answer.json()) == (503, {"detail": "INITIATIVE_UNAVAILABLE"})
+    assert _renewal(client) == held
+    assert "core_session" in client.cookies
 
 
 async def test_a_renewal_presented_again_ends_the_whole_sign_in(

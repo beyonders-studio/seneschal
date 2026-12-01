@@ -132,8 +132,10 @@ class Sessions:
         the page's own calls and never with another site's."""
         self.sdk.set_cookie(response, token, framed=framed)
 
-    def clear_cookie(self, response: Response) -> None:
-        self.sdk.clear_cookie(response)
+    def clear_cookie(self, response: Response, *, framed: bool) -> None:
+        """Clear the session's cookie with the attributes :meth:`set_cookie`
+        gave it, which a browser needs to match before it lets the cookie go."""
+        self.sdk.clear_cookie(response, framed=framed)
 
     def verify(self, token: str) -> SessionClaims:
         return _claims(self.sdk.verify(token))
