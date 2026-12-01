@@ -295,7 +295,11 @@ async def _endpoint(client, initiative_stand_in, endpoint: str, community_ref: s
     ("claims", "who"),
     [
         ({}, {"caller": None, "actor": None}),
-        ({"viewer": "member-3"}, {"caller": None, "actor": "member-3"}),
+        # An action's call names the reader who ran it and the item it ran on.
+        (
+            {"viewer": "member-3", "subject": {"type": "task", "id": 7}},
+            {"caller": None, "actor": "member-3"},
+        ),
     ],
 )
 async def test_initiatives_own_call_acts_as_the_community_or_the_reader(

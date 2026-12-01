@@ -78,13 +78,13 @@ async def test_a_handoff_without_an_initiative_or_permissions_reads_as_a_communi
 @pytest.mark.parametrize(
     ("claims", "signing", "reason"),
     [
-        ({}, {"typ": CONTEXT_TYPE}, "not a page handoff"),
-        ({"aud": "initiative-plugin:beyonders-studio.another"}, {}, "did not verify"),
-        ({"iss": "elsewhere"}, {}, "did not verify"),
-        ({}, {"lifetime": timedelta(seconds=-120)}, "did not verify"),
+        ({}, {"typ": CONTEXT_TYPE}, "token is typed"),
+        ({"aud": "initiative-plugin:beyonders-studio.another"}, {}, "token is for"),
+        ({"iss": "elsewhere"}, {}, "token is from"),
+        ({}, {"lifetime": timedelta(seconds=-120)}, "expired"),
         ({}, {"key": ed25519.Ed25519PrivateKey.generate()}, "did not verify"),
-        ({"community_status": "paused"}, {}, "community_status"),
-        ({"community_ref": ""}, {}, "community_ref"),
+        ({"community_status": "paused"}, {}, "community status"),
+        ({"community_ref": ""}, {}, "no community"),
         ({"permissions": "use"}, {}, "permissions"),
         ({"permissions": ["use", 3]}, {}, "permissions"),
         ({"initiative_id": "12"}, {}, "initiative_id"),
@@ -111,7 +111,7 @@ async def test_a_handoff_signed_any_other_way_is_refused(initiative, initiative_
         initiative_stand_in.sign(claims, typ=HANDOFF_TYPE, key=rsa_key, algorithm="RS256"),
         initiative_stand_in.sign(claims, typ=HANDOFF_TYPE, key="secret" * 6, algorithm="HS256"),
     ):
-        with pytest.raises(TokenRefused, match="EdDSA"):
+        with pytest.raises(TokenRefused, match="algorithm"):
             await initiative.verify_handoff(token)
 
 
@@ -197,7 +197,7 @@ async def test_an_actions_call_names_its_reader_and_item(initiative, initiative_
         "member-3",
         ContextSubject(type="task", id=41),
     )
-    with pytest.raises(TokenRefused, match="subject"):
+    with pytest.raises(TokenRefused, match="item"):
         await initiative.verify_context(
             initiative_stand_in.context("plugin.x.write", community_ref="c", subject={"id": "41"})
         )
@@ -239,7 +239,7 @@ async def test_a_statement_signed_ahead_of_our_clock_verifies(initiative, initia
         (lambda s: "not.a.jws", "malformed"),
         (lambda s: s.statement(1, {}, key=ed25519.Ed25519PrivateKey.generate()), "signature"),
         (lambda s: s.statement(1, {}, iss="initiative"), "iss"),
-        (lambda s: s.statement(1, {}, listing_uid="SOMEONEELSES00"), "listing_uid"),
+        (lambda s: s.statement(1, {}, listing_uid="SOMEONEELSES00"), "listing"),
         (lambda s: s.statement(0, {}), "claims"),
         (lambda s: s.statement(True, {}), "claims"),
         (lambda s: s.statement(1, {"active": "yes"}), "claims"),
@@ -280,4 +280,4 @@ async def test_without_billings_key_every_statement_is_refused(initiative_stand_
     finally:
         await initiative.aclose()
 
-    assert refused.value.reason == "no_issuer_key"
+    assert refused.value.reason == "no-key"

@@ -29,65 +29,74 @@ address to the bare public id, with ``typ`` ``JWT``.
 Billing signs its statement of what a community holds, and Initiative hands it
 on unchanged in the ``entitlement`` hook. It is checked against billing's own
 key, which reaches the app from the deployment, never from Initiative.
+
+The checking itself is the plug-in SDK's (``initiative_plugin_sdk.tokens`` and
+``.statements``), shared with every other plug-in and held to the SDK's
+conformance vectors. What is here is the app's own: the shapes the rest of
+core reads, and what an app needs beyond them, an install to trade the
+community for and permissions it can trust.
 """
 
 from __future__ import annotations
 
-import logging
-import time
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx2
-import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
+from initiative_plugin_sdk import statements as sdk_statements
+from initiative_plugin_sdk import tokens as sdk_tokens
+from initiative_plugin_sdk.tokens import TokenRefused
 
 from seneschal_core.organizations import CommunityStatus, Statement
 
-logger = logging.getLogger(__name__)
+__all__ = [
+    "ALGORITHM",
+    "CONTEXT_TYPE",
+    "HANDOFF_TYPE",
+    "ID_TOKEN_TYPE",
+    "ISSUER",
+    "JWKS_PATH",
+    "STATEMENT_ISSUER",
+    "STATEMENT_TYPE",
+    "ContextClaims",
+    "ContextSubject",
+    "HandoffClaims",
+    "Initiative",
+    "StatementRefused",
+    "TokenRefused",
+    "audience",
+]
 
 #: The one algorithm every token and statement is signed with.
 ALGORITHM = "EdDSA"
 #: Who issues Initiative's tokens.
-ISSUER = "initiative"
+ISSUER = sdk_tokens.INITIATIVE_ISSUER
 #: The header ``typ`` of a page handoff.
-HANDOFF_TYPE = "initiative-handoff+jwt"
+HANDOFF_TYPE = sdk_tokens.HANDOFF_TOKEN_TYPE
 #: The header ``typ`` of a context or lifecycle token.
-CONTEXT_TYPE = "initiative-context+jwt"
+CONTEXT_TYPE = sdk_tokens.CONTEXT_TOKEN_TYPE
 #: The header ``typ`` of a Sign in with Initiative ID token.
-ID_TOKEN_TYPE = "JWT"
+ID_TOKEN_TYPE = sdk_tokens.ID_TOKEN_TYPE
 #: Where Initiative publishes its keys, under its API.
 JWKS_PATH = "/plugin-platform/jwks.json"
-#: How long a fetched key set is used before it is fetched again.
-JWKS_CACHE_SECONDS = 600.0
-#: The least time between two fetches asked for by a key the set lacks.
-JWKS_REFRESH_SECONDS = 30.0
 
 #: The header ``typ`` of billing's statement.
-STATEMENT_TYPE = "initiative-entitlement+jwt"
+STATEMENT_TYPE = sdk_statements.ENTITLEMENT_STATEMENT_TYPE
 #: Who signs statements.
-STATEMENT_ISSUER = "initiative-billing"
+STATEMENT_ISSUER = sdk_statements.ENTITLEMENT_ISSUER
 
-
-def audience(public_id: str) -> str:
-    """The audience of every token Initiative signs for the plug-in ``public_id``."""
-    return f"initiative-plugin:{public_id}"
-
-
-_audience = audience
-
-
-class TokenRefused(Exception):
-    """A token Initiative did not sign for this app, or not for this use."""
+audience = sdk_tokens.audience_for
 
 
 class StatementRefused(Exception):
-    """A statement billing did not sign for this app. ``reason`` is one of
-    ``no_issuer_key``, ``malformed``, ``alg``, ``typ``, ``signature``, ``iss``,
-    ``listing_uid`` and ``claims``."""
+    """A statement billing did not sign for this app. ``reason`` is one of the
+    SDK's (``no-key``, ``malformed``, ``alg``, ``typ``, ``signature``, ``iss``,
+    ``listing``, ``claims``)."""
 
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
@@ -159,59 +168,9 @@ class ContextClaims:
         return self.actor or self.viewer
 
 
-class _Keys:
-    """Initiative's published keys, fetched from its API and kept a while."""
-
-    def __init__(self, url: str, http: httpx2.AsyncClient) -> None:
-        self._url = url
-        self._http = http
-        self._keys: dict[str, ed25519.Ed25519PublicKey] = {}
-        self._fetched_at = 0.0
-        self._last_attempt = 0.0
-
-    async def for_kid(self, kid: str | None) -> list[ed25519.Ed25519PublicKey]:
-        """The key named ``kid``, or every key when the set does not hold it."""
-        now = time.monotonic()
-        if not self._keys or now - self._fetched_at > JWKS_CACHE_SECONDS:
-            self._last_attempt = now
-            await self._fetch()
-        elif kid and kid not in self._keys and now - self._last_attempt > JWKS_REFRESH_SECONDS:
-            self._last_attempt = now
-            await self._fetch()
-        if kid and kid in self._keys:
-            return [self._keys[kid]]
-        return list(self._keys.values())
-
-    async def _fetch(self) -> None:
-        try:
-            response = await self._http.get(self._url, timeout=10.0)
-            response.raise_for_status()
-            entries = response.json()["keys"]
-        except (httpx2.HTTPError, ValueError, KeyError, TypeError) as exc:
-            logger.warning("could not read Initiative's keys from %s: %s", self._url, exc)
-            raise TokenRefused(f"Initiative's keys could not be read from {self._url}") from exc
-        keys: dict[str, ed25519.Ed25519PublicKey] = {}
-        for entry in entries if isinstance(entries, list) else []:
-            if not isinstance(entry, dict) or (entry.get("kty"), entry.get("crv")) != (
-                "OKP",
-                "Ed25519",
-            ):
-                continue
-            try:
-                key = jwt.PyJWK.from_dict(entry).key
-            except jwt.PyJWTError:
-                continue
-            if isinstance(key, ed25519.Ed25519PublicKey):
-                keys[str(entry.get("kid", ""))] = key
-        if not keys:
-            logger.warning("Initiative published no Ed25519 key at %s", self._url)
-            raise TokenRefused(f"Initiative published no Ed25519 key at {self._url}")
-        self._keys = keys
-        self._fetched_at = time.monotonic()
-
-
 class Initiative:
-    """The app's connection to the Initiative deployment it is installed in."""
+    """The app's connection to the Initiative deployment it is installed in:
+    its tokens and its billing's statements, checked."""
 
     def __init__(
         self,
@@ -225,8 +184,16 @@ class Initiative:
         self.public_id = public_id
         self.listing_uid = listing_uid
         self._http = http or httpx2.AsyncClient()
-        self._keys = _Keys(f"{api_url.rstrip('/')}{JWKS_PATH}", self._http)
-        self._statement_key = _statement_key(statement_key_pem)
+        api = api_url.rstrip("/")
+        self._tokens = sdk_tokens.TokenVerifier(
+            public_id=public_id,
+            base_url=api,
+            jwks=sdk_tokens.JwksCache(self._http, path=f"{urlsplit(api).path}{JWKS_PATH}"),
+        )
+        _check_statement_key(statement_key_pem)
+        self._statements = sdk_statements.EntitlementStatements(
+            listing_uid=listing_uid, issuer_key_pem=statement_key_pem or ""
+        )
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -234,263 +201,109 @@ class Initiative:
     async def verify_handoff(self, token: str) -> HandoffClaims:
         """A page handoff's claims, or :class:`TokenRefused`. Whether it was
         already spent is the caller's to check, by its ``jti``."""
-        header, payload = await self._decode(token, required=["sub", "surface_id"])
-        if header.get("typ") != HANDOFF_TYPE:
-            raise TokenRefused("not a page handoff")
-        return _handoff_claims(payload)
+        return _handoff_claims(await self._tokens.handoff(token))
 
     async def verify_id_token(self, token: str, *, issuer: str, nonce: str | None) -> HandoffClaims:
         """A Sign in with Initiative ID token's claims, or :class:`TokenRefused`.
-
         It carries a handoff's claims for the place the person chose, but is
         issued by the deployment's own address (``issuer``) to the bare public
         id, with ``typ`` ``JWT``: never taken for a handoff, nor a handoff for
         it. ``nonce`` is the sign-in's own; a renewed token carries none."""
-        header, payload = await self._decode(
-            token,
-            required=["sub", "surface_id"],
-            issuer=issuer,
-            audience=self.public_id,
-        )
-        if header.get("typ") != ID_TOKEN_TYPE:
-            raise TokenRefused("not an ID token")
-        if payload.get("nonce") != nonce:
-            raise TokenRefused("not this sign-in's nonce")
-        return _handoff_claims(payload)
+        claims = await self._tokens.id_token(token, issuer=issuer, nonce=nonce)
+        if nonce is None and "nonce" in claims.raw:
+            raise TokenRefused("a renewal's ID token carries no nonce")
+        return _handoff_claims(claims)
 
     async def verify_context(
         self, token: str, *, public: Collection[str] = frozenset()
     ) -> ContextClaims:
         """A context token's claims (scope ``endpoint``), or :class:`TokenRefused`.
         A call another plug-in made is taken only for an endpoint in ``public``."""
-        payload = await self._context(token, scope="endpoint")
-        endpoint_id = _text(payload, "endpoint_id")
-        claims = self._context_claims(payload, endpoint_id=endpoint_id)
-        if "act" not in payload:
-            if "actor" in payload or "member" in payload:
-                raise TokenRefused("an actor without a calling plug-in")
-            return claims
-        if endpoint_id not in public:
-            raise TokenRefused("this endpoint is not offered to another plug-in")
-        act = payload["act"]
-        if not isinstance(act, Mapping):
-            raise TokenRefused("act is not an object")
-        caller = _text(act, "sub")
-        match payload.get("actor"):
-            case "installation":
-                if "member" in payload:
-                    raise TokenRefused("a member on a call made as the community")
-                actor = None
-            case "member":
-                actor = _text(payload, "member")
-            case _:
-                raise TokenRefused("actor is not installation or member")
-        return replace(claims, caller=caller, actor=actor)
+        claims = await self._tokens.context(token)
+        if claims.scope != "endpoint":
+            raise TokenRefused("not minted for scope endpoint")
+        if claims.caller is not None:
+            if claims.endpoint_id not in public:
+                raise TokenRefused("this endpoint is not offered to another plug-in")
+            if claims.actor == "installation" and "member" in claims.raw:
+                raise TokenRefused("a member on a call made as the community")
+        return _context_claims(claims, endpoint_id=claims.endpoint_id)
 
     async def verify_lifecycle(self, token: str, *, hook: str) -> ContextClaims:
         """A lifecycle token's claims (scope ``lifecycle``) for ``hook``, or
         :class:`TokenRefused`: a token minted for one hook is not taken for another."""
-        payload = await self._context(token, scope="lifecycle")
-        if payload.get("hook") != hook:
-            raise TokenRefused(f"not minted for the {hook} hook")
-        if "act" in payload:
-            raise TokenRefused("a hook is not called by another plug-in")
-        return self._context_claims(payload, hook=hook)
+        return _context_claims(await self._tokens.lifecycle(token, hook=hook), hook=hook)
 
     def verify_statement(self, statement: object) -> Statement:
-        """Billing's statement for this app, or :class:`StatementRefused`.
-
-        The key comes first, then the header, read before anything is decoded
-        and never left to choose the algorithm; then the signature; then who
-        signed it, for which listing, and in what shape.
-        """
-        if self._statement_key is None:
-            logger.warning("refused a statement: the deployment gives no statement key")
-            raise StatementRefused("no_issuer_key")
-        if not isinstance(statement, str) or not statement:
-            raise StatementRefused("malformed")
+        """Billing's statement for this app, or :class:`StatementRefused`."""
         try:
-            header = jwt.get_unverified_header(statement)
-        except jwt.PyJWTError:
-            raise StatementRefused("malformed") from None
-        if header.get("alg") != ALGORITHM:
-            raise StatementRefused("alg")
-        if header.get("typ") != STATEMENT_TYPE:
-            raise StatementRefused("typ")
-        try:
-            # A statement holds until a higher version replaces it: it has no
-            # expiry, and its iat is billing's clock, not ours.
-            claims = jwt.decode(
-                statement,
-                self._statement_key,
-                algorithms=[ALGORITHM],
-                options={"verify_iat": False},
-            )
-        except jwt.InvalidSignatureError:
-            raise StatementRefused("signature") from None
-        except jwt.PyJWTError:
-            raise StatementRefused("malformed") from None
-        if claims.get("iss") != STATEMENT_ISSUER:
-            raise StatementRefused("iss")
-        if claims.get("listing_uid") != self.listing_uid:
-            raise StatementRefused("listing_uid")
-        return _statement(claims)
-
-    async def _decode(
-        self,
-        token: str,
-        *,
-        required: list[str],
-        issuer: str = ISSUER,
-        audience: str | None = None,
-    ) -> tuple[dict[str, Any], dict[str, Any]]:
-        """The header and payload of a token Initiative signed for this app:
-        its signature under one of Initiative's keys, its issuer, audience and
-        expiry, and the claims every token carries. The issuer and audience are
-        the plug-in platform's unless given."""
-        try:
-            header = jwt.get_unverified_header(token)
-        except jwt.PyJWTError as exc:
-            raise TokenRefused("unreadable token") from exc
-        if header.get("alg") != ALGORITHM:
-            raise TokenRefused("not signed with EdDSA")
-        expected_audience = audience if audience is not None else _audience(self.public_id)
-        keys = await self._keys.for_kid(header.get("kid"))
-        first_error: jwt.PyJWTError | None = None
-        for key in keys:
-            try:
-                payload = jwt.decode(
-                    token,
-                    key,
-                    algorithms=[ALGORITHM],
-                    audience=expected_audience,
-                    issuer=issuer,
-                    options={
-                        "require": [
-                            "exp",
-                            "iat",
-                            "iss",
-                            "aud",
-                            "jti",
-                            "community_ref",
-                            "plugin_install_id",
-                            *required,
-                        ]
-                    },
-                )
-            except jwt.PyJWTError as exc:
-                first_error = first_error or exc
-                continue
-            return header, payload
-        raise TokenRefused(f"token did not verify: {first_error}")
-
-    async def _context(self, token: str, *, scope: str) -> dict[str, Any]:
-        header, payload = await self._decode(token, required=["scope"])
-        if header.get("typ") != CONTEXT_TYPE:
-            raise TokenRefused("not a context token")
-        if payload.get("scope") != scope:
-            raise TokenRefused(f"not minted for scope {scope}")
-        return payload
-
-    @staticmethod
-    def _context_claims(
-        payload: dict[str, Any], *, endpoint_id: str | None = None, hook: str | None = None
-    ) -> ContextClaims:
-        return ContextClaims(
-            jti=str(payload["jti"]),
-            community_ref=_text(payload, "community_ref"),
-            community_status=_status(payload),
-            plugin_install_id=_install(payload),
-            endpoint_id=endpoint_id,
-            hook=hook,
-            expires_at=datetime.fromtimestamp(payload["exp"], tz=UTC),
-            viewer=_text(payload, "viewer") if "viewer" in payload else None,
-            subject=_subject(payload["subject"]) if "subject" in payload else None,
-            initiative_id=_initiative(payload),
-        )
+            verified = self._statements.verify(statement)
+        except sdk_statements.StatementRefused as refused:
+            raise StatementRefused(refused.reason) from None
+        return _statement(verified)
 
 
-def _handoff_claims(payload: Mapping[str, Any]) -> HandoffClaims:
+def _check_statement_key(pem: str | None) -> None:
+    """Billing's key, when the deployment gives one, must be Ed25519: a key of
+    another kind is a deployment's mistake to stop at."""
+    if not pem:
+        return
+    key = serialization.load_pem_public_key(pem.encode())
+    if not isinstance(key, ed25519.Ed25519PublicKey):
+        raise ValueError("the statement key must be an Ed25519 public key")
+
+
+def _install(claims: sdk_tokens.TokenClaims) -> int:
+    if claims.plugin_install_id is None:
+        raise TokenRefused("plugin_install_id is not a number")
+    return claims.plugin_install_id
+
+
+def _handoff_claims(claims: sdk_tokens.HandoffClaims) -> HandoffClaims:
     """The handoff's claims, which a handoff and an ID token both carry."""
-    permissions = payload.get("permissions", [])
+    permissions = claims.raw.get("permissions", [])
     if not isinstance(permissions, list) or not all(
         isinstance(permission, str) and permission for permission in permissions
     ):
         raise TokenRefused("permissions is not a list of names")
     return HandoffClaims(
-        jti=str(payload["jti"]),
-        member_ref=_text(payload, "sub"),
-        community_ref=_text(payload, "community_ref"),
-        community_status=_status(payload),
-        plugin_install_id=_install(payload),
-        page=_text(payload, "surface_id"),
-        initiative_id=_initiative(payload),
-        # Only a literal true: an absent or malformed claim is a member's.
-        admin=payload.get("community_admin") is True,
+        jti=claims.jti,
+        member_ref=claims.member,
+        community_ref=claims.community_ref,
+        community_status=CommunityStatus(claims.community_status),
+        plugin_install_id=_install(claims),
+        page=claims.page,
+        initiative_id=claims.initiative_id,
+        admin=claims.community_admin,
         permissions=tuple(permissions),
-        expires_at=datetime.fromtimestamp(payload["exp"], tz=UTC),
+        expires_at=datetime.fromtimestamp(claims.exp, tz=UTC),
     )
 
 
-def _text(payload: Mapping[str, Any], claim: str) -> str:
-    value = payload.get(claim)
-    if not isinstance(value, str) or not value:
-        raise TokenRefused(f"{claim} is not a non-empty string")
-    return value
+def _context_claims(
+    claims: sdk_tokens.ContextClaims, *, endpoint_id: str | None = None, hook: str | None = None
+) -> ContextClaims:
+    subject = claims.subject
+    return ContextClaims(
+        jti=claims.jti,
+        community_ref=claims.community_ref,
+        community_status=CommunityStatus(claims.community_status),
+        plugin_install_id=_install(claims),
+        endpoint_id=endpoint_id,
+        hook=hook,
+        expires_at=datetime.fromtimestamp(claims.exp, tz=UTC),
+        caller=claims.caller,
+        actor=claims.member,
+        viewer=claims.viewer,
+        subject=ContextSubject(type=subject.type, id=subject.id) if subject else None,
+        initiative_id=claims.initiative_id,
+    )
 
 
-def _number(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _initiative(payload: Mapping[str, Any]) -> int | None:
-    value = payload.get("initiative_id")
-    if value is not None and not _number(value):
-        raise TokenRefused("initiative_id is not a number")
-    return value
-
-
-def _subject(value: object) -> ContextSubject:
-    if not isinstance(value, Mapping) or not _number(value.get("id")):
-        raise TokenRefused("subject is not an item")
-    return ContextSubject(type=_text(value, "type"), id=value["id"])
-
-
-def _install(payload: Mapping[str, Any]) -> int:
-    value = payload.get("plugin_install_id")
-    if not isinstance(value, int) or isinstance(value, bool):
-        raise TokenRefused("plugin_install_id is not a number")
-    return value
-
-
-def _status(payload: Mapping[str, Any]) -> CommunityStatus:
-    try:
-        return CommunityStatus(payload.get("community_status"))
-    except ValueError:
-        raise TokenRefused("community_status is not one of Initiative's") from None
-
-
-def _statement_key(pem: str | None) -> ed25519.Ed25519PublicKey | None:
-    """Billing's key, when the deployment gives one; without it every statement
-    is refused."""
-    if not pem:
-        return None
-    key = serialization.load_pem_public_key(pem.encode())
-    if not isinstance(key, ed25519.Ed25519PublicKey):
-        raise ValueError("the statement key must be an Ed25519 public key")
-    return key
-
-
-def _statement(claims: Mapping[str, Any]) -> Statement:
-    """The plan a statement names, from its verified claims: a whole ``version``
-    from one, and ``values`` holding ``plan``, ``active`` and ``paid_through``.
-    A statement that does not say ``active`` counts as active."""
-    version = claims.get("version")
-    values = claims.get("values")
-    if not isinstance(version, int) or isinstance(version, bool) or version < 1:
-        raise StatementRefused("claims")
-    if not isinstance(values, Mapping):
-        raise StatementRefused("claims")
+def _statement(verified: sdk_statements.Statement) -> Statement:
+    """The plan a statement names: ``values`` holding ``plan``, ``active`` and
+    ``paid_through``. A statement that does not say ``active`` counts as active."""
+    values: Mapping[str, Any] = verified.values
     plan = values.get("plan")
     active = values.get("active", True)
     if (plan is not None and not isinstance(plan, str)) or not isinstance(active, bool):
@@ -503,4 +316,4 @@ def _statement(claims: Mapping[str, Any]) -> Statement:
             raise StatementRefused("claims") from None
         if paid_through.tzinfo is None:
             raise StatementRefused("claims")
-    return Statement(version=version, plan=plan, active=active, paid_through=paid_through)
+    return Statement(version=verified.version, plan=plan, active=active, paid_through=paid_through)
