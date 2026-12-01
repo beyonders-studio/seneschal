@@ -59,6 +59,7 @@
   "roomy": "Großzügig",
   "wrap": "Auf mehrere Zeilen umbrechen",
   "ownWidth": "Eigene Breite jedes Teils behalten",
+  "centered": "Jeden Teil zentrieren",
   "muted": "Gedämpfter Text",
   "titleHelp": "Jede Aufgabe zeigt ihren Titel, der sie öffnet.",
   "holdsTitle": "Es enthält den Titel, den jede Aufgabe zeigt, und bleibt daher.",
@@ -126,6 +127,7 @@
     "calendar": "Kalender",
     "masonry": "Mauerwerk",
     "grid": "Raster",
+    "rows": "Zeilen",
     "timeline": "Zeitleiste"
   },
   "noEvents": "Diese Initiative hat dieses Jahr keine Termine. Füge einen hinzu, um sein Detail hier zu sehen.",
@@ -231,24 +233,6 @@
   "sectionHelp": "Mit Titel lässt er sich auf- und zuklappen; ohne ist er eine Box.",
   "tab": "Layouts",
   "settingsDescription": "Wie es anordnet, was es enthält: jedes Layout, wann es zuletzt geändert wurde, und der Weg in den Editor. Alle, die es öffnen können, sehen sie; was jede Person filtert und sortiert, gehört ihr.",
-  "counterDetail": {
-    "name": "Zähler-Detailansicht",
-    "help": "Wie jeder Zähler dieser Gruppe beim Öffnen zum Bearbeiten angezeigt wird. Was es weglässt, ist ausgeblendet.",
-    "shipped": "Das ist das Layout wie ausgeliefert. Eine Änderung macht es zum Layout der Gruppe.",
-    "titleHelp": "Jeder Zähler zeigt seinen Namen.",
-    "hiddenHelp": "Jeder Zähler kann dies zeigen. Entfernt ist es ausgeblendet, und Hinzufügen bringt es zurück.",
-    "parts": {
-      "actions": "Menü",
-      "relations": "Beziehungen",
-      "count": "Stand"
-    },
-    "partHelp": {
-      "actions": "Was sonst mit dem Zähler möglich ist: zurücksetzen.",
-      "relations": "Womit der Zähler verknüpft ist.",
-      "count": "Sein Stand, schrittweise oder gesetzt."
-    },
-    "noItems": "Füge der Gruppe einen Zähler hinzu, um hier sein Layout zu sehen."
-  },
   "fileDetail": {
     "name": "Dateiseite",
     "help": "Wie eine aus dieser Sammlung geöffnete Datei angezeigt wird, neben ihrem Bild oder neben der Sammlung, sobald die Sammlung eigene Eigenschaften hat. Was es weglässt, ist ausgeblendet.",
@@ -318,5 +302,7 @@
     "retypeTitle": "Was die Seite {{type}} verlangt",
     "moveTitle": "Was {{project}} verlangt"
   },
-  "moreOptions": "Weitere Optionen"
+  "moreOptions": "Weitere Optionen",
+  "forms": "Formulare",
+  "unreadableForm": "Ein Formular, das du nicht öffnen kannst"
 }

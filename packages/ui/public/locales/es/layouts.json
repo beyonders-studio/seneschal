@@ -59,6 +59,7 @@
   "roomy": "Amplio",
   "wrap": "Pasar a varias líneas",
   "ownWidth": "Mantener el ancho de cada parte",
+  "centered": "Centrar cada parte",
   "muted": "Texto atenuado",
   "titleHelp": "Cada tarea muestra su título, que la abre.",
   "holdsTitle": "Contiene el título, que cada tarea muestra, así que se queda.",
@@ -126,6 +127,7 @@
     "calendar": "Calendario",
     "masonry": "Mosaico",
     "grid": "Cuadrícula",
+    "rows": "Filas",
     "timeline": "Cronología"
   },
   "noEvents": "Esta iniciativa no tiene eventos este año. Añade uno para ver su detalle aquí.",
@@ -231,24 +233,6 @@
   "sectionHelp": "Con título se abre y se cierra; sin él es una caja.",
   "tab": "Diseños",
   "settingsDescription": "Cómo dispone lo que contiene: cada diseño, cuándo cambió por última vez y el acceso al editor. Todos los que pueden abrirlo los ven; lo que cada persona filtra y ordena es suyo.",
-  "counterDetail": {
-    "name": "Detalle del contador",
-    "help": "Cómo se muestra cada contador de este grupo al abrirlo para editarlo. Lo que deja fuera queda oculto.",
-    "shipped": "Este es el diseño tal como viene. Cambiarlo lo convierte en el del grupo.",
-    "titleHelp": "Cada contador muestra su nombre.",
-    "hiddenHelp": "Cada contador puede mostrar esto. Si se quita, queda oculto, y Añadir lo vuelve a poner.",
-    "parts": {
-      "actions": "Menú",
-      "relations": "Relaciones",
-      "count": "Cuenta"
-    },
-    "partHelp": {
-      "actions": "Qué más se puede hacer con el contador: reiniciarlo.",
-      "relations": "Con qué está vinculado el contador.",
-      "count": "Su cuenta, a pasos o fijada."
-    },
-    "noItems": "Añade un contador al grupo para ver aquí su diseño."
-  },
   "fileDetail": {
     "name": "Página del archivo",
     "help": "Cómo se muestra un archivo abierto desde esta colección, junto a su imagen o junto a la colección, una vez que la colección tiene propiedades propias. Lo que deja fuera queda oculto.",
@@ -318,5 +302,7 @@
     "retypeTitle": "Lo que pide la página {{type}}",
     "moveTitle": "Lo que pide {{project}}"
   },
-  "moreOptions": "Más opciones"
+  "moreOptions": "Más opciones",
+  "forms": "Formularios",
+  "unreadableForm": "Un formulario que no puedes abrir"
 }

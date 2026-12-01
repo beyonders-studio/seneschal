@@ -1,0 +1,108 @@
+# Take the UI kit from Initiative, once a month or on demand.
+#
+# packages/ui is the copy of Initiative's UI kit, and the versions of the npm
+# packages it imports are Initiative's: they move only when it is refreshed.
+# This copies the kit from Initiative's dev with src/ui/refresh.mjs, which
+# writes those versions into packages/ui/package.json, gives the workspace's
+# other packages the same (scripts/kit-versions.mjs), and opens one PR when
+# anything changed. Its checks say whether the apps still fit the kit; a red
+# one is the work to do.
+name: Kit Refresh
+
+on:
+  schedule:
+    - cron: "0 6 3 * *" # the 3rd of each month, 06:00 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: kit-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Take the kit from Initiative
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      # As the release app: a branch pushed and a PR opened with the
+      # workflow's own token start no workflows, so the PR would get no checks.
+      - name: Get the release app's token
+        id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+          token: ${{ steps.app.outputs.token }}
+
+      # A kit PR still open may carry somebody's fixes: leave it to be merged.
+      - name: Look for an open kit PR
+        id: open
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          count=$(gh pr list --base dev --head kit/refresh --state open --json number --jq 'length')
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          if [[ "$count" != "0" ]]; then echo "a kit PR is open already; merge or close it first"; fi
+
+      # Before setup-node, whose pnpm cache asks pnpm where its store is. The
+      # version is package.json's packageManager.
+      - name: Install pnpm
+        if: steps.open.outputs.count == '0'
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Set up Node.js
+        if: steps.open.outputs.count == '0'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26.12.1"
+
+      - name: Copy the kit from Initiative's dev
+        if: steps.open.outputs.count == '0'
+        id: refresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ref=$(gh api repos/beyonders-studio/initiative/commits/dev --jq .sha)
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          (cd packages/ui && node src/ui/refresh.mjs --ref "$ref")
+          node scripts/kit-versions.mjs
+          pnpm install --lockfile-only
+
+      - name: Open the kit PR
+        if: steps.open.outputs.count == '0'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          REF: ${{ steps.refresh.outputs.ref }}
+        run: |
+          if [[ -z "$(git status --porcelain)" ]]; then
+            echo "the kit is Initiative's ${REF} already"
+            exit 0
+          fi
+          user_id=$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git switch -c kit/refresh
+          git add -A
+          git commit -qm "Take the kit from Initiative ${REF:0:9}"
+          git push --force origin kit/refresh
+          gh pr create \
+            --base dev \
+            --head kit/refresh \
+            --title "Take the kit from Initiative ${REF:0:9}" \
+            --body "$(cat <<EOF
+          The UI kit from Initiative's dev at \`${REF}\`, copied by \`packages/ui/src/ui/refresh.mjs\` with the versions of the packages it imports, which \`scripts/kit-versions.mjs\` gives the workspace's other packages too (kit-refresh.yml).
+
+          Its checks say whether the apps still fit the kit. When they are red, fix it on this branch; the next run leaves an open kit PR alone.
+          EOF
+          )"

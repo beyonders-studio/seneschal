@@ -46,6 +46,7 @@ All notable changes to Hoard are recorded here. The format follows
 - **Scan a barcode into search.** A GS1 label (GS1-128, DataMatrix or a GS1 QR code), a retail barcode (UPC, EAN) or one of your own codes opens what it names: the lot, when it names one, else the item. A lot number now opens the lot even where its run or hold shares the number.
 - **Connect an AI assistant to Hoard.** Add Hoard's address followed by `/api/v1/mcp` to an assistant that supports MCP, such as a coding assistant on your computer. It opens your browser so you can sign in with your Initiative account and choose the initiative. The assistant can then look up stock, lots, runs, purchases, orders and reports, and add or edit materials, products, recipes, purchases, runs, orders and stock counts, as you. It sees and changes only what you can, and nothing it does deletes anything. Only an assistant running on your own computer can sign in. Deployments that offer sign-in at Hoard's own address offer this too.
 - **Edit the catalogue in a spreadsheet.** Export materials, bases, products and recipes from Reports › Export, edit them, and bring them back in Settings › Import › Import Hoard spreadsheets. The check lists each change, field by field, and any problems before anything is written. A column you leave out stays as it is, and nothing is deleted.
+- **A counter field's look.** A counter field added from a layout asks how it is drawn: a number, a bar or a clock, as in Initiative.
 
 ### Changed
 

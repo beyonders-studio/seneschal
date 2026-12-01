@@ -8,7 +8,7 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
     "build": "pnpm -r --if-present build",
-    "check:kit": "cd packages/ui && node src/ui/refresh.mjs --check",
+    "check:kit": "node scripts/kit-versions.mjs --check && cd packages/ui && node src/ui/refresh.mjs --check",
     "prepare": "husky"
   },
   "devDependencies": {

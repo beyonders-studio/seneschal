@@ -198,8 +198,8 @@ function OptionsForm({
           // biome-ignore lint/suspicious/noArrayIndexKey: rows change only by adding and removing
           <div key={index} className="flex w-full items-center gap-2">
             <Input
-              aria-label={t("properties:manager.optionLabelPlaceholder")}
-              placeholder={t("properties:manager.optionLabelPlaceholder")}
+              aria-label={t("properties:picker.optionLabelPlaceholder")}
+              placeholder={t("properties:picker.optionLabelPlaceholder")}
               value={option.label}
               onChange={(event) =>
                 setOptions(
@@ -213,7 +213,7 @@ function OptionsForm({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={t("properties:manager.removeOption")}
+              aria-label={t("properties:picker.removeOption")}
               onClick={() => setOptions(options.filter((_, at) => at !== index))}
             >
               <X aria-hidden />
@@ -227,7 +227,7 @@ function OptionsForm({
           onClick={() => setOptions([...options, { value: "", label: "" }])}
         >
           <Plus aria-hidden />
-          {t("properties:manager.addOption")}
+          {t("properties:picker.addOption")}
         </Button>
         {error && (
           <p role="alert" className="text-sm text-destructive">

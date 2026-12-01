@@ -61,8 +61,8 @@ export interface PropertyValueCellProps {
    * value opens via a programmatic handler instead of nesting an `<a>` in an
    * `<a>`, and stops the click from also triggering the outer link. */
   nested?: boolean;
-  /** How a scale or a counter is drawn, as the layout showing it says; a
-   *  number without. */
+  /** How a scale or a counter is drawn, as the layout showing it says;
+   *  without, a scale as a number and a counter in its look. */
   display?: FieldDisplay | null;
   /** On one line, its chips past the end cut off: a card whose height is
    *  reserved without measuring it. */
@@ -227,19 +227,13 @@ const StepButton = ({
 );
 
 /**
- * A counter between the buttons that step it. A step shows at once, and the
+ * A listed counter's count and its step: a step shows at once, and the
  * server's answer once the last one lands, until the list reads it again.
  */
-const SteppedCounter = ({
-  summary,
-  display,
-  onStep,
-}: {
-  summary: PropertySummary;
-  display: FieldDisplay;
-  onStep: (up: boolean) => Promise<PropertySummary[]>;
-}) => {
-  const { t } = useTranslation("properties");
+export const useSteppedCount = (
+  summary: PropertySummary,
+  onStep: (up: boolean) => Promise<PropertySummary[]>
+) => {
   const settings = counterSettings(summary.counter);
   const held = counterCount(summary.counter, summary.value);
   const [shown, setShown] = useState<number | null>(null);
@@ -264,6 +258,21 @@ const SteppedCounter = ({
       }
     );
   };
+  return { count, settings, step };
+};
+
+/** A counter between the buttons that step it, as a list draws it. */
+const SteppedCounter = ({
+  summary,
+  display,
+  onStep,
+}: {
+  summary: PropertySummary;
+  display: FieldDisplay;
+  onStep: (up: boolean) => Promise<PropertySummary[]>;
+}) => {
+  const { t } = useTranslation("properties");
+  const { count, settings, step } = useSteppedCount(summary, onStep);
   return (
     <span className="inline-flex items-center gap-1.5">
       <StepButton
@@ -473,13 +482,15 @@ export const PropertyValueCell = ({
       break;
     }
     case MetadataType.counter: {
+      // As the list's layout says, or else as the field's look.
+      const drawn = display ?? counterSettings(summary.counter).look;
       body = onStep ? (
-        <SteppedCounter summary={summary} display={display ?? "number"} onStep={onStep} />
+        <SteppedCounter summary={summary} display={drawn} onStep={onStep} />
       ) : (
         <CounterValue
           count={counterCount(summary.counter, value)}
           settings={summary.counter}
-          display={display ?? "number"}
+          display={drawn}
         />
       );
       break;
@@ -578,7 +589,15 @@ export const PropertyValueCell = ({
       >
         <Icon className="h-3 w-3 shrink-0" aria-hidden />
         <span className="truncate font-medium">{summary.name}:</span>
-        <span className="max-w-[14rem] truncate text-foreground">{body}</span>
+        {/* A counter's buttons and bar do not cut short: its name gives way. */}
+        <span
+          className={cn(
+            "max-w-[14rem] truncate text-foreground",
+            type === MetadataType.counter && "shrink-0"
+          )}
+        >
+          {body}
+        </span>
       </span>
     );
   }
