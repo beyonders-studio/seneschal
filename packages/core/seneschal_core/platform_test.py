@@ -167,6 +167,27 @@ async def test_entitlement_keeps_billings_newest_statement(
     assert organization.read_only
 
 
+async def test_entitlement_keeps_versions_numbered_by_the_microsecond(
+    client, initiative_stand_in, community_ref, serving_database
+):
+    # Billing numbers each statement by the microsecond it changed.
+    for version in (1_780_000_000_000_000, 1_780_000_000_000_001):
+        statement = initiative_stand_in.statement(
+            version, {"plan": f"plan-{version}", "active": True}
+        )
+        answer = await _call(
+            client, initiative_stand_in, "entitlement", community_ref, {"statement": statement}
+        )
+        assert answer.status_code == 204
+
+    organization = await _registered(serving_database, community_ref)
+    assert organization is not None
+    assert (organization.statement_version, organization.plan) == (
+        1_780_000_000_000_001,
+        "plan-1780000000000001",
+    )
+
+
 async def test_a_statement_billing_did_not_sign_applies_nothing(
     client, initiative_stand_in, community_ref, serving_database
 ):

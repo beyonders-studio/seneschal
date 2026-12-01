@@ -900,6 +900,9 @@ WEBHOOKS: dict[str, Any] = {
     "route": {"header": "X-Shopify-Shop-Domain", "connection": SHOPIFY, "field": "shop_domain"},
 }
 
+#: The plug-in API contract Hoard is built against (``scripts/release/registry-source.sh``).
+MIN_PLUGIN_API = "11.1"
+
 #: What Initiative runs for each community: each store reconciled, and its
 #: subscriptions kept.
 SCHEDULES = [{"id": "reconcile", "every": "15m"}, {"id": "upkeep", "every": "24h"}]
@@ -910,6 +913,9 @@ def definition() -> dict[str, Any]:
     return {
         "plugin_kind": "service",
         "service": {"public_id": PUBLIC_ID, "protocol": PROTOCOL_VERSION, "scopes": SCOPES},
+        # The oldest plug-in API contract whose routes Hoard calls: a
+        # deployment serving an older one does not install it.
+        "min_plugin_api": MIN_PLUGIN_API,
         # In beta: a deployment's owner picks the communities that may use it.
         "availability": "beta",
         "features": ["actions", "dashboards", "endpoints", "fields", "pages", "parts", "widgets"],

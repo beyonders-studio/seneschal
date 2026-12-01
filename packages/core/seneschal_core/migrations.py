@@ -253,6 +253,49 @@ def drop_plugin_status() -> None:
     op.drop_column(REGISTRY_TABLE, "plugin_status")
 
 
+def widen_statement_version() -> None:
+    """Billing numbers a statement's version by the microsecond: the registry
+    holds it in 64 bits, and ``apply_organization_statement`` takes it so."""
+    op.alter_column(REGISTRY_TABLE, "statement_version", type_=sa.BigInteger())
+    _replace_apply_statement("bigint")
+
+
+def narrow_statement_version() -> None:
+    """Undo :func:`widen_statement_version`."""
+    op.execute(
+        f"UPDATE {REGISTRY_TABLE} SET statement_version = NULL WHERE statement_version > 2147483647"
+    )
+    op.alter_column(REGISTRY_TABLE, "statement_version", type_=sa.Integer())
+    _replace_apply_statement("integer")
+
+
+def _replace_apply_statement(version_type: str) -> None:
+    old = "integer" if version_type == "bigint" else "bigint"
+    op.execute(
+        f"DROP FUNCTION apply_organization_statement(bigint, {old}, text, boolean, timestamptz)"
+    )
+    op.execute(f"""
+        CREATE FUNCTION apply_organization_statement(
+            p_organization_id bigint, p_version {version_type}, p_plan text, p_active boolean,
+            p_paid_through timestamptz
+        )
+        RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path = {_DEFINER_SEARCH_PATH} AS $$
+            WITH applied AS (
+                UPDATE public.{REGISTRY_TABLE}
+                   SET statement_version = p_version, plan = p_plan, active = p_active,
+                       paid_through = p_paid_through
+                 WHERE id = p_organization_id
+                   AND (statement_version IS NULL OR statement_version < p_version)
+                RETURNING 1
+            )
+            SELECT EXISTS (SELECT 1 FROM applied)
+        $$
+    """)
+    signature = f"apply_organization_statement(bigint, {version_type}, text, boolean, timestamptz)"
+    op.execute(f"REVOKE ALL ON FUNCTION {signature} FROM PUBLIC")
+    op.execute(f"GRANT EXECUTE ON FUNCTION {signature} TO {quote(serving_login())}")
+
+
 def drop_registry() -> None:
     """Undo :func:`create_registry`."""
     op.drop_table("handoff_redemptions")
