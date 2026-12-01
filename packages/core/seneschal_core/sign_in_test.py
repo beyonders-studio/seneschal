@@ -176,6 +176,33 @@ async def test_a_return_without_its_pending_sign_in_is_turned_away(client):
     assert "core_session" not in client.cookies
 
 
+async def test_a_return_is_taken_once_and_initiative_asked_once(
+    client, initiative_stand_in, community_ref, monkeypatch
+):
+    asked: list[str] = []
+    grant = initiative_stand_in._sign_in_grant
+
+    def counted(form: Any) -> Response:
+        asked.append(form.get("grant_type", ""))
+        return grant(form)
+
+    monkeypatch.setattr(initiative_stand_in, "_sign_in_grant", counted)
+    started = await client.get(START)
+    pending = client.cookies["core_sign_in"]
+    back = initiative_stand_in.authorize(started.headers["location"], community_ref=community_ref)
+    first = await client.get(back.removeprefix(ORIGIN))
+    client.cookies.clear()
+    client.cookies.set("core_sign_in", pending)
+
+    again = await client.get(back.removeprefix(ORIGIN))
+
+    assert first.status_code == 303
+    assert first.headers["location"] == "/"
+    assert again.headers["location"] == "/?sign_in_error=SIGN_IN_EXPIRED"
+    assert "core_session" not in client.cookies
+    assert asked == ["authorization_code"]
+
+
 async def test_a_return_for_another_sign_in_is_turned_away(
     client, initiative_stand_in, community_ref
 ):

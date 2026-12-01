@@ -713,6 +713,21 @@ def send_to_initiative(plugin: Plugin, pending: Mapping[str, Any]) -> RedirectRe
     return response
 
 
+async def _spend_pending(plugin: Plugin, state: str) -> bool:
+    """Record a pending sign-in as come back, by its ``state``: true the first
+    time, false after. Kept as long as a pending sign-in lasts, in the record
+    of spent tokens, which names no organization because none is known yet."""
+    async with plugin.database.session() as db:
+        first = (
+            await db.execute(
+                sa.text("SELECT spend_token(:jti, :until)"),
+                {"jti": f"sign-in:{state}", "until": datetime.now(UTC) + PENDING_LIFETIME},
+            )
+        ).scalar_one()
+        await db.commit()
+    return bool(first)
+
+
 @router.get("/sign-in/return", include_in_schema=False)
 async def finish_sign_in(request: Request, plugin: PluginDep) -> RedirectResponse:
     """Where Initiative sends the person back: spend the code, admit them,
@@ -754,6 +769,9 @@ async def finish_sign_in(request: Request, plugin: PluginDep) -> RedirectRespons
         params.get("state", ""), str(pending.get("state", ""))
     ):
         return fail(ErrorCode.SIGN_IN_FAILED)
+    # A pending sign-in comes back once: Initiative is asked only the first time.
+    if not await _spend_pending(plugin, str(pending["state"])):
+        return fail(ErrorCode.SIGN_IN_EXPIRED)
     if params.get("error") is not None:
         cancelled = params.get("error") == "access_denied"
         return fail(ErrorCode.SIGN_IN_CANCELLED if cancelled else ErrorCode.SIGN_IN_FAILED)
