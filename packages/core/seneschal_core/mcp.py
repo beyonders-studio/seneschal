@@ -23,6 +23,7 @@ from typing import Any
 
 import httpx2
 from fastapi import FastAPI
+from fastapi.routing import iter_route_contexts
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_http_headers
 from fastmcp.server.http import StarletteWithLifespan
@@ -30,7 +31,7 @@ from fastmcp.server.providers.openapi import MCPType, RouteMap
 from fastmcp.utilities.openapi.models import HTTPRoute
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from seneschal_core.api import ErrorCode, Plugin
+from seneschal_core.api import ErrorCode, Plugin, endpoint_key
 from seneschal_core.oauth import MCP_PATH, resource_metadata_url, well_known_router
 from seneschal_core.oauth import router as oauth_router
 from seneschal_core.sessions import SessionRefused, Sessions
@@ -104,10 +105,15 @@ def build_server(app: FastAPI, *, name: str, instructions: str, tools: ToolFilte
     tool named after the route's function. Build it once the app's routers are
     included, so their routes are seen."""
 
-    def route_type(route: HTTPRoute, _: MCPType) -> MCPType:
-        return MCPType.TOOL if tools(route) else MCPType.EXCLUDE
+    named: set[tuple[str, str]] = set()
 
-    return FastMCP.from_fastapi(
+    def route_type(route: HTTPRoute, _: MCPType) -> MCPType:
+        if not tools(route):
+            return MCPType.EXCLUDE
+        named.add((route.method.upper(), route.path))
+        return MCPType.TOOL
+
+    server = FastMCP.from_fastapi(
         app=app,
         name=name,
         instructions=instructions,
@@ -117,6 +123,16 @@ def build_server(app: FastAPI, *, name: str, instructions: str, tools: ToolFilte
         mcp_component_fn=_shape_tool,
         httpx_client_kwargs={"event_hooks": {"request": [_forward_authorization]}},
     )
+    # An MCP client's session is taken only on the routes made tools here
+    # (``seneschal_core.api``), named by the functions that answer them.
+    app.state.mcp_tools = frozenset(
+        endpoint_key(context.endpoint)
+        for context in iter_route_contexts(app.routes)
+        if context.endpoint is not None
+        and context.path is not None
+        and any((method, context.path) in named for method in context.methods or ())
+    )
+    return server
 
 
 # --- where it is served ----------------------------------------------------------

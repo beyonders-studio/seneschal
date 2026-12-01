@@ -48,3 +48,14 @@ async def test_reading_is_never_refused(client):
     answered = await client.get("/api/v1/auth/me", headers={"Origin": "https://elsewhere.example"})
 
     assert answered.json() == {"detail": "NOT_AUTHENTICATED"}
+
+
+async def test_the_apps_cookie_is_found_beside_any_other(client):
+    client.cookies.clear()
+
+    refused = await client.post(
+        REFRESH,
+        headers={"Origin": "https://elsewhere.example", "Cookie": 'x="a"b; core_session=anything'},
+    )
+
+    assert (refused.status_code, refused.json()) == (403, {"detail": "CROSS_SITE_REQUEST"})
