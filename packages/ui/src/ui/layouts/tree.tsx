@@ -1,6 +1,8 @@
 import { Fragment, memo, type ReactNode, useMemo } from "react";
 
-import type { PropertySummary } from "@/api/generated/initiativeAPI.schemas";
+import type { ItemsProps, PropertySummary } from "@/api/generated/initiativeAPI.schemas";
+import { getContrastingTextColor } from "@/ui/lib/contrast";
+import { listFormat, numberFormat } from "@/ui/lib/intl";
 import { cn } from "@/ui/lib/utils";
 import { nonEmptyPropertySummaries } from "@/ui/properties/propertyHelpers";
 
@@ -10,6 +12,7 @@ import {
   isEmptyValue,
   type LayoutEnv,
   type LayoutVariant,
+  plainValue,
   propertyFieldId,
 } from "./fields";
 import { Section } from "./section";
@@ -87,7 +90,7 @@ const renderChildren = <I,>(
     <Fragment key={index}>{renderNode(child, item, view, parts)}</Fragment>
   ));
 
-const renderField = <I,>(
+export const renderField = <I,>(
   field: FieldDef<I>,
   value: unknown,
   item: I,
@@ -126,9 +129,10 @@ type StackProps = {
   direction?: "column" | "row" | null;
   gap?: "xs" | "sm" | null;
   wrap?: boolean | null;
-  /** In a column, items keep their own width rather than filling it; in a
-   *  row, they keep their own height. */
-  align?: "start" | null;
+  /** In a column, items keep their own width rather than filling it, along
+   *  its start or centered with their text; in a row, they keep their own
+   *  height, and centered they sit in the middle of the row. */
+  align?: "start" | "center" | null;
   tone?: "muted" | null;
 };
 
@@ -143,6 +147,7 @@ const stackClassName = ({ direction, gap: given, wrap, align, tone }: StackProps
       "flex w-full min-w-0",
       wrap && "flex-wrap",
       align === "start" && "items-start",
+      align === "center" && "items-center justify-center text-center",
       // A row holding an item's actions wraps them onto a line above the
       // rest, where reversed wrapping turns its top into the cross end.
       "item-actions-row:flex-wrap-reverse item-actions-row:items-end",
@@ -150,8 +155,13 @@ const stackClassName = ({ direction, gap: given, wrap, align, tone }: StackProps
     );
   }
   // A column whose items fill it is a plain block, spaced line by line.
-  return align === "start"
-    ? cn("flex w-full min-w-0 flex-col items-start text-left", GAP[gap], tone && TONE[tone])
+  return align
+    ? cn(
+        "flex w-full min-w-0 flex-col",
+        align === "start" ? "items-start text-left" : "items-center text-center",
+        GAP[gap],
+        tone && TONE[tone]
+      )
     : cn("w-full min-w-0", SPACE[gap], tone && TONE[tone]);
 };
 
@@ -240,12 +250,107 @@ export const LAYOUT_PARTS = {
   ),
 };
 
+const HEX_DIGITS = "0123456789abcdefABCDEF";
+
+/** The colour an item's field `fieldId` holds (`#rrggbb`), or none. */
+export const tintOf = <I,>(
+  fieldId: unknown,
+  item: I,
+  fields: ReadonlyMap<string, FieldDef<I>>
+): string | undefined => {
+  if (typeof fieldId !== "string") return undefined;
+  const value = plainValue(fields.get(fieldId)?.value(item));
+  return typeof value === "string" &&
+    value.length === 7 &&
+    value[0] === "#" &&
+    [...value.slice(1)].every((digit) => HEX_DIGITS.includes(digit))
+    ? value
+    : undefined;
+};
+
+/** Drawn in `color`, its words legible on it, or in the card's own colours
+ *  where it has none. Lists draw a tinted card's frame in it. */
+export const tinted = (color: string | undefined) => ({
+  backgroundColor: color ?? "var(--card)",
+  color: (color && getContrastingTextColor(color)) ?? "var(--card-foreground)",
+});
+
+/** A field's value as words alone: a number formatted, an option by its
+ *  label, several options as a list, words as they are. Null for anything
+ *  else. */
+const valueText = (value: unknown): string | null => {
+  const plain = plainValue(value);
+  if (typeof plain === "number") return numberFormat().format(plain);
+  const options = (value as Partial<PropertySummary> | null)?.options;
+  const label = (each: string) => options?.find((option) => option.value === each)?.label ?? each;
+  if (Array.isArray(plain)) return listFormat().format(plain.map(String).map(label));
+  return typeof plain === "string" ? label(plain) : null;
+};
+
+/** The first items of one of an item's item tables, each a small tile in its
+ *  own colour where the part says: the first field the part names as its
+ *  caption, the rest large beneath it, each its value alone. Nothing in a
+ *  tile is a link or a button: the card it sits on is the link. */
+const ItemsPreview = <I,>({
+  props,
+  item,
+  view,
+}: {
+  props: ItemsProps;
+  item: I;
+  view: LayoutContext<I>;
+}) => {
+  const preview = view.env.itemPreview?.(item, props.item, props.limit);
+  if (!preview?.items.length) return null;
+  const [caption, ...rest] = props.fields;
+  // Any other value, a checkbox's, in its field's own look.
+  const lines: LayoutContext<unknown> = {
+    fields: preview.fields,
+    variant: "cell",
+    env: preview.env,
+    oneLine: true,
+  };
+  const text = (id: string | undefined, child: unknown) => {
+    const field = id === undefined ? undefined : preview.fields.get(id);
+    if (!field) return null;
+    const value = field.value(child);
+    return typeof plainValue(value) === "boolean"
+      ? renderField(field, value, child, lines)
+      : valueText(value);
+  };
+  return (
+    <div className="grid grid-cols-2 gap-1.5">
+      {preview.items.slice(0, props.limit).map((child, index) => (
+        <div
+          // Keyed by place: the items keep their own order.
+          key={index}
+          className="flex min-w-0 flex-col justify-between rounded-lg border px-2.5 py-1.5"
+          style={tinted(tintOf(props.tint, child, preview.fields))}
+        >
+          <span className="truncate text-xs opacity-80">{text(caption, child)}</span>
+          {rest.map((id) => (
+            <span key={id} className="font-semibold text-xl tabular-nums leading-tight">
+              {text(id, child)}
+            </span>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+};
+
 const PARTS = {
   ...LAYOUT_PARTS,
-  // The board draws the card's frame, which carries the drag and the measuring;
-  // the card lays out what is inside it.
+  // The board or the list draws the card's frame, which carries the drag,
+  // the measuring and the colour its `tint` field holds (`tintOf`); the card
+  // lays out what is inside it, each part on a line of its own.
   card: <I,>(node: LayoutNode, item: I, view: LayoutContext<I>, parts: Parts<I>) =>
     renderChildren(node, item, view, parts),
+  // A row's first items of one of its item tables.
+  items: <I,>(node: LayoutNode, item: I, view: LayoutContext<I>) =>
+    node.props ? (
+      <ItemsPreview props={node.props as unknown as ItemsProps} item={item} view={view} />
+    ) : null,
   field: <I,>(node: LayoutNode, item: I, view: LayoutContext<I>) => {
     const field = view.fields.get(String(node.props?.field));
     return field ? renderField(field, field.value(item), item, view) : null;

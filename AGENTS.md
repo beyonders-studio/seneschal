@@ -14,7 +14,7 @@ is gitignored.
 | `apps/hoard/backend` | The Hoard service: FastAPI, SQLModel, asyncpg, Alembic | Python package `hoard`, project `hoard` |
 | `apps/hoard/frontend` | Hoard's pages, which Initiative shows in its iframe: Vite, React, TypeScript | npm package `@seneschal/hoard` |
 | `packages/core` | What every app's backend shares: organization isolation, the Initiative connection (token checks, handoff, hooks, statements) | Python package `seneschal_core`, project `seneschal-core` |
-| `packages/ui` | Initiative's UI kit, copied whole by the kit's own `src/ui/refresh.mjs`. Nobody edits the copy | npm package `@seneschal/ui` |
+| `packages/ui` | Initiative's UI kit, copied whole by the kit's own `src/ui/refresh.mjs`, which writes Initiative's versions of the packages it imports into its `package.json`; `scripts/kit-versions.mjs` gives the workspace's other packages the same, and `kit-refresh.yml` takes the kit from Initiative's dev each month. Nobody edits the copy | npm package `@seneschal/ui` |
 | `packages/app` | What every app's pages share outside the kit: the session however the app was opened (framed, at its own address, as its phone app), the bar outside Initiative's frame, the phone app's runtime | npm package `@seneschal/app` |
 | `packages/native` | What every phone app's build shares: the Capacitor config, the Android build's id, version and signing, and `seneschal-native`, which makes and checks an app's native project | npm package `@seneschal/native` |
 | `scripts/ci/check` | The fast checks CI and the pre-push hook run | |
@@ -29,7 +29,7 @@ Each app has its own Docker image, database, plug-in manifest, `VERSION` and
   `uv run pytest`.
 - `pnpm install`, then from the root: `pnpm lint` (Biome), `pnpm typecheck`,
   `pnpm test` (Vitest), `pnpm build`, `pnpm check:kit` (the kit copy is the
-  stamped Initiative revision's).
+  stamped Initiative revision's, and every package takes its versions).
 - `docker compose up -d db`: Postgres 17 for dev and tests, on port 5236.
 - Ports in dev: Hoard's backend on 8300, its Vite dev server on 5300.
 

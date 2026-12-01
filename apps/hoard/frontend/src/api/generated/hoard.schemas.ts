@@ -445,10 +445,20 @@ export const HoardCurrency = {
   ZWG: "ZWG",
 } as const;
 
+export type HoardCounterSettingsOutputLook =
+  (typeof HoardCounterSettingsOutputLook)[keyof typeof HoardCounterSettingsOutputLook];
+
+export const HoardCounterSettingsOutputLook = {
+  number: "number",
+  bar: "bar",
+  clock: "clock",
+} as const;
+
 /**
  * How a counter moves: by ``step`` a tap, never past ``min`` or ``max``,
  * and back to ``initial`` on a reset. A counter with no value holds
- * ``initial``.
+ * ``initial``. ``look`` is how it is drawn wherever a list's layout says
+ * nothing else.
  */
 export interface HoardCounterSettingsOutput {
   /** @exclusiveMinimum 0 */
@@ -456,6 +466,7 @@ export interface HoardCounterSettingsOutput {
   min: number | null;
   max: number | null;
   initial: number;
+  look: HoardCounterSettingsOutputLook;
 }
 
 /**
@@ -1020,10 +1031,20 @@ export interface HandoffExchange {
   locale?: string | null;
 }
 
+export type HoardCounterSettingsInputLook =
+  (typeof HoardCounterSettingsInputLook)[keyof typeof HoardCounterSettingsInputLook];
+
+export const HoardCounterSettingsInputLook = {
+  number: "number",
+  bar: "bar",
+  clock: "clock",
+} as const;
+
 /**
  * How a counter moves: by ``step`` a tap, never past ``min`` or ``max``,
  * and back to ``initial`` on a reset. A counter with no value holds
- * ``initial``.
+ * ``initial``. ``look`` is how it is drawn wherever a list's layout says
+ * nothing else.
  */
 export interface HoardCounterSettingsInput {
   /** @exclusiveMinimum 0 */
@@ -1031,6 +1052,7 @@ export interface HoardCounterSettingsInput {
   min?: number | null;
   max?: number | null;
   initial?: number;
+  look?: HoardCounterSettingsInputLook;
 }
 
 export type HoardStackPropsDirection =
@@ -1113,7 +1135,6 @@ export const HoardOwnPartType = {
   case: "case",
   comments: "comments",
   rsvp: "rsvp",
-  count: "count",
   body: "body",
   schedule: "schedule",
   reactions: "reactions",

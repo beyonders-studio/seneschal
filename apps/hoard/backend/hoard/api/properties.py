@@ -15,7 +15,7 @@ from collections.abc import Iterable
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from math import isfinite
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from fastapi import APIRouter, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -119,7 +119,8 @@ class HoardPropertyOption(BaseModel):
 class HoardCounterSettings(BaseModel):
     """How a counter moves: by ``step`` a tap, never past ``min`` or ``max``,
     and back to ``initial`` on a reset. A counter with no value holds
-    ``initial``."""
+    ``initial``. ``look`` is how it is drawn wherever a list's layout says
+    nothing else."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
@@ -127,6 +128,7 @@ class HoardCounterSettings(BaseModel):
     min: float | None = Field(default=None, allow_inf_nan=False)
     max: float | None = Field(default=None, allow_inf_nan=False)
     initial: float = Field(default=0, allow_inf_nan=False)
+    look: Literal["number", "bar", "clock"] = "number"
 
     @model_validator(mode="after")
     def _ordered(self) -> HoardCounterSettings:

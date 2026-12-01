@@ -68,6 +68,28 @@ async def test_a_property_takes_what_its_type_holds(client, sign_in):
     assert (await client.get(PROPERTIES, params={"kind": "product"})).json() == []
 
 
+async def test_a_counter_keeps_its_look(client, sign_in, db: WriteSession):
+    # Stored before counters had a look: it reads as a number.
+    await _defined(
+        db,
+        kind=RecordKind.LOT,
+        name="Turns",
+        type=PropertyType.COUNTER,
+        counter={"step": 2, "min": None, "max": None, "initial": 0},
+    )
+    await sign_in(client, admin=True)
+    tally = await client.post(
+        PROPERTIES,
+        json={"kind": "lot", "name": "Tally", "type": "counter", "counter": {"look": "bar"}},
+    )
+    assert tally.json()["counter"]["look"] == "bar"
+    listed = (await client.get(PROPERTIES, params={"kind": "lot"})).json()
+    assert {each["name"]: each["counter"]["look"] for each in listed} == {
+        "Turns": "number",
+        "Tally": "bar",
+    }
+
+
 async def test_a_value_round_trips_on_a_material(client, sign_in, material, db: WriteSession):
     flour = await material("Flour")
     origin = await _defined(db, kind=RecordKind.MATERIAL, name="Origin", type=PropertyType.TEXT)

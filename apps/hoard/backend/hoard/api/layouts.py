@@ -121,7 +121,6 @@ HoardOwnPartType = Literal[
     "case",
     "comments",
     "rsvp",
-    "count",
     "body",
     "schedule",
     "reactions",

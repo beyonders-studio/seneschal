@@ -15,7 +15,8 @@
 #   biome       TypeScript lint and formatting (pnpm lint)
 #   tsc         TypeScript type check (pnpm typecheck)
 #   kit         packages/ui is the copy of the Initiative revision it is stamped
-#               with (pnpm check:kit)
+#               with, and the workspace's packages take its versions
+#               (pnpm check:kit)
 #   codegen     each app's generated API client is what its frontend's
 #               generate:api makes of its backend's OpenAPI document; run it
 #               to regenerate them

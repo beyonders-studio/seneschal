@@ -4,6 +4,7 @@ import {
   Clock,
   Kanban,
   LayoutGrid,
+  List,
   type LucideIcon,
   Table,
 } from "lucide-react";
@@ -13,7 +14,9 @@ import type { ListLayoutReadKind } from "@/api/generated/initiativeAPI.schemas";
 import { MasonryIcon } from "./MasonryIcon";
 
 /** A layout's icon, and its name, by a key that names its namespace. */
-export type LayoutLook = { icon: LucideIcon; labelKey: string };
+/** A layout's icon and name: a key to it, or, for a plug-in's own, the
+ *  name itself in the reader's language. */
+export type LayoutLook = { icon: LucideIcon; labelKey: string; label?: string };
 
 /** Each list layout's icon and name, in `layouts`. */
 export const listLayoutLooks: Record<ListLayoutReadKind, LayoutLook> = {
@@ -23,5 +26,6 @@ export const listLayoutLooks: Record<ListLayoutReadKind, LayoutLook> = {
   calendar: { icon: Calendar, labelKey: "layouts:lists.calendar" },
   masonry: { icon: MasonryIcon, labelKey: "layouts:lists.masonry" },
   grid: { icon: LayoutGrid, labelKey: "layouts:lists.grid" },
+  rows: { icon: List, labelKey: "layouts:lists.rows" },
   timeline: { icon: Clock, labelKey: "layouts:lists.timeline" },
 };
