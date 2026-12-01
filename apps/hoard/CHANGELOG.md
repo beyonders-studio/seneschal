@@ -56,10 +56,16 @@ All notable changes to Hoard are recorded here. The format follows
 ### Fixed
 
 - **A tile's *Days back* setting is used.** Waste by reason and Planned against actual looked back 30 days whatever a tile said.
+- **Billing's plans reach Hoard.** Hoard turned down every plan billing sent, so a community whose plan had ended could still make changes.
+- **Removing Hoard from an initiative no longer holds up its updates.** A record tracked in that initiative stopped every later update to tasks and every event for the community from going out.
+- **A small clock difference with Initiative no longer refuses its calls.**
 
 ### Security
 
 - **Hoard refuses a change that carries its cookies but didn't come from its own pages.**
+- **An AI assistant reaches only what Hoard offers it as tools.**
+- **Each call from Initiative is taken once.**
+- **Signing out or renewing a sign-in can't leave a second sign-in going.**
 
 ## [0.4.0] - 2026-11-17
 
