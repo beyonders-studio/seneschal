@@ -43,25 +43,17 @@ token endpoint, and the plug-in SDK's ``src/client.ts`` for a client of it.
 from __future__ import annotations
 
 import asyncio
-import base64
-import hashlib
-import json
 import logging
-import time
-import uuid
-from collections import defaultdict
 from collections.abc import AsyncIterator, Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO
+from urllib.parse import urlencode
 
 import httpx2
-import jwt
-from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
-
-from seneschal_core.initiative import ALGORITHM
-from seneschal_core.sessions import load_private_key
+from initiative_plugin_sdk import client as sdk_client
+from initiative_plugin_sdk import keys as sdk_keys
 
 logger = logging.getLogger(__name__)
 
@@ -170,26 +162,12 @@ class Person:
 
 def key_id(key: ed25519.Ed25519PrivateKey) -> str:
     """The key's RFC 7638 thumbprint: the ``kid`` it is registered under."""
-    x = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
-    members = {"crv": "Ed25519", "kty": "OKP", "x": _b64(x)}
-    canonical = json.dumps(members, separators=(",", ":"), sort_keys=True).encode()
-    return _b64(hashlib.sha256(canonical).digest())
-
-
-def _b64(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+    return sdk_keys.thumbprint(key.public_key())
 
 
 #: A community's reference, the initiative a token for it is narrowed to, and
 #: the member it acts for.
 _Narrowing = tuple[str, int | None, str | None]
-
-
-@dataclass(frozen=True)
-class _Token:
-    value: str
-    #: On the monotonic clock.
-    expires_at: float
 
 
 class InitiativeApi:
@@ -212,11 +190,22 @@ class InitiativeApi:
         # while the calls may go to an address only the deployment reaches.
         self.token_audience = f"{self.public_api_url}{TOKEN_PATH}"
         self.public_id = public_id
-        self._key = load_private_key(key_pem) if key_pem else None
-        self._kid = key_id(self._key) if self._key else None
-        self._http = http or httpx2.AsyncClient(timeout=_TIMEOUT_SECONDS)
-        self._tokens: dict[_Narrowing, _Token] = {}
-        self._locks: defaultdict[_Narrowing, asyncio.Lock] = defaultdict(asyncio.Lock)
+        # One client for every call, keeping no cookies: nothing an answer sets
+        # rides into another community's call.
+        self._http = http or sdk_client.new_http_client(timeout=_TIMEOUT_SECONDS)
+        # Tokens, their cache and their errors are the plug-in SDK's.
+        self._sdk = (
+            sdk_client.Initiative(
+                base_url=self.api_url,
+                public_base_url=self.public_api_url,
+                public_id=public_id,
+                key=sdk_keys.load_private_key(key_pem),
+                http=self._http,
+                timeout=_TIMEOUT_SECONDS,
+            )
+            if key_pem
+            else None
+        )
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -425,11 +414,37 @@ class InitiativeApi:
         params: Mapping[str, Any] | None,
         body: object,
     ) -> Any:
-        url = f"{self.api_url}{path}"
-        response = await self._send(narrowing, method, url, params, body)
-        if response.status_code == 401:
-            self._tokens.pop(narrowing, None)
-            response = await self._send(narrowing, method, url, params, body)
+        sdk = self._installed()
+        community_ref, initiative_id, member_ref = narrowing
+        client = (
+            sdk.as_member(community_ref, member_ref, initiative=initiative_id)
+            if member_ref is not None
+            else sdk.as_installation(community_ref, initiative=initiative_id)
+        )
+        try:
+            response = await sdk.send(
+                client.grant,
+                method,
+                f"{self.api_url}{path}{_query(params)}",
+                json_body=body,
+                headers={"Content-Type": "application/json"} if body is not None else None,
+            )
+        except sdk_client.ConsentRequired:
+            raise ConsentRequired(member_ref) from None
+        except sdk_client.InitiativeRefused as refused:
+            logger.warning("Initiative refused a token (%s, %s)", refused.status, refused.error)
+            if refused.error == "invalid_client":
+                # The app's key is not the one the deployment holds for it: the
+                # deployment's to set right, and nothing this call did.
+                raise InitiativeUnavailable(
+                    f"Initiative refused the app's key: {refused}"
+                ) from None
+            # The install is gone, or no longer placed in that initiative:
+            # asking again will not change it.
+            raise InitiativeRefused(refused.status, refused.error) from None
+        except sdk_client.InitiativeUnavailable as exc:
+            logger.warning("could not reach Initiative: %s", exc)
+            raise InitiativeUnavailable(str(exc)) from exc
         if response.status_code >= 500:
             raise InitiativeUnavailable(f"Initiative answered {response.status_code}")
         answer = _json(response)
@@ -444,33 +459,21 @@ class InitiativeApi:
         the app with its key, and answer the response's body. Raises
         :class:`GrantRefused` when Initiative refuses the grant and
         :class:`InitiativeUnavailable` when there is no answer."""
-        if self._key is None:
-            raise InitiativeUnavailable("the app has no key to call Initiative with")
+        sdk = self._installed()
         try:
-            response = await self._http.post(
-                f"{self.api_url}{TOKEN_PATH}",
-                data={
-                    **form,
-                    "client_id": self.public_id,
-                    "client_assertion_type": ASSERTION_TYPE,
-                    "client_assertion": self._assertion(self._key),
-                },
-                headers={"Accept": "application/json"},
+            return await sdk.token_request(
+                [*form.items(), ("client_id", self.public_id), *sdk.client_authentication()]
             )
-        except httpx2.HTTPError as exc:
+        except sdk_client.InitiativeRefused as refused:
+            raise GrantRefused(refused.error, refused.description) from None
+        except sdk_client.InitiativeUnavailable as exc:
             logger.warning("could not reach Initiative's token endpoint: %s", exc)
             raise InitiativeUnavailable(str(exc)) from exc
-        body = _json(response)
-        if response.status_code >= 500 or not isinstance(body, dict):
-            raise InitiativeUnavailable(f"Initiative answered {response.status_code}")
-        if response.is_error:
-            error = body.get("error")
-            description = body.get("error_description")
-            raise GrantRefused(
-                error if isinstance(error, str) and error else "invalid_request",
-                description if isinstance(description, str) else None,
-            )
-        return body
+
+    def _installed(self) -> sdk_client.Initiative:
+        if self._sdk is None:
+            raise InitiativeUnavailable("the app has no key to call Initiative with")
+        return self._sdk
 
     async def people(self, community_ref: str, member_refs: Collection[str]) -> dict[str, Person]:
         """The members ``member_refs`` name, by reference. A reference that no
@@ -502,114 +505,25 @@ class InitiativeApi:
         )
         return _people(page)
 
-    async def _send(
-        self,
-        narrowing: _Narrowing,
-        method: str,
-        url: str,
-        params: Mapping[str, Any] | None,
-        body: object,
-    ) -> httpx2.Response:
-        token = await self._token(narrowing)
-        try:
-            return await self._http.request(
-                method,
-                url,
-                params=params,
-                json=body,
-                headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
-            )
-        except httpx2.HTTPError as exc:
-            logger.warning("could not reach Initiative at %s: %s", url, exc)
-            raise InitiativeUnavailable(str(exc)) from exc
-
-    async def _token(self, narrowing: _Narrowing) -> str:
-        """The community's installation token, narrowed as asked, from the
-        cache while it is fresh."""
-        async with self._locks[narrowing]:
-            cached = self._tokens.get(narrowing)
-            if cached is not None and time.monotonic() < cached.expires_at:
-                return cached.value
-            token = await self._issue(narrowing)
-            self._tokens[narrowing] = token
-            return token.value
-
-    async def _issue(self, narrowing: _Narrowing) -> _Token:
-        if self._key is None:
-            raise InitiativeUnavailable("the app has no key to call Initiative with")
-        community_ref, initiative_id, member_ref = narrowing
-        if member_ref is None:
-            form = {
-                "grant_type": "client_credentials",
-                "client_assertion_type": ASSERTION_TYPE,
-                "client_assertion": self._assertion(self._key),
-                "installation": community_ref,
-            }
-        else:
-            form = {
-                "grant_type": MEMBER_GRANT,
-                "assertion": self._assertion(
-                    self._key, subject=member_ref, installation=community_ref
-                ),
-            }
-        if initiative_id is not None:
-            form["resource"] = f"{INITIATIVE_RESOURCE_PREFIX}{initiative_id}"
-        requested_at = time.monotonic()
-        try:
-            response = await self._http.post(
-                f"{self.api_url}{TOKEN_PATH}",
-                data=form,
-                headers={"Accept": "application/json"},
-            )
-        except httpx2.HTTPError as exc:
-            logger.warning("could not reach Initiative's token endpoint: %s", exc)
-            raise InitiativeUnavailable(str(exc)) from exc
-        body = _json(response)
-        token = body.get("access_token") if isinstance(body, dict) else None
-        if response.is_error or not isinstance(token, str) or not token:
-            error = body.get("error") if isinstance(body, dict) else None
-            if member_ref is not None and error == "consent_required":
-                raise ConsentRequired(member_ref)
-            logger.warning(
-                "Initiative gave no installation token (%s, %s)", response.status_code, error
-            )
-            raise InitiativeUnavailable(f"no installation token: {error or response.status_code}")
-        expires_in = body.get("expires_in")
-        lifetime = expires_in if isinstance(expires_in, int) and expires_in > 0 else 0
-        return _Token(token, requested_at + lifetime - TOKEN_EXPIRY_SKEW_SECONDS)
-
-    def _assertion(
-        self,
-        key: ed25519.Ed25519PrivateKey,
-        *,
-        subject: str | None = None,
-        installation: str | None = None,
-    ) -> str:
-        """An assertion addressed to the token endpoint: the client's own, or,
-        naming a member as its ``subject`` and the ``installation``, a member
-        grant's."""
-        issued_at = int(time.time())
-        return jwt.encode(
-            {
-                "iss": self.public_id,
-                "sub": subject or self.public_id,
-                "aud": self.token_audience,
-                "jti": str(uuid.uuid4()),
-                "iat": issued_at,
-                "exp": issued_at + ASSERTION_LIFETIME_SECONDS,
-                **({"installation": installation} if installation else {}),
-            },
-            key,
-            algorithm=ALGORITHM,
-            headers={"kid": self._kid, "typ": "JWT"},
-        )
-
 
 async def _chunks(source: Path) -> AsyncIterator[bytes]:
     """The file at ``source``, read a chunk at a time."""
     with source.open("rb") as file:
         while chunk := await asyncio.to_thread(file.read, PART_CHUNK_BYTES):
             yield chunk
+
+
+def _query(params: Mapping[str, Any] | None) -> str:
+    """``params`` as a query, each list's values repeating its key, as httpx writes them."""
+    pairs: list[tuple[str, str]] = []
+    for name, value in (params or {}).items():
+        for one in value if isinstance(value, list | tuple) else [value]:
+            if one is None:
+                continue
+            pairs.append(
+                (name, ("true" if one else "false") if isinstance(one, bool) else str(one))
+            )
+    return f"?{urlencode(pairs)}" if pairs else ""
 
 
 def _json(response: httpx2.Response) -> Any:

@@ -260,6 +260,9 @@ class InitiativeStandIn:
         self.tokens: dict[str, str] = {}
         #: The initiative each installation token is narrowed to, if any.
         self.narrowed: dict[str, int | None] = {}
+        #: Initiatives the install has been removed from: a token narrowed to
+        #: one is refused (``invalid_target``).
+        self.unplaced: set[int] = set()
         #: The member each member token acts for, by token.
         self.acting: dict[str, str] = {}
         #: The members who consented to the app acting for them, by community
@@ -363,7 +366,10 @@ class InitiativeStandIn:
         else:
             community_ref = form["installation"]
         resource = form.get("resource")
-        if resource is not None and not resource.startswith("urn:initiative:initiative:"):
+        if resource is not None and (
+            not resource.startswith("urn:initiative:initiative:")
+            or int(resource.rsplit(":", 1)[1]) in self.unplaced
+        ):
             return httpx2.Response(400, json={"error": "invalid_target"})
         token = secrets.token_hex(16)
         self.tokens[token] = community_ref
