@@ -900,7 +900,7 @@ WEBHOOKS: dict[str, Any] = {
     "route": {"header": "X-Shopify-Shop-Domain", "connection": SHOPIFY, "field": "shop_domain"},
 }
 
-#: The plug-in API contract Hoard is built against (``scripts/release/registry-source.sh``).
+#: The oldest plug-in API contract whose routes Hoard calls.
 MIN_PLUGIN_API = "11.1"
 
 #: What Initiative runs for each community: each store reconciled, and its
