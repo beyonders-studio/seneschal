@@ -68,6 +68,9 @@ All notable changes to Hoard are recorded here. The format follows
 - **An AI assistant reaches only what Hoard offers it as tools.**
 - **Each call from Initiative is taken once.**
 - **Signing out or renewing a sign-in can't leave a second sign-in going.**
+- **A sign-in comes back to Hoard once.**
+- **Hoard's session cookie can be set only by Hoard's own address.**
+- **Signing in again on a phone or an AI assistant replaces only your own earlier sign-in there.**
 
 ## [0.4.0] - 2026-11-17
 

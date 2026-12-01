@@ -100,19 +100,6 @@ wheels = [
 ]
 
 [[package]]
-name = "authlib"
-version = "1.9.9"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "cryptography" },
-    { name = "joserfc" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/73/69/0215a1818edb1fb6b9dd59b8a3870601f11603b6db1f830ff3f3ea62612f/authlib-1.9.9.tar.gz", hash = "sha256:cca3dffa51c8d80d6df19aee2279e47219dc996f5a527c06ac2e39d0757c99ef", size = 184173, upload-time = "2026-11-17T20:35:21.058Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/ba/a5/e79946bc081bfd2e8c0c6125b5a6ae90f8d1541bb224cd7f16ccbb8e71d8/authlib-1.9.9-py2.py3-none-any.whl", hash = "sha256:0199649865fefb4304fc57683eaebb15614523073e41e09d98c72f3268ce5cbc", size = 267584, upload-time = "2026-11-17T20:35:19.249Z" },
-]
-
-[[package]]
 name = "beartype"
 version = "0.23.1"
 source = { registry = "https://pypi.org/simple" }
@@ -321,7 +308,7 @@ wheels = [
 
 [[package]]
 name = "fastmcp-slim"
-version = "4.1.6"
+version = "4.2.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mcp-types" },
@@ -332,14 +319,13 @@ dependencies = [
     { name = "rich" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7c/fb/b74c65952db7d60809bbc655afe00a76c41961c44fec82d4d2b65c0745fd/fastmcp_slim-4.1.6.tar.gz", hash = "sha256:cd181b9b780161bbfdfc16ca6e417aaa8efd75d0a9ae961fdd20fa992d3d789f", size = 754959, upload-time = "2026-11-03T02:53:14.487Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b6/2e/1dd46ee862200b104f57833c88db89f5203bef50090b4e74812b8326f372/fastmcp_slim-4.2.6.tar.gz", hash = "sha256:15467ae9bb3fc80897dec7b37eab5310b47b75066b56720e286a3c08fd469577", size = 835437, upload-time = "2026-11-25T02:54:36.172Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0e/eb/708b5816058f72970f7ec79d3e6847ceda0f44ab38a7430cd9216ca25dd1/fastmcp_slim-4.1.6-py3-none-any.whl", hash = "sha256:d25691ae70a7f2b9d8197d6261bdd0f4b9ff33064087cd35c20539b0b48bb1ca", size = 937349, upload-time = "2026-11-03T02:53:12.882Z" },
+    { url = "https://files.pythonhosted.org/packages/fd/dc/6291c289871ffeddf7c4de32adb59cfa436b552d30c2c8fc0a1ee245971b/fastmcp_slim-4.2.6-py3-none-any.whl", hash = "sha256:20fa67fd970ef806aa8b387db6a4f2a8d6fc37007186169c90f050ccb3bcec04", size = 1025251, upload-time = "2026-11-25T02:54:34.87Z" },
 ]
 
 [package.optional-dependencies]
 server = [
-    { name = "authlib" },
     { name = "certifi" },
     { name = "cyclopts" },
     { name = "exceptiongroup" },
@@ -347,6 +333,7 @@ server = [
     { name = "httpx2" },
     { name = "joserfc" },
     { name = "jsonref" },
+    { name = "jsonschema" },
     { name = "jsonschema-path" },
     { name = "mcp" },
     { name = "openapi-pydantic" },
@@ -536,7 +523,7 @@ wheels = [
 [[package]]
 name = "initiative-plugin-sdk"
 version = "11.3.0"
-source = { git = "https://github.com/beyonders-studio/initiative-plugin-sdk?subdirectory=python&rev=e89d652cf74a424c3280d72f41c7474c91237afe#e89d652cf74a424c3280d72f41c7474c91237afe" }
+source = { git = "https://github.com/beyonders-studio/initiative-plugin-sdk?subdirectory=python&rev=d5d13c3e0191c5b4245582b3f01284d7c0e9a885#d5d13c3e0191c5b4245582b3f01284d7c0e9a885" }
 dependencies = [
     { name = "cryptography" },
     { name = "httpx2" },
@@ -1162,10 +1149,10 @@ requires-dist = [
     { name = "asyncpg", specifier = "==0.32.0" },
     { name = "cryptography", specifier = "==50.0.2" },
     { name = "fastapi", specifier = "==0.162.0" },
-    { name = "fastmcp-slim", extras = ["server"], specifier = "==4.1.6" },
+    { name = "fastmcp-slim", extras = ["server"], specifier = "==4.2.6" },
     { name = "greenlet", specifier = "==3.5.6" },
     { name = "httpx2", specifier = "==2.16.0" },
-    { name = "initiative-plugin-sdk", extras = ["api", "server", "sql", "mcp"], git = "https://github.com/beyonders-studio/initiative-plugin-sdk?subdirectory=python&rev=e89d652cf74a424c3280d72f41c7474c91237afe" },
+    { name = "initiative-plugin-sdk", extras = ["api", "server", "sql", "mcp"], git = "https://github.com/beyonders-studio/initiative-plugin-sdk?subdirectory=python&rev=d5d13c3e0191c5b4245582b3f01284d7c0e9a885" },
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.6" },
     { name = "pydantic", specifier = "==2.14.2" },
     { name = "pyjwt", specifier = "==2.15.0" },

@@ -252,7 +252,10 @@ def app(plugin: Plugin) -> FastAPI:
     install(app, plugin)
     app.add_middleware(
         SameOriginOnly,
-        cookie_names=["core_session", "core_renew"],
+        cookie_names=[
+            plugin.sessions.cookie_name,
+            *([plugin.sign_in.renewal_cookie] if plugin.sign_in else []),
+        ],
         origins=[APP_ORIGIN],
     )
     app.include_router(auth_router, prefix="/api/v1")

@@ -8,8 +8,9 @@ from typing import Any
 
 import pytest
 from httpx2 import URL, AsyncClient, Response
+from initiative_plugin_sdk.web.renewals import RenewalUnavailable
 
-from seneschal_core.sign_in import Sealer, Unsealable
+from seneschal_core.sign_in import CHAINS, Sealer, Unsealable
 from seneschal_core.testing import InitiativeStandIn
 
 START = "/api/v1/auth/sign-in/start"
@@ -100,6 +101,23 @@ async def test_a_renewal_is_spent_for_a_new_session_and_a_new_renewal(
     assert (await client.post(REFRESH)).status_code == 200
 
 
+async def test_a_renewal_still_being_renewed_elsewhere_is_kept_to_try_again(
+    client, initiative_stand_in, community_ref, monkeypatch
+):
+    await sign_in(client, initiative_stand_in, community_ref)
+    held = _renewal(client)
+
+    async def in_flight(*args: Any, **kwargs: Any) -> Any:
+        raise RenewalUnavailable("in_flight")
+
+    monkeypatch.setattr(CHAINS, "renew", in_flight)
+    answer = await client.post(REFRESH)
+
+    assert (answer.status_code, answer.json()) == (503, {"detail": "INITIATIVE_UNAVAILABLE"})
+    assert _renewal(client) == held
+    assert "core_session" in client.cookies
+
+
 async def test_a_renewal_presented_again_ends_the_whole_sign_in(
     client, initiative_stand_in, community_ref
 ):
@@ -156,6 +174,33 @@ async def test_a_return_without_its_pending_sign_in_is_turned_away(client):
 
     assert back.headers["location"] == "/?sign_in_error=SIGN_IN_EXPIRED"
     assert "core_session" not in client.cookies
+
+
+async def test_a_return_is_taken_once_and_initiative_asked_once(
+    client, initiative_stand_in, community_ref, monkeypatch
+):
+    asked: list[str] = []
+    grant = initiative_stand_in._sign_in_grant
+
+    def counted(form: Any) -> Response:
+        asked.append(form.get("grant_type", ""))
+        return grant(form)
+
+    monkeypatch.setattr(initiative_stand_in, "_sign_in_grant", counted)
+    started = await client.get(START)
+    pending = client.cookies["core_sign_in"]
+    back = initiative_stand_in.authorize(started.headers["location"], community_ref=community_ref)
+    first = await client.get(back.removeprefix(ORIGIN))
+    client.cookies.clear()
+    client.cookies.set("core_sign_in", pending)
+
+    again = await client.get(back.removeprefix(ORIGIN))
+
+    assert first.status_code == 303
+    assert first.headers["location"] == "/"
+    assert again.headers["location"] == "/?sign_in_error=SIGN_IN_EXPIRED"
+    assert "core_session" not in client.cookies
+    assert asked == ["authorization_code"]
 
 
 async def test_a_return_for_another_sign_in_is_turned_away(
