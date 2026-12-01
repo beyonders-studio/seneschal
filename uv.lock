@@ -536,7 +536,7 @@ wheels = [
 [[package]]
 name = "initiative-plugin-sdk"
 version = "11.3.0"
-source = { git = "https://github.com/beyonders-studio/initiative-plugin-sdk?subdirectory=python&rev=de995d759b77ea41baddaff6dd99a48aef0d33d4#de995d759b77ea41baddaff6dd99a48aef0d33d4" }
+source = { git = "https://github.com/beyonders-studio/initiative-plugin-sdk?subdirectory=python&rev=e89d652cf74a424c3280d72f41c7474c91237afe#e89d652cf74a424c3280d72f41c7474c91237afe" }
 dependencies = [
     { name = "cryptography" },
     { name = "httpx2" },
@@ -545,6 +545,11 @@ dependencies = [
 [package.optional-dependencies]
 api = [
     { name = "pydantic" },
+]
+mcp = [
+    { name = "fastapi" },
+    { name = "fastmcp-slim", extra = ["server"] },
+    { name = "starlette" },
 ]
 server = [
     { name = "starlette" },
@@ -1143,7 +1148,7 @@ dependencies = [
     { name = "fastmcp-slim", extra = ["server"] },
     { name = "greenlet" },
     { name = "httpx2" },
-    { name = "initiative-plugin-sdk", extra = ["api", "server", "sql"] },
+    { name = "initiative-plugin-sdk", extra = ["api", "mcp", "server", "sql"] },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
     { name = "pyjwt" },
@@ -1160,7 +1165,7 @@ requires-dist = [
     { name = "fastmcp-slim", extras = ["server"], specifier = "==4.1.6" },
     { name = "greenlet", specifier = "==3.5.6" },
     { name = "httpx2", specifier = "==2.16.0" },
-    { name = "initiative-plugin-sdk", extras = ["api", "server", "sql"], git = "https://github.com/beyonders-studio/initiative-plugin-sdk?subdirectory=python&rev=de995d759b77ea41baddaff6dd99a48aef0d33d4" },
+    { name = "initiative-plugin-sdk", extras = ["api", "server", "sql", "mcp"], git = "https://github.com/beyonders-studio/initiative-plugin-sdk?subdirectory=python&rev=e89d652cf74a424c3280d72f41c7474c91237afe" },
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.6" },
     { name = "pydantic", specifier = "==2.14.2" },
     { name = "pyjwt", specifier = "==2.15.0" },
