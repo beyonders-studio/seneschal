@@ -105,6 +105,7 @@ def _migrate(database: AppDatabase) -> None:
             )
             search.create_table()
             sign_in.create_table()
+            sign_in.adopt_renewal_chains()
             op.create_table(
                 "gadgets",
                 sa.Column("id", sa.BigInteger(), sa.Identity(), primary_key=True),
