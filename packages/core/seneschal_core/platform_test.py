@@ -225,24 +225,46 @@ async def test_a_hook_needs_its_own_token(client, initiative_stand_in, community
 async def test_an_endpoint_call_names_the_endpoint_its_token_was_minted_for(
     client, initiative_stand_in, community_ref
 ):
-    token = initiative_stand_in.context("plugin.core-test.stock", community_ref=community_ref)
-    headers = {"Authorization": f"Bearer {token}"}
+    def headers() -> dict[str, str]:
+        # Initiative signs a fresh token for every call.
+        token = initiative_stand_in.context("plugin.core-test.stock", community_ref=community_ref)
+        return {"Authorization": f"Bearer {token}"}
 
     mismatched = await client.post(
-        "/v1/endpoints", json={"endpoint": "plugin.core-test.other"}, headers=headers
+        "/v1/endpoints", json={"endpoint": "plugin.core-test.other"}, headers=headers()
     )
     unknown = await client.post(
-        "/v1/endpoints", json={"endpoint": "plugin.core-test.stock"}, headers=headers
+        "/v1/endpoints", json={"endpoint": "plugin.core-test.stock"}, headers=headers()
     )
 
     assert (mismatched.status_code, mismatched.json()) == (400, {"detail": "REQUEST_INVALID"})
     assert (unknown.status_code, unknown.json()) == (400, {"detail": "ENDPOINT_UNKNOWN"})
 
 
-async def test_a_body_too_large_is_refused_before_anything_else(client):
-    answer = await client.post("/v1/hooks/installed", content=b"{" + b" " * (64 * 1024) + b"}")
+async def test_a_body_is_read_only_once_its_token_is_taken(
+    client, initiative_stand_in, community_ref
+):
+    body = b"{" + b" " * (64 * 1024) + b"}"
+    token = initiative_stand_in.lifecycle("installed", community_ref=community_ref)
 
-    assert (answer.status_code, answer.json()) == (413, {"detail": "REQUEST_TOO_LARGE"})
+    without = await client.post("/v1/hooks/installed", content=body)
+    taken = await client.post(
+        "/v1/hooks/installed", content=body, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert (without.status_code, without.json()) == (401, {"detail": "INVALID_TOKEN"})
+    assert (taken.status_code, taken.json()) == (413, {"detail": "REQUEST_TOO_LARGE"})
+
+
+async def test_each_token_is_taken_once(client, initiative_stand_in, community_ref):
+    token = initiative_stand_in.lifecycle("installed", community_ref=community_ref)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    first = await client.post("/v1/hooks/installed", json={}, headers=headers)
+    again = await client.post("/v1/hooks/installed", json={}, headers=headers)
+
+    assert first.status_code == 204
+    assert (again.status_code, again.json()) == (401, {"detail": "INVALID_TOKEN"})
 
 
 async def test_a_hook_may_answer_with_an_object(client, initiative_stand_in, community_ref):
@@ -269,12 +291,16 @@ async def test_a_webhook_carries_a_stores_delivery_of_up_to_a_mebibyte(
     client, initiative_stand_in, community_ref
 ):
     delivery = {"connection": "shop", "headers": {}, "body": "x" * (1024 * 1024)}
-    too_large = {**delivery, "body": "x" * (3 * 1024 * 1024)}
+    # Initiative re-encodes a delivery as JSON text, escaping what is not ASCII.
+    escaped = {**delivery, "body": "é" * (512 * 1024)}
+    too_large = {**delivery, "body": "x" * (6 * 1024 * 1024)}
 
     taken = await _call(client, initiative_stand_in, "webhook", community_ref, delivery)
+    escaped_taken = await _call(client, initiative_stand_in, "webhook", community_ref, escaped)
     refused = await _call(client, initiative_stand_in, "webhook", community_ref, too_large)
 
     assert taken.status_code == 204
+    assert escaped_taken.status_code == 204
     assert (refused.status_code, refused.json()) == (413, {"detail": "REQUEST_TOO_LARGE"})
 
 

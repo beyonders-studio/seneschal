@@ -1,11 +1,13 @@
 """What an app's database must look like for organizations to stay apart,
 read from ``pg_catalog`` rather than from a list of tables.
 
-Every table but the organization registry and Alembic's version table must
+Every table but the organization registry, the record of spent tokens and
+Alembic's version table must
 carry ``organization_id`` (not null, referencing the registry and deleted with
 its organization), have row security enabled and forced, and carry exactly one
 policy: the organization policy, for every command and every role. The serving
-login may only read the registry and holds nothing on the version table, and
+login may only read the registry, and holds nothing on the record of spent
+tokens (it spends one through ``spend_token``) or on the version table, and
 every security-definer function pins its search path.
 
 :func:`isolation_problems` answers what breaks those rules; each app's tests
@@ -17,7 +19,7 @@ from __future__ import annotations
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from seneschal_core.db import ORGANIZATION_SETTING, POLICY_NAME, REGISTRY_TABLE
+from seneschal_core.db import ORGANIZATION_SETTING, POLICY_NAME, REGISTRY_TABLE, SPENT_TOKENS_TABLE
 
 #: Alembic's record of the revision a database is at.
 VERSION_TABLE = "alembic_version"
@@ -55,8 +57,8 @@ async def isolation_problems(connection: AsyncConnection, *, serving_login: str)
         if schema == "public" and table == REGISTRY_TABLE:
             problems += await _registry_problems(connection, serving_login)
             continue
-        if schema == "public" and table == VERSION_TABLE:
-            problems += await _version_table_problems(connection, serving_login)
+        if schema == "public" and table in (VERSION_TABLE, SPENT_TOKENS_TABLE):
+            problems += await _untouched_problems(connection, serving_login, table)
             continue
         if not await _has_organization_column(connection, oid):
             problems.append(f"{name} has no not-null bigint organization_id")
@@ -150,10 +152,12 @@ async def _registry_problems(connection: AsyncConnection, serving_login: str) ->
     return []
 
 
-async def _version_table_problems(connection: AsyncConnection, serving_login: str) -> list[str]:
-    held = await _privileges(connection, f"public.{VERSION_TABLE}", serving_login)
+async def _untouched_problems(
+    connection: AsyncConnection, serving_login: str, table: str
+) -> list[str]:
+    held = await _privileges(connection, f"public.{table}", serving_login)
     if held:
-        return [f"the serving login must hold nothing on {VERSION_TABLE}, and holds {sorted(held)}"]
+        return [f"the serving login must hold nothing on {table}, and holds {sorted(held)}"]
     return []
 
 

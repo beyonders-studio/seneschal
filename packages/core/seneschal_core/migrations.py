@@ -17,7 +17,7 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-from seneschal_core.db import POLICY_CONDITION, POLICY_NAME, REGISTRY_TABLE
+from seneschal_core.db import POLICY_CONDITION, POLICY_NAME, REGISTRY_TABLE, SPENT_TOKENS_TABLE
 
 #: The privileges the serving login holds on an organization's table.
 SERVING_PRIVILEGES = "SELECT, INSERT, UPDATE, DELETE"
@@ -251,6 +251,43 @@ def drop_plugin_status() -> None:
     """Undo :func:`add_plugin_status`."""
     op.execute("DROP FUNCTION set_organization_plugin_status(bigint, text)")
     op.drop_column(REGISTRY_TABLE, "plugin_status")
+
+
+def create_spent_tokens() -> None:
+    """The record of every token Initiative sent that the app has taken, so
+    none is taken twice: Initiative signs a fresh token for every call and
+    every retry. A token is spent before the app knows the organization it is
+    for, or while the organization is erased, so the record names none; the
+    serving login holds nothing on it and spends a token through
+    ``spend_token(jti, until)``, which keeps it until ``until`` and answers
+    whether it was new. Expired entries go as tokens are spent."""
+    op.create_table(
+        SPENT_TOKENS_TABLE,
+        sa.Column("jti", sa.Text(), primary_key=True),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+    )
+    op.create_index(f"ix_{SPENT_TOKENS_TABLE}_expires_at", SPENT_TOKENS_TABLE, ["expires_at"])
+    op.execute(f"""
+        CREATE FUNCTION spend_token(p_jti text, p_until timestamptz)
+        RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = {_DEFINER_SEARCH_PATH} AS $$
+        BEGIN
+            DELETE FROM public.{SPENT_TOKENS_TABLE} WHERE expires_at < now();
+            INSERT INTO public.{SPENT_TOKENS_TABLE} (jti, expires_at) VALUES (p_jti, p_until)
+            ON CONFLICT (jti) DO NOTHING;
+            RETURN FOUND;
+        END
+        $$
+    """)
+    op.execute("REVOKE ALL ON FUNCTION spend_token(text, timestamptz) FROM PUBLIC")
+    op.execute(
+        f"GRANT EXECUTE ON FUNCTION spend_token(text, timestamptz) TO {quote(serving_login())}"
+    )
+
+
+def drop_spent_tokens() -> None:
+    """Undo :func:`create_spent_tokens`."""
+    op.execute("DROP FUNCTION spend_token(text, timestamptz)")
+    op.drop_table(SPENT_TOKENS_TABLE)
 
 
 def widen_statement_version() -> None:

@@ -53,6 +53,7 @@ def _migrate(database: AppDatabase) -> None:
             migrations.create_registry()
             migrations.add_plugin_status()
             migrations.widen_statement_version()
+            migrations.create_spent_tokens()
             jobs.create_table()
             parts.create_table()
             op.create_table(
