@@ -71,6 +71,7 @@ All notable changes to Hoard are recorded here. The format follows
 - **A sign-in comes back to Hoard once.**
 - **Hoard's session cookie can be set only by Hoard's own address.**
 - **Signing in again on a phone or an AI assistant replaces only your own earlier sign-in there.**
+- **A plan billing states for one community can't be applied to another.**
 
 ## [0.4.0] - 2026-11-17
 

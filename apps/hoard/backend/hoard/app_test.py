@@ -71,7 +71,9 @@ async def test_initiative_reaches_hoards_hooks(client, initiative_stand_in, comm
         )
 
     statement = initiative_stand_in.statement(
-        1, {"plan": "workshop", "active": True, "paid_through": "2026-12-11T00:00:00+00:00"}
+        1,
+        {"plan": "workshop", "active": True, "paid_through": "2026-12-11T00:00:00+00:00"},
+        community_ref=community_ref,
     )
     for hook, body in (
         ("installed", {}),

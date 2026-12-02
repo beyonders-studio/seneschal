@@ -234,10 +234,12 @@ class Initiative:
         :class:`TokenRefused`: a token minted for one hook is not taken for another."""
         return _context_claims(await self._tokens.lifecycle(token, hook=hook), hook=hook)
 
-    def verify_statement(self, statement: object) -> Statement:
-        """Billing's statement for this app, or :class:`StatementRefused`."""
+    def verify_statement(self, statement: object, *, community_ref: str) -> Statement:
+        """Billing's statement for this app in the community this app knows as
+        ``community_ref``, or :class:`StatementRefused`: a statement billing
+        signed for another community is refused (``community``)."""
         try:
-            verified = self._statements.verify(statement)
+            verified = self._statements.verify(statement, community_ref=community_ref)
         except sdk_statements.StatementRefused as refused:
             raise StatementRefused(refused.reason) from None
         return _statement(verified)

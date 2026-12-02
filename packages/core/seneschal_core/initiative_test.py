@@ -20,6 +20,9 @@ from seneschal_core.initiative import (
 from seneschal_core.organizations import CommunityStatus, Statement
 from seneschal_core.testing import InitiativeStandIn
 
+#: The community a statement checked here is for, as the app knows it.
+COMMUNITY = "community-1"
+
 
 @pytest.fixture
 async def initiative(initiative_stand_in: InitiativeStandIn) -> AsyncIterator[Initiative]:
@@ -214,10 +217,12 @@ async def test_a_hook_is_not_called_by_another_plug_in(initiative, initiative_st
 
 async def test_a_statement_billing_signed_verifies_to_its_plan(initiative, initiative_stand_in):
     statement = initiative_stand_in.statement(
-        3, {"plan": "workshop", "active": True, "paid_through": "2026-12-01T00:00:00+00:00"}
+        3,
+        {"plan": "workshop", "active": True, "paid_through": "2026-12-01T00:00:00+00:00"},
+        community_ref=COMMUNITY,
     )
 
-    assert initiative.verify_statement(statement) == Statement(
+    assert initiative.verify_statement(statement, community_ref=COMMUNITY) == Statement(
         version=3,
         plan="workshop",
         active=True,
@@ -227,9 +232,11 @@ async def test_a_statement_billing_signed_verifies_to_its_plan(initiative, initi
 
 async def test_a_statement_signed_ahead_of_our_clock_verifies(initiative, initiative_stand_in):
     later = int((datetime.now(UTC) + timedelta(hours=1)).timestamp())
-    statement = initiative_stand_in.statement(1, {"plan": "workshop", "active": False}, iat=later)
+    statement = initiative_stand_in.statement(
+        1, {"plan": "workshop", "active": False}, community_ref=COMMUNITY, iat=later
+    )
 
-    assert initiative.verify_statement(statement).active is False
+    assert initiative.verify_statement(statement, community_ref=COMMUNITY).active is False
 
 
 @pytest.mark.parametrize(
@@ -237,15 +244,31 @@ async def test_a_statement_signed_ahead_of_our_clock_verifies(initiative, initia
     [
         (lambda s: None, "malformed"),
         (lambda s: "not.a.jws", "malformed"),
-        (lambda s: s.statement(1, {}, key=ed25519.Ed25519PrivateKey.generate()), "signature"),
-        (lambda s: s.statement(1, {}, iss="initiative"), "iss"),
-        (lambda s: s.statement(1, {}, listing_uid="SOMEONEELSES00"), "listing"),
-        (lambda s: s.statement(0, {}), "claims"),
-        (lambda s: s.statement(True, {}), "claims"),
-        (lambda s: s.statement(1, {"active": "yes"}), "claims"),
-        (lambda s: s.statement(1, {"plan": 5}), "claims"),
-        (lambda s: s.statement(1, {"paid_through": "2026-12-01T00:00:00"}), "claims"),
-        (lambda s: s.statement(1, {"paid_through": "soon"}), "claims"),
+        (
+            lambda s: s.statement(
+                1, {}, community_ref=COMMUNITY, key=ed25519.Ed25519PrivateKey.generate()
+            ),
+            "signature",
+        ),
+        (lambda s: s.statement(1, {}, community_ref=COMMUNITY, iss="initiative"), "iss"),
+        (
+            lambda s: s.statement(1, {}, community_ref=COMMUNITY, listing_uid="SOMEONEELSES00"),
+            "listing",
+        ),
+        (lambda s: s.statement(0, {}, community_ref=COMMUNITY), "claims"),
+        (lambda s: s.statement(True, {}, community_ref=COMMUNITY), "claims"),
+        (lambda s: s.statement(1, {"active": "yes"}, community_ref=COMMUNITY), "claims"),
+        (lambda s: s.statement(1, {"plan": 5}, community_ref=COMMUNITY), "claims"),
+        (
+            lambda s: s.statement(
+                1, {"paid_through": "2026-12-01T00:00:00"}, community_ref=COMMUNITY
+            ),
+            "claims",
+        ),
+        (lambda s: s.statement(1, {"paid_through": "soon"}, community_ref=COMMUNITY), "claims"),
+        # Billing signed it for another community, or named none.
+        (lambda s: s.statement(1, {}, community_ref="community-2"), "community"),
+        (lambda s: s.statement(1, {}, community_ref=COMMUNITY, sub=None), "community"),
         (lambda s: s.sign({}, typ="JWT"), "typ"),
     ],
 )
@@ -253,7 +276,7 @@ async def test_a_statement_billing_did_not_sign_for_this_app_is_refused(
     initiative, initiative_stand_in, statement, reason
 ):
     with pytest.raises(StatementRefused) as refused:
-        initiative.verify_statement(statement(initiative_stand_in))
+        initiative.verify_statement(statement(initiative_stand_in), community_ref=COMMUNITY)
 
     assert refused.value.reason == reason
 
@@ -262,7 +285,7 @@ async def test_a_statement_signed_with_another_algorithm_is_refused(initiative):
     unsigned = "eyJhbGciOiJub25lIiwidHlwIjoiaW5pdGlhdGl2ZS1lbnRpdGxlbWVudCtqd3QifQ.e30."
 
     with pytest.raises(StatementRefused) as refused:
-        initiative.verify_statement(unsigned)
+        initiative.verify_statement(unsigned, community_ref=COMMUNITY)
 
     assert refused.value.reason == "alg"
 
@@ -276,7 +299,10 @@ async def test_without_billings_key_every_statement_is_refused(initiative_stand_
     )
     try:
         with pytest.raises(StatementRefused) as refused:
-            initiative.verify_statement(initiative_stand_in.statement(1, {"plan": "workshop"}))
+            initiative.verify_statement(
+                initiative_stand_in.statement(1, {"plan": "workshop"}, community_ref=COMMUNITY),
+                community_ref=COMMUNITY,
+            )
     finally:
         await initiative.aclose()
 
