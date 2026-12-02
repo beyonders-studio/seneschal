@@ -80,7 +80,9 @@ async def test_a_read_only_organization_reads_but_changes_nothing(
     await _signed_in(client, initiative_stand_in, community_ref)
     if body == "inactive":
         body = {
-            "statement": initiative_stand_in.statement(1, {"plan": "workshop", "active": False})
+            "statement": initiative_stand_in.statement(
+                1, {"plan": "workshop", "active": False}, community_ref=community_ref
+            )
         }
     await _tell(client, initiative_stand_in, community_ref, hook, body)
 
@@ -94,7 +96,9 @@ async def test_a_read_only_organization_reads_but_changes_nothing(
 async def test_an_active_statement_writes_again(client, initiative_stand_in, community_ref):
     await _signed_in(client, initiative_stand_in, community_ref)
     for version, active in ((1, False), (2, True)):
-        statement = initiative_stand_in.statement(version, {"plan": "workshop", "active": active})
+        statement = initiative_stand_in.statement(
+            version, {"plan": "workshop", "active": active}, community_ref=community_ref
+        )
         await _tell(
             client, initiative_stand_in, community_ref, "entitlement", {"statement": statement}
         )

@@ -149,6 +149,7 @@ async def test_entitlement_keeps_billings_newest_statement(
         statement = initiative_stand_in.statement(
             version,
             {"plan": f"plan-{version}", "active": active, "paid_through": "2026-12-01T00:00:00Z"},
+            community_ref=community_ref,
         )
         return _call(
             client, initiative_stand_in, "entitlement", community_ref, {"statement": statement}
@@ -173,7 +174,7 @@ async def test_entitlement_keeps_versions_numbered_by_the_microsecond(
     # Billing numbers each statement by the microsecond it changed.
     for version in (1_780_000_000_000_000, 1_780_000_000_000_001):
         statement = initiative_stand_in.statement(
-            version, {"plan": f"plan-{version}", "active": True}
+            version, {"plan": f"plan-{version}", "active": True}, community_ref=community_ref
         )
         answer = await _call(
             client, initiative_stand_in, "entitlement", community_ref, {"statement": statement}
@@ -191,7 +192,25 @@ async def test_entitlement_keeps_versions_numbered_by_the_microsecond(
 async def test_a_statement_billing_did_not_sign_applies_nothing(
     client, initiative_stand_in, community_ref, serving_database
 ):
-    statement = initiative_stand_in.statement(1, {"plan": "workshop"}, listing_uid="ANOTHERAPP0000")
+    statement = initiative_stand_in.statement(
+        1, {"plan": "workshop"}, community_ref=community_ref, listing_uid="ANOTHERAPP0000"
+    )
+
+    answer = await _call(
+        client, initiative_stand_in, "entitlement", community_ref, {"statement": statement}
+    )
+
+    assert (answer.status_code, answer.json()) == (422, {"detail": "STATEMENT_REFUSED"})
+    assert await _registered(serving_database, community_ref) is None
+
+
+async def test_a_statement_for_another_community_applies_nothing(
+    client, initiative_stand_in, community_ref, serving_database
+):
+    # Billing signed it for another community, and it is told to this one.
+    statement = initiative_stand_in.statement(
+        1, {"plan": "workshop", "active": True}, community_ref="community-elsewhere"
+    )
 
     answer = await _call(
         client, initiative_stand_in, "entitlement", community_ref, {"statement": statement}

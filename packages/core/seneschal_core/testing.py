@@ -779,14 +779,18 @@ class InitiativeStandIn:
         version: int,
         values: Mapping[str, Any],
         *,
+        community_ref: str,
         key: ed25519.Ed25519PrivateKey | None = None,
         **claims: Any,
     ) -> str:
-        """Billing's signed statement of a community's plan."""
+        """Billing's signed statement of a community's plan, for the
+        community the app knows as ``community_ref`` (``sub``). Billing's own
+        reference for it is another value."""
         payload = {
             "iss": STATEMENT_ISSUER,
             "listing_uid": self.listing_uid,
             "community_ref": "billing-community-ref",
+            "sub": community_ref,
             "version": version,
             "values": dict(values),
             "iat": int(datetime.now(UTC).timestamp()),

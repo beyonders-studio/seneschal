@@ -277,8 +277,11 @@ async def _plugin_status(call: HookCall) -> None:
 
 
 async def _entitlement(call: HookCall) -> None:
-    # Only the signed statement: nothing else in the body is read.
-    statement = call.plugin.initiative.verify_statement(call.body.get("statement"))
+    # Only the signed statement, for the community the hook's token names:
+    # nothing else in the body is read.
+    statement = call.plugin.initiative.verify_statement(
+        call.body.get("statement"), community_ref=call.claims.community_ref
+    )
     async with call.plugin.database.session() as db:
         organization_id = await organizations.organization_for(
             db,
