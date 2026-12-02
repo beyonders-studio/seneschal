@@ -522,8 +522,8 @@ wheels = [
 
 [[package]]
 name = "initiative-plugin-sdk"
-version = "11.3.0"
-source = { git = "https://github.com/beyonders-studio/initiative-plugin-sdk?subdirectory=python&rev=d5d13c3e0191c5b4245582b3f01284d7c0e9a885#d5d13c3e0191c5b4245582b3f01284d7c0e9a885" }
+version = "11.4.0"
+source = { git = "https://github.com/beyonders-studio/initiative-plugin-sdk?subdirectory=python&rev=20e8df3a345ef8dac08594d30dfbd80d0a23e11a#20e8df3a345ef8dac08594d30dfbd80d0a23e11a" }
 dependencies = [
     { name = "cryptography" },
     { name = "httpx2" },
@@ -1152,7 +1152,7 @@ requires-dist = [
     { name = "fastmcp-slim", extras = ["server"], specifier = "==4.2.6" },
     { name = "greenlet", specifier = "==3.5.6" },
     { name = "httpx2", specifier = "==2.16.0" },
-    { name = "initiative-plugin-sdk", extras = ["api", "server", "sql", "mcp"], git = "https://github.com/beyonders-studio/initiative-plugin-sdk?subdirectory=python&rev=d5d13c3e0191c5b4245582b3f01284d7c0e9a885" },
+    { name = "initiative-plugin-sdk", extras = ["api", "server", "sql", "mcp"], git = "https://github.com/beyonders-studio/initiative-plugin-sdk?subdirectory=python&rev=20e8df3a345ef8dac08594d30dfbd80d0a23e11a" },
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.6" },
     { name = "pydantic", specifier = "==2.14.2" },
     { name = "pyjwt", specifier = "==2.15.0" },
