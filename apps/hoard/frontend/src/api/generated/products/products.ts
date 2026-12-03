@@ -996,8 +996,9 @@ export function useListProductImages<
 }
 
 /**
- * Add an image after a product's others. The body is the image itself,
- * sent with its own type.
+ * Add an image after a product's others, unless a synced store sells it:
+ * its pictures are then the store's. The body is the image itself, sent
+ * with its own type.
  * @summary Create Product Image
  */
 export const createProductImage = (
@@ -1064,8 +1065,9 @@ export type CreateProductImageMutationError = ErrorType<void | HTTPValidationErr
 export type CreateProductImageMutationVariables = { productId: number; data: BodyType<Blob> };
 
 /**
- * Add an image after a product's others. The body is the image itself,
- * sent with its own type.
+ * Add an image after a product's others, unless a synced store sells it:
+ * its pictures are then the store's. The body is the image itself, sent
+ * with its own type.
  * @summary Create Product Image
  */
 export const useCreateProductImage = <

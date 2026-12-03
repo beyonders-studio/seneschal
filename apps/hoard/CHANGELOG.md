@@ -8,7 +8,7 @@ All notable changes to Hoard are recorded here. The format follows
 
 ### Added
 
-- **Pictures in the stock lists.** Products, materials and bases show a thumbnail beside their name. A product without a picture of its own shows the one its store shows it with, and its page shows that picture too, marked as the store's. Lists laid out before now can add the **Thumbnail** column under their layout.
+- **Pictures in the stock lists.** Products, materials and bases show a thumbnail beside their name. A product a synced store sells shows the store's pictures, in the list and on its page. They change in the store, or under **In your stores**, and Hoard keeps no pictures of its own for it. Lists laid out before now can add the **Thumbnail** column under their layout.
 
 ### Changed
 
