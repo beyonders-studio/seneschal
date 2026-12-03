@@ -21,8 +21,17 @@ export const imageUrl = (productId: number, imageId: number) =>
   `/api/v1/products/${productId}/images/${imageId}`;
 
 /** A product's pictures, first to last, and adding and removing them while
- *  Hoard may change. */
-export function ProductImages({ productId, name }: { productId: number; name: string }) {
+ *  Hoard may change. Without any, the picture a synced store shows it with
+ *  (`storeImage`), marked as the store's. */
+export function ProductImages({
+  productId,
+  name,
+  storeImage,
+}: {
+  productId: number;
+  name: string;
+  storeImage?: string | null;
+}) {
   const { t } = useTranslation("catalog");
   const { read_only } = useSession();
   const queryClient = useQueryClient();
@@ -49,7 +58,20 @@ export function ProductImages({ productId, name }: { productId: number; name: st
 
   return (
     <div className="flex flex-col gap-3">
-      {images.length === 0 && read_only && (
+      {images.length === 0 && storeImage && (
+        <figure className="flex w-32 flex-col gap-1">
+          <img
+            src={storeImage}
+            alt={t("products.imageOf", { name, number: 1 })}
+            referrerPolicy="no-referrer"
+            className="aspect-square w-full rounded-md border object-cover"
+          />
+          <figcaption className="text-xs text-muted-foreground">
+            {t("products.storeImage")}
+          </figcaption>
+        </figure>
+      )}
+      {images.length === 0 && !storeImage && read_only && (
         <p className="text-sm text-muted-foreground">{t("products.noImages")}</p>
       )}
       {images.length > 0 && (

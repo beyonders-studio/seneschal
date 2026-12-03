@@ -159,6 +159,11 @@ class ProductRead(BaseModel):
     rinse_off: bool
     #: What it holds of the properties people add to products.
     properties: list[HoardPropertySummary]
+    #: Its first image's id, which reads it (``/products/{id}/images/{image_id}``).
+    image_id: int | None
+    #: For a product without an image of its own, the address of the first
+    #: image a synced store shows it with, as Hoard's copy of it holds.
+    store_image: str | None
 
 
 class ItemProfit(BaseModel):
@@ -386,16 +391,67 @@ async def _on_hand(db: AsyncSession, product_ids: Sequence[int]) -> dict[int, De
     return {product_id: Decimal(total) for product_id, total in totals}
 
 
+async def _pictures(
+    db: AsyncSession, product_ids: Sequence[int]
+) -> dict[int, tuple[int | None, str | None]]:
+    """What pictures each product: its first image's id, or, for one without,
+    the first image a synced store shows it with."""
+    if not product_ids:
+        return {}
+    pictured: dict[int, tuple[int | None, str | None]] = {}
+    own = await db.exec(
+        select(Image.product_id, Image.id)
+        .where(col(Image.product_id).in_(product_ids))
+        .order_by(col(Image.product_id), col(Image.position), col(Image.id))
+        .distinct(col(Image.product_id))
+    )
+    for product_id, image_id in own:
+        if product_id is not None:
+            pictured[product_id] = (image_id, None)
+    rest = [product_id for product_id in product_ids if product_id not in pictured]
+    if not rest:
+        return pictured
+    listed = await db.exec(
+        select(Variation.product_id, StoreProductCopy.images)
+        .join(Listing, col(Listing.item_id) == col(Variation.id))
+        .join(
+            StoreProductCopy,
+            and_(
+                col(StoreProductCopy.store_id) == col(Listing.store_id),
+                col(StoreProductCopy.product_id) == col(Listing.product_id),
+            ),
+        )
+        .where(col(Variation.product_id).in_(rest))
+        .order_by(col(Variation.product_id), col(Variation.is_default).desc(), col(Variation.id))
+    )
+    for product_id, images in listed:
+        # Only an address the page can show safely: the store's own, over HTTPS.
+        url = next(
+            (
+                image["url"]
+                for image in images or []
+                if isinstance(image.get("url"), str) and image["url"].startswith("https://")
+            ),
+            None,
+        )
+        if product_id not in pictured and url is not None:
+            pictured[product_id] = (None, url)
+    return pictured
+
+
 def _read(
     product: Product,
     on_hand: Decimal,
     sees_costs: bool,
     properties: list[HoardPropertySummary],
+    pictured: tuple[int | None, str | None],
 ) -> dict[str, Any]:
     return {
         **product.model_dump(),
         "on_hand": on_hand,
         "properties": properties,
+        "image_id": pictured[0],
+        "store_image": pictured[1],
         **dict.fromkeys(_hidden(sees_costs, "default_price")),
     }
 
@@ -482,7 +538,13 @@ async def _detail(db: AsyncSession, product_id: int, sees_costs: bool) -> Produc
     }
     return ProductDetail.model_validate(
         {
-            **_read(product, on_hand, sees_costs, values),
+            **_read(
+                product,
+                on_hand,
+                sees_costs,
+                values,
+                (await _pictures(db, [product_id])).get(product_id, (None, None)),
+            ),
             "totals": ProductTotals(
                 consigned=totals.consigned,
                 committed=totals.committed,
@@ -607,10 +669,17 @@ async def list_products(
     ids = [product.id for product in products]
     totals = await _on_hand(db, ids)
     values = await values_of(db, RecordKind.PRODUCT, ids)
+    pictured = await _pictures(db, ids)
     return Page(
         items=[
             ProductRead.model_validate(
-                _read(product, totals.get(product.id, Decimal(0)), sees_costs, values[product.id])
+                _read(
+                    product,
+                    totals.get(product.id, Decimal(0)),
+                    sees_costs,
+                    values[product.id],
+                    pictured.get(product.id, (None, None)),
+                )
             )
             for product in products
         ],

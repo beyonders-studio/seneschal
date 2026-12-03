@@ -10,7 +10,7 @@ is never offered to a store.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -569,6 +569,15 @@ class ItemPictureRead(BaseModel):
 async def picture_id(db: AsyncSession, item_id: int) -> int | None:
     """The id of a material's or a base's picture, when it has one."""
     return (await db.exec(select(Image.id).where(Image.item_id == item_id))).first()
+
+
+async def picture_ids(db: AsyncSession, item_ids: Sequence[int]) -> dict[int, int]:
+    """The id of each picture among materials' or bases' ``item_ids``, for
+    those that have one."""
+    if not item_ids:
+        return {}
+    found = await db.exec(select(Image.item_id, Image.id).where(col(Image.item_id).in_(item_ids)))
+    return {item_id: image_id for item_id, image_id in found if item_id is not None}
 
 
 async def _pictured(db: AsyncSession, item_id: int) -> None:

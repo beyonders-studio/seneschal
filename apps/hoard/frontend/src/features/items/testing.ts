@@ -118,6 +118,7 @@ export const material = (fields: Partial<MaterialRead> = {}): MaterialRead => ({
   on_hand: "0",
   average_cost: null,
   properties: [],
+  picture_id: null,
   ...fields,
 });
 
@@ -150,6 +151,8 @@ export const product = (fields: Partial<ProductRead> = {}): ProductRead => ({
   traceability_list: false,
   rinse_off: false,
   properties: [],
+  image_id: null,
+  store_image: null,
   ...fields,
 });
 
@@ -217,6 +220,7 @@ export const base = (fields: Partial<BaseRead> = {}): BaseRead => ({
   on_hand: "0",
   average_cost: null,
   properties: [],
+  picture_id: null,
   ...fields,
 });
 

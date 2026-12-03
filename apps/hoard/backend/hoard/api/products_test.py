@@ -22,6 +22,7 @@ from hoard.records import (
     Location,
     Product,
     Store,
+    StoreProductCopy,
     Variation,
 )
 from hoard.stock import add_product, add_variation, adjust, transfer
@@ -325,6 +326,36 @@ async def test_product_images_are_kept_by_type_and_size(
 
     assert (await client.delete(f"{images}/{image['id']}")).status_code == 204
     assert (await client.get(images)).json() == []
+
+
+async def test_a_product_is_pictured_by_its_own_image_or_else_its_store_s(
+    client, sign_in, db: WriteSession, listed
+):
+    _, product, _ = listed
+    copy = (
+        await db.exec(select(StoreProductCopy).where(StoreProductCopy.product_id == "p1"))
+    ).one()
+    copy.images = [
+        {"id": "i0", "url": "http://cdn.example/plain.png", "alt": None},
+        {"id": "i1", "url": "https://cdn.example/chai.png", "alt": None},
+    ]
+    db.add(copy)
+    await db.commit()
+    await sign_in(client)
+
+    def pictured(page: dict) -> tuple:
+        return (page["image_id"], page["store_image"])
+
+    [listed_one] = (await client.get("/api/v1/products")).json()["items"]
+    assert pictured(listed_one) == (None, "https://cdn.example/chai.png")
+
+    added = await client.post(
+        f"/api/v1/products/{product.id}/images", content=PNG, headers={"content-type": "image/png"}
+    )
+    image_id = added.json()["id"]
+    [listed_one] = (await client.get("/api/v1/products")).json()["items"]
+    assert pictured(listed_one) == (image_id, None)
+    assert pictured((await client.get(f"/api/v1/products/{product.id}")).json()) == (image_id, None)
 
 
 def _versions(page: dict) -> list[dict]:

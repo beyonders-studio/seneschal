@@ -96,13 +96,12 @@ class BaseRead(BaseModel):
     notes: str | None
     #: What it holds of the properties people add to bases.
     properties: list[HoardPropertySummary]
+    #: Its picture's id, which reads it (``/items/{id}/picture/{picture_id}``).
+    picture_id: int | None
 
 
 class BaseDetail(BaseRead, items.ItemHoldings, items.ItemStamps):
     """A base, with its stock, bin and lots at each location."""
-
-    #: Its picture's id, which reads it (``/items/{id}/picture/{picture_id}``).
-    picture_id: int | None
 
 
 class BaseWrite(BaseModel):
@@ -220,10 +219,16 @@ async def list_bases(
     ids = [base.id for base, _ in rows]
     totals = await items.on_hand(db, ids)
     values = await values_of(db, RecordKind.BASE, ids)
+    pictured = await items.picture_ids(db, ids)
     return Page(
         items=[
             BaseRead.model_validate(
-                _read(base, item, totals.get(base.id, Decimal(0)), sees_costs, values[base.id])
+                {
+                    **_read(
+                        base, item, totals.get(base.id, Decimal(0)), sees_costs, values[base.id]
+                    ),
+                    "picture_id": pictured.get(base.id),
+                }
             )
             for base, item in rows
         ],
