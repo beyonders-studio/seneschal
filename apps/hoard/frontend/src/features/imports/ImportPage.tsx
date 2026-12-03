@@ -30,7 +30,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
  *  what Hoard holds, rather than only making what is missing. */
 const IMPORTERS = {
   stocksmith: {
-    files: ["materials", "recipes", "manufactures"],
+    files: ["materials", "recipes", "components", "manufactures"],
     needs: "materials",
     stock: true,
     changes: false,

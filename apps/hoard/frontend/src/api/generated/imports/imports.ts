@@ -186,6 +186,9 @@ export const checkImport = (
   if (checkImportBody.recipes !== undefined) {
     formData.append(`recipes`, checkImportBody.recipes);
   }
+  if (checkImportBody.components !== undefined) {
+    formData.append(`components`, checkImportBody.components);
+  }
   if (checkImportBody.manufactures !== undefined) {
     formData.append(`manufactures`, checkImportBody.manufactures);
   }
@@ -295,6 +298,9 @@ export const startImport = (
   }
   if (startImportBody.recipes !== undefined) {
     formData.append(`recipes`, startImportBody.recipes);
+  }
+  if (startImportBody.components !== undefined) {
+    formData.append(`components`, startImportBody.components);
   }
   if (startImportBody.manufactures !== undefined) {
     formData.append(`manufactures`, startImportBody.manufactures);

@@ -8,6 +8,7 @@ All notable changes to Hoard are recorded here. The format follows
 
 ### Added
 
+- **The Stocksmith import brings your bases' stock.** Add Stocksmith's components export beside the others. Each base takes its unit, category, description and low stock limit from it, and is made even without a recipe. With a day chosen, its stock on hand starts at the main location, at what a unit of its latest batch cost. A base Stocksmith shows below nothing starts empty.
 - **Pictures in the stock lists.** Products, materials and bases show a thumbnail beside their name. A product a synced store sells shows the store's pictures, in the list and on its page. They change in the store, or under **In your stores**, and Hoard keeps no pictures of its own for it. Lists laid out before now can add the **Thumbnail** column under their layout.
 
 ### Changed

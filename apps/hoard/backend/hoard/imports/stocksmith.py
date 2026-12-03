@@ -1,6 +1,6 @@
 """Stocksmith's CSV exports brought into Hoard: its materials export, and
-optionally its recipes export, with its manufactures export read only to tell
-products from bases.
+optionally its recipes and components exports, with its manufactures export
+read only to tell products from bases and to cost a base's stock.
 
 **Materials.** Each row is a material: its category, made if missing; its
 description as its notes; its units through ``hoard.units`` (Stocksmith's
@@ -19,9 +19,16 @@ Made product named by ``Product Name``, its variations gathered by that name,
 each with its SKU and its options read from ``Size: Full Size``. Any other
 recipe is a base's, written by ratio: each line's amount its parts, adding up
 to the ingredients total, and ``Batch Quantity`` what the batch makes. A base
-is measured in grams when every line is weighed, and in each otherwise. A
-base the manufactures export shows Stocksmith made by itself is made when a
-run is short of it.
+the components export doesn't hold is measured in grams when every line is
+weighed, and in each otherwise. A base the manufactures export shows
+Stocksmith made by itself is made when a run is short of it.
+
+**Components.** Stocksmith calls its bases components. Each row is a base,
+made even without a recipe: its unit (``batch_quantity_type``), its category,
+made if missing, its description as its notes, and its low stock limit when
+above zero. With a day chosen, its stock on hand starts at the main location,
+dated that day, where it holds none there yet, at what a unit of its latest
+completed manufacture cost: its materials cost over the quantity it made.
 
 **Running it again** matches what exists before it makes anything: materials,
 bases and products by name ignoring case, variations by SKU, suppliers by
@@ -94,7 +101,7 @@ from seneschal_core.imports import (
 )
 
 #: The files the importer takes, by their fields' names.
-MATERIALS, RECIPES, MANUFACTURES = "materials", "recipes", "manufactures"
+MATERIALS, RECIPES, COMPONENTS, MANUFACTURES = "materials", "recipes", "components", "manufactures"
 
 #: The columns each file is read by.
 MATERIAL_COLUMNS = (
@@ -125,7 +132,24 @@ RECIPE_COLUMNS = (
     "Material Quantity",
     "Variation ID",
 )
-MANUFACTURE_COLUMNS = ("Product", "Variation", "SKU", "Auto Manufactured?")
+COMPONENT_COLUMNS = (
+    "name",
+    "category",
+    "description",
+    "stock_on_hand",
+    "batch_quantity_type",
+    "quantity_low_stock_limit",
+)
+MANUFACTURE_COLUMNS = (
+    "End Date",
+    "Product",
+    "Variation",
+    "SKU",
+    "Auto Manufactured?",
+    "Actual Quantity",
+    "Total Materials Cost",
+    "Status",
+)
 
 #: Stocksmith's names of units that ``hoard.units`` doesn't find them by.
 UNIT_NAMES = {"item": "each", "items": "each"}
@@ -222,10 +246,11 @@ class _Held:
     #: Variations by SKU, and each product's variations' options.
     skus: dict[str, int]
     options: dict[int, list[tuple[int, dict[str, str]]]]
-    categories: set[str]
+    #: Categories by kind and name.
+    categories: set[tuple[CategoryKind, str]]
     #: The outputs that have a recipe.
     made: set[int]
-    #: The items holding stock at the main location.
+    #: The materials and bases holding stock at the main location.
     stocked: set[int]
 
 
@@ -245,8 +270,16 @@ async def _held(db: AsyncSession) -> _Held:
             select(Material.id, Material.name, Material.tracking_unit_id)
         )
     }
+    bases_held = {
+        _key(name): (item_id, unit_id)
+        for item_id, name, unit_id in await db.exec(
+            select(Base.id, Base.name, Base.tracking_unit_id)
+        )
+    }
     main = (await db.exec(select(Location.id).where(col(Location.main)))).first()
-    held_stock = await summary.stock(db, [item_id for item_id, _ in materials_held.values()])
+    held_stock = await summary.stock(
+        db, [item_id for item_id, _ in (*materials_held.values(), *bases_held.values())]
+    )
     made = set()
     for variation_id, base_id in await db.exec(select(Recipe.variation_id, Recipe.base_id)):
         made |= {variation_id or 0, base_id or 0}
@@ -254,12 +287,7 @@ async def _held(db: AsyncSession) -> _Held:
         own_units={_key(unit.name): unit for unit in held_units.values() if not unit.standard},
         units=held_units,
         materials=materials_held,
-        bases={
-            _key(name): (item_id, unit_id)
-            for item_id, name, unit_id in await db.exec(
-                select(Base.id, Base.name, Base.tracking_unit_id)
-            )
-        },
+        bases=bases_held,
         products={
             _key(name): product_id
             for product_id, name in await db.exec(select(Product.id, Product.name))
@@ -267,10 +295,8 @@ async def _held(db: AsyncSession) -> _Held:
         skus={sku: variation_id for variation_id, _, sku, _ in variations if sku},
         options=options,
         categories={
-            _key(name)
-            for name in await db.exec(
-                select(Category.name).where(Category.kind == CategoryKind.MATERIAL)
-            )
+            (CategoryKind(kind), _key(name))
+            for kind, name in await db.exec(select(Category.kind, Category.name))
         },
         made=made,
         stocked={
@@ -313,9 +339,10 @@ class _Plan:
         self.counts.setdefault(kind, [0, 0])[1 if exists else 0] += 1
 
 
-def _unit(plan: _Plan, name: str, row: int) -> dict[str, str] | None:
-    """The unit a material's column names: a standard unit by its key, or one
-    of the organization's own by its name. One Hoard doesn't know is a problem."""
+def _unit(plan: _Plan, name: str, row: int, file: str = MATERIALS) -> dict[str, str] | None:
+    """The unit a material's or a component's column names: a standard unit by
+    its key, or one of the organization's own by its name. One Hoard doesn't
+    know is a problem."""
     key = UNIT_NAMES.get(_key(name)) or units.match(name)
     if key is not None:
         return {"standard": key}
@@ -323,7 +350,7 @@ def _unit(plan: _Plan, name: str, row: int) -> dict[str, str] | None:
     if own is not None:
         return {"own": own.name}
     plan.problems.append(
-        ImportProblem(code=StocksmithProblem.UNIT_UNKNOWN, file=MATERIALS, row=row, name=name)
+        ImportProblem(code=StocksmithProblem.UNIT_UNKNOWN, file=file, row=row, name=name)
     )
     return None
 
@@ -393,6 +420,54 @@ def _plan_materials(
     return list(suppliers.values()), list(categories.values())
 
 
+def _plan_components(
+    plan: _Plan,
+    rows: list[tuple[int, Row]],
+    stock_dated: date | None,
+    sees_costs: bool,
+    costs: Mapping[str, Decimal],
+) -> tuple[dict[str, dict[str, Any]], list[tuple[str, int]]]:
+    """Each component's base's step, by its name, and the categories they
+    name, each with the first row naming it. ``costs`` is what a unit of each
+    cost, by its name."""
+    found: dict[str, dict[str, Any]] = {}
+    categories: dict[str, tuple[str, int]] = {}
+    for row, record in rows:
+        name = record["name"]
+        if not name or _key(name) in found:
+            continue
+        unit = _unit(plan, record["batch_quantity_type"], row, COMPONENTS)
+        plan.measures.setdefault(
+            _key(name),
+            units.STANDARD[unit["standard"]].measure
+            if unit is not None and "standard" in unit
+            else None,
+        )
+        if record["category"]:
+            categories.setdefault(_key(record["category"]), (record["category"], row))
+        quantity = _positive(record["stock_on_hand"])
+        limit = _positive(record["quantity_low_stock_limit"])
+        found[_key(name)] = {
+            "step": "bases",
+            "file": COMPONENTS,
+            "row": row,
+            "name": name,
+            "unit": unit,
+            "category": record["category"] or None,
+            "notes": record["description"] or None,
+            "low_stock_limit": None if limit is None else str(limit),
+            "stock": None
+            if stock_dated is None or quantity is None
+            else {
+                "quantity": str(quantity),
+                "unit_cost": str(costs.get(_key(name), Decimal(0))),
+                "dated_on": stock_dated.isoformat(),
+                "sees_costs": sees_costs,
+            },
+        }
+    return found, list(categories.values())
+
+
 def _recipes(
     rows: list[tuple[int, Row]], manufactured: dict[str, list[tuple[str, str]]]
 ) -> list[_Recipe]:
@@ -439,9 +514,16 @@ def _output(recipe: _Recipe) -> tuple[str, ...]:
     )
 
 
-def _plan_recipes(plan: _Plan, found: list[_Recipe], auto_made: set[str]) -> None:
+def _plan_recipes(
+    plan: _Plan,
+    found: list[_Recipe],
+    auto_made: set[str],
+    components: Mapping[str, dict[str, Any]],
+) -> None:
     """A step per base, per product with its variations, and per recipe. A
-    base ``auto_made`` names is made when a run is short of it."""
+    base is planned as ``components`` holds it, or else as its recipe says,
+    and one there without a recipe is made too. A base ``auto_made`` names is
+    made when a run is short of it."""
     kept: list[_Recipe] = []
     seen: set[tuple[str, ...]] = set()
     for recipe in found:
@@ -514,6 +596,20 @@ def _plan_recipes(plan: _Plan, found: list[_Recipe], auto_made: set[str]) -> Non
                 return units.measure(held.units.get(named[key][1])) is units.Measure.MASS
         return False
 
+    def plan_base(name: str, step: dict[str, Any]) -> None:
+        base = held.bases.get(_key(name))
+        plan.count("bases", base is not None)
+        if step.get("stock") is not None:
+            plan.count("stock", base is not None and base[0] in held.stocked)
+        plan.steps.append(
+            {
+                **step,
+                "auto_manufacture": AutoManufacture.OUT_OF_STOCK
+                if _key(name) in auto_made
+                else None,
+            }
+        )
+
     products_planned: dict[str, dict[str, Any]] = {}
     variations_planned: dict[str, list[dict[str, Any]]] = {}
     recipe_steps: list[dict[str, Any]] = []
@@ -544,19 +640,17 @@ def _plan_recipes(plan: _Plan, found: list[_Recipe], auto_made: set[str]) -> Non
             )
         if recipe.base:
             base = held.bases.get(_key(recipe.name))
-            plan.count("bases", base is not None)
             plan.count("recipes", base is not None and base[0] in held.made)
-            plan.steps.append(
-                {
+            plan_base(
+                recipe.name,
+                components.get(_key(recipe.name))
+                or {
                     "step": "bases",
                     "file": RECIPES,
                     "row": recipe.row,
                     "name": recipe.name,
-                    "unit": "gram" if by_weight(recipe.name) else "each",
-                    "auto_manufacture": AutoManufacture.OUT_OF_STOCK
-                    if _key(recipe.name) in auto_made
-                    else None,
-                }
+                    "unit": {"standard": "gram" if by_weight(recipe.name) else "each"},
+                },
             )
             output: dict[str, Any] = {"base": recipe.name}
         else:
@@ -591,6 +685,10 @@ def _plan_recipes(plan: _Plan, found: list[_Recipe], auto_made: set[str]) -> Non
                 ],
             }
         )
+    with_recipes = {_key(recipe.name) for recipe in kept if recipe.base}
+    for key, step in components.items():
+        if key not in with_recipes:
+            plan_base(step["name"], step)
     plan.steps.extend(products_planned.values())
     plan.steps.extend(recipe_steps)
 
@@ -611,6 +709,17 @@ def _held_variation(held: _Held, product: str, variation: Mapping[str, Any]) -> 
     )
 
 
+def _plan_categories(
+    plan: _Plan, kind: CategoryKind, file: str, categories: list[tuple[str, int]]
+) -> None:
+    """A step per category of ``kind`` a file names, with its row."""
+    for name, row in categories:
+        plan.count("categories", (kind, _key(name)) in plan.held.categories)
+        plan.steps.append(
+            {"step": "categories", "file": file, "row": row, "kind": kind, "name": name}
+        )
+
+
 async def check(request: ImportCheck) -> Checked:
     """The plan of what Stocksmith's exports make, with what exists already
     and the problems that stop it. Nothing is written."""
@@ -618,16 +727,17 @@ async def check(request: ImportCheck) -> Checked:
     plan = _Plan(held=await _held(request.db))
     material_rows = _rows(MATERIALS, request.files.get(MATERIALS), MATERIAL_COLUMNS, plan.problems)
     recipe_rows = _rows(RECIPES, request.files.get(RECIPES), RECIPE_COLUMNS, plan.problems)
+    component_rows = _rows(
+        COMPONENTS, request.files.get(COMPONENTS), COMPONENT_COLUMNS, plan.problems
+    )
     manufacture_rows = _rows(
         MANUFACTURES, request.files.get(MANUFACTURES), MANUFACTURE_COLUMNS, plan.problems
     )
     plan.steps.append({"step": "prepare"})
     material_steps = len(plan.steps)
+    sees_costs = plugin_manifest.SEE_COSTS in request.session.permissions
     suppliers, categories = _plan_materials(
-        plan,
-        material_rows or [],
-        options.stock_dated,
-        plugin_manifest.SEE_COSTS in request.session.permissions,
+        plan, material_rows or [], options.stock_dated, sees_costs
     )
     material_plan = plan.steps[material_steps:]
     del plan.steps[material_steps:]
@@ -641,21 +751,13 @@ async def check(request: ImportCheck) -> Checked:
         for name, row in suppliers:
             plan.count("suppliers", _key(name) in held_contacts)
             plan.steps.append({"step": "suppliers", "file": MATERIALS, "row": row, "name": name})
-    for name, row in categories:
-        plan.count("categories", _key(name) in plan.held.categories)
-        plan.steps.append(
-            {
-                "step": "categories",
-                "file": MATERIALS,
-                "row": row,
-                "kind": CategoryKind.MATERIAL,
-                "name": name,
-            }
-        )
+    _plan_categories(plan, CategoryKind.MATERIAL, MATERIALS, categories)
     plan.steps.extend(material_plan)
     manufactured: dict[str, list[tuple[str, str]]] = {}
     # What Stocksmith made by itself, for a run that needed it.
     auto_made: set[str] = set()
+    # What a unit of each output's latest completed manufacture cost, and when.
+    latest: dict[str, tuple[str, Decimal]] = {}
     for _, record in manufacture_rows or []:
         if record["Auto Manufactured?"].lower() == "yes":
             auto_made.add(_key(record["Product"]))
@@ -663,7 +765,29 @@ async def check(request: ImportCheck) -> Checked:
             made = manufactured.setdefault(_key(record["Product"]), [])
             if (record["Variation"], record["SKU"]) not in made:
                 made.append((record["Variation"], record["SKU"]))
-    _plan_recipes(plan, _recipes(recipe_rows or [], manufactured), auto_made)
+        quantity = _positive(record["Actual Quantity"])
+        cost = _decimal(record["Total Materials Cost"])
+        held = latest.get(_key(record["Product"]))
+        if (
+            record["Status"].lower() == "completed"
+            and quantity is not None
+            and cost is not None
+            and cost >= 0
+            and (held is None or record["End Date"] >= held[0])
+        ):
+            latest[_key(record["Product"])] = (
+                record["End Date"],
+                (cost / quantity).quantize(PLACES),
+            )
+    components, base_categories = _plan_components(
+        plan,
+        component_rows or [],
+        options.stock_dated,
+        sees_costs,
+        {name: cost for name, (_, cost) in latest.items()},
+    )
+    _plan_categories(plan, CategoryKind.BASE, COMPONENTS, base_categories)
+    _plan_recipes(plan, _recipes(recipe_rows or [], manufactured), auto_made, components)
     return Checked(
         plan=plan.steps,
         counts=[
@@ -739,16 +863,22 @@ async def _material(run: ImportStep, step: dict[str, Any]) -> ImportResult:
             sees_costs=False,
         )
         material_id, made = material.id, ImportResult(created={"materials": 1})
-    starting = step["stock"]
-    if starting is None:
+    if step["stock"] is None or not (await db.get_one(Material, material_id)).inventoriable:
         return made
-    material = await db.get_one(Material, material_id)
+    return await _start(db, material_id, step["stock"], made)
+
+
+async def _start(
+    db: WriteSession, item_id: int, starting: Mapping[str, Any], made: ImportResult
+) -> ImportResult:
+    """``made``, with the item's starting stock where it holds none at the
+    main location."""
     main = await stock.main_location(db)
-    if not material.inventoriable or await stock.on_hand(db, material_id, main.id) != 0:
+    if await stock.on_hand(db, item_id, main.id) != 0:
         return made
     await items.start(
         db,
-        material_id,
+        item_id,
         items.ItemStart(
             location_id=main.id,
             quantity=Decimal(starting["quantity"]),
@@ -762,18 +892,30 @@ async def _material(run: ImportStep, step: dict[str, Any]) -> ImportResult:
 
 
 async def _base(run: ImportStep, step: dict[str, Any]) -> ImportResult:
-    if await named(run.db, Base, step["name"]) is not None:
-        return ImportResult(matched={"bases": 1})
-    await bases.add_base(
-        run.db,
-        bases.BaseCreate(
-            name=step["name"],
-            tracking_unit_id=await _unit_of(run.db, {"standard": step["unit"]}),
-            auto_manufacture=step.get("auto_manufacture"),
-        ),
-        sees_costs=False,
-    )
-    return ImportResult(created={"bases": 1})
+    """A base, made unless one of its name exists, and its starting stock
+    where it holds none at the main location."""
+    db, made = run.db, ImportResult(matched={"bases": 1})
+    base_id = await named(db, Base, step["name"])
+    if base_id is None:
+        limit = step.get("low_stock_limit")
+        base = await bases.add_base(
+            db,
+            bases.BaseCreate(
+                name=step["name"],
+                tracking_unit_id=await _unit_of(db, step["unit"]),
+                auto_manufacture=step.get("auto_manufacture"),
+                category_id=None
+                if step.get("category") is None
+                else await category_id(db, CategoryKind.BASE, step["category"]),
+                low_stock_limit=None if limit is None else Decimal(limit),
+                notes=step.get("notes"),
+            ),
+            sees_costs=False,
+        )
+        base_id, made = base.id, ImportResult(created={"bases": 1})
+    if step.get("stock") is None:
+        return made
+    return await _start(db, base_id, step["stock"], made)
 
 
 async def _made_type(db: WriteSession) -> int:
@@ -905,6 +1047,7 @@ IMPORTER = Importer(
     files=(
         ImportFile(MATERIALS),
         ImportFile(RECIPES, required=False),
+        ImportFile(COMPONENTS, required=False),
         ImportFile(MANUFACTURES, required=False),
     ),
     options=StocksmithOptions,
