@@ -517,32 +517,46 @@ def _forget(session: Session, _transaction: Any) -> None:
     session.info.pop(_NOTED, None)
 
 
+async def _push(plugin: Plugin, organization_id: int, item_ids: set[int] | None = None) -> None:
+    try:
+        if item_ids is not None:
+            await queue_noted(plugin, organization_id, item_ids)
+        await send(plugin, organization_id)
+    except Exception:
+        logger.exception("could not push organization %s's stock", organization_id)
+
+
+async def _push_noted(plugin: Plugin, pusher: _Pusher) -> None:
+    """Queue and send what commits changed since this was last called."""
+    noted, pusher.noted = pusher.noted, {}
+    for organization_id in sorted(noted):
+        await _push(plugin, organization_id, noted[organization_id])
+
+
 async def push_forever(plugin: Plugin, *, sweep_seconds: float = SWEEP_SECONDS) -> None:
     """Send every organization's queued pushes, again and again, until
     cancelled: an organization's as soon as a commit changes stock there,
-    once its pushes are queued, and every organization's each ``sweep_seconds``."""
+    once its pushes are queued, and every organization's each ``sweep_seconds``.
+    A sweep sees to what commits changed before each organization it sends,
+    so a change never waits for the sweep to finish."""
     global _pusher
     pusher = _pusher = _Pusher()
     swept: float | None = None
     try:
         while True:
             pusher.woken.clear()
-            noted, pusher.noted = pusher.noted, {}
-            due = set(noted)
+            await _push_noted(plugin, pusher)
             if swept is None or time.monotonic() - swept >= sweep_seconds:
                 swept = time.monotonic()
+                working: set[int] = set()
                 try:
                     async with plugin.database.session() as db:
-                        due |= await organizations.working(db)
+                        working = await organizations.working(db)
                 except Exception:
                     logger.exception("could not list the organizations to push stock for")
-            for organization_id in sorted(due):
-                try:
-                    if organization_id in noted:
-                        await queue_noted(plugin, organization_id, noted[organization_id])
-                    await send(plugin, organization_id)
-                except Exception:
-                    logger.exception("could not push organization %s's stock", organization_id)
+                for organization_id in sorted(working):
+                    await _push_noted(plugin, pusher)
+                    await _push(plugin, organization_id)
             with suppress(TimeoutError):
                 async with asyncio.timeout(sweep_seconds):
                     await pusher.woken.wait()
