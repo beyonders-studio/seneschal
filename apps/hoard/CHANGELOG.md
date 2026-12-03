@@ -18,6 +18,9 @@ All notable changes to Hoard are recorded here. The format follows
 
 ### Fixed
 
+- **Hoard says when the community has no Community contacts plug-in.** Adding a supplier, by hand or by an import, said only that Initiative didn't let Hoard add the contact, since Initiative now names that refusal differently.
+- **Running the Stocksmith import again gives a material its supplier** where the first run couldn't add the contact, as when the Community contacts plug-in wasn't installed yet. A material that already has a supplier keeps it.
+- **The Stocksmith import brings stock on hand unless you turn it off.** It started off.
 - **The sync guide shows each allergen the store lists, beside the allergen it means in Hoard.** It showed only the values Hoard couldn't pair, without their names, so it looked as if nothing had matched. Check the ones Hoard paired by name, and pick the rest.
 - **Choosing allergens for a field already synced as something else pairs its values by name**, instead of leaving every one unpaired.
 - **A sync refused bulk queries says how to turn them on**, instead of saying the store's app is missing permissions.

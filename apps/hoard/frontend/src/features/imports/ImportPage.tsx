@@ -86,7 +86,7 @@ export function ImportPage({ importer }: { importer: Importer }) {
   const { admin } = useSession();
   const shape = IMPORTERS[importer];
   const [files, setFiles] = useState<Record<string, File>>({});
-  const [bringStock, setBringStock] = useState(false);
+  const [bringStock, setBringStock] = useState(true);
   const [stockDated, setStockDated] = useState(today);
   const [checked, setChecked] = useState<ImportCheckRead | null>(null);
   const [jobId, setJobId] = useState<number | null>(null);

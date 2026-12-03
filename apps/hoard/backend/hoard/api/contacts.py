@@ -9,6 +9,7 @@ Community contacts plug-in, so adding one needs it installed.
 
 from __future__ import annotations
 
+import logging
 from enum import StrEnum
 from typing import Annotated, Any
 
@@ -21,12 +22,16 @@ from seneschal_core.api import OrganizationDep, Plugin, PluginDep, WriteSessionD
 from seneschal_core.initiative_api import InitiativeRefused, InitiativeUnavailable
 
 router = APIRouter(prefix="/contacts", tags=["contacts"])
+logger = logging.getLogger(__name__)
 
 #: The most contacts one page of Initiative's list holds.
 CONTACTS_PER_PAGE = 500
 UNAVAILABLE: Responses = {503: {"description": "INITIATIVE_UNAVAILABLE"}}
-#: Initiative's refusal when the community has no Community contacts plug-in.
-COMMUNITY_PLUGIN_REQUIRED = "CONTACT_COMMUNITY_PLUGIN_REQUIRED"
+#: Initiative's refusals when the community has no Community contacts plug-in:
+#: the code it gives every kind of record, and the one it gave contacts before.
+COMMUNITY_PLUGIN_REQUIRED = frozenset(
+    {"COMMUNITY_PLUGIN_REQUIRED", "CONTACT_COMMUNITY_PLUGIN_REQUIRED"}
+)
 
 
 class ContactError(StrEnum):
@@ -125,12 +130,12 @@ async def add_contact(plugin: Plugin, community_ref: str, body: ContactCreate) -
     except InitiativeUnavailable:
         raise _unavailable() from None
     except InitiativeRefused as refused:
-        reason = (
-            ContactError.COMMUNITY_CONTACTS_NOT_INSTALLED
-            if refused.detail == COMMUNITY_PLUGIN_REQUIRED
-            else ContactError.CONTACT_ADD_REFUSED
-        )
-        raise refuse(status.HTTP_403_FORBIDDEN, reason) from None
+        if refused.detail in COMMUNITY_PLUGIN_REQUIRED:
+            raise refuse(
+                status.HTTP_403_FORBIDDEN, ContactError.COMMUNITY_CONTACTS_NOT_INSTALLED
+            ) from None
+        logger.warning("Initiative refused a contact: %s", refused)
+        raise refuse(status.HTTP_403_FORBIDDEN, ContactError.CONTACT_ADD_REFUSED) from None
     contact = _contact(answer)
     if contact is None:
         raise _unavailable()

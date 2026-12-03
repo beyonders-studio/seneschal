@@ -32,8 +32,10 @@ completed manufacture cost: its materials cost over the quantity it made.
 
 **Running it again** matches what exists before it makes anything: materials,
 bases and products by name ignoring case, variations by SKU, suppliers by
-contact name. A matched record is left as it is, and a matched output that
-has a recipe keeps it.
+contact name. A matched record is left as it is, but for a material without
+a supplier, which takes the one its row names: one Initiative didn't let a
+first run add is filled in by the next. A matched output that has a recipe
+keeps it.
 
 Everything is made through Hoard's own write paths, which check it as they
 check what a page sends. A row they refuse is rolled back alone and listed
@@ -863,6 +865,13 @@ async def _material(run: ImportStep, step: dict[str, Any]) -> ImportResult:
             sees_costs=False,
         )
         material_id, made = material.id, ImportResult(created={"materials": 1})
+    elif step["supplier"] is not None:
+        held = await db.get_one(Material, material_id)
+        supplier = (await community_contacts(run)).get(_key(step["supplier"]))
+        if held.supplier_contact_id is None and supplier is not None:
+            held.supplier_contact_id = supplier
+            db.add(held)
+            made = ImportResult(changed={"materials": 1})
     if step["stock"] is None or not (await db.get_one(Material, material_id)).inventoriable:
         return made
     return await _start(db, material_id, step["stock"], made)

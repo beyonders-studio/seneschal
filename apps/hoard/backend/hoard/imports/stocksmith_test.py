@@ -10,6 +10,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+import httpx2
 from sqlmodel import col, select
 
 from hoard import plugin_manifest
@@ -491,4 +492,32 @@ async def test_components_give_bases_their_units_categories_and_costed_stock(
     assert started == {
         (made["Garden Blend"].id, date(2026, 12, 31), Decimal("350"), Decimal("0.05")),
         (made["Gift Box"].id, date(2026, 12, 31), Decimal("4"), Decimal("0")),
+    }
+
+
+async def test_a_material_left_without_its_supplier_takes_it_when_run_again(
+    client, sign_in, suppliers, app, organization_id, initiative_stand_in, db: WriteSession
+):
+    await sign_in(client, admin=True)
+    adding = initiative_stand_in.routes[("POST", "/contacts/")]
+    initiative_stand_in.routes[("POST", "/contacts/")] = lambda _request: httpx2.Response(
+        403, json={"detail": "COMMUNITY_PLUGIN_REQUIRED", "params": {"kind": "contact"}}
+    )
+
+    first = await _import(client, app, organization_id, **_upload(materials=MATERIALS))
+    initiative_stand_in.routes[("POST", "/contacts/")] = adding
+    again = await _import(client, app, organization_id, **_upload(materials=MATERIALS))
+
+    # The refusal says the community has no Community contacts plug-in.
+    assert first["failed_rows"] == [
+        {"file": "materials", "row": 2, "field": None, "code": "COMMUNITY_CONTACTS_NOT_INSTALLED"}
+    ]
+    assert (again["created"], again["changed"]) == ({"suppliers": 1}, {"materials": 2})
+    assert {
+        material.name: material.supplier_contact_id for material in await db.exec(select(Material))
+    } == {
+        "Oolong Leaf": suppliers["Leaf Traders"],
+        "Mint Leaf": suppliers["Leaf Traders"],
+        "Paper Tube": suppliers["Box Works"],
+        "Label": None,
     }

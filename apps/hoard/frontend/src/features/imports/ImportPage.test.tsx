@@ -53,7 +53,12 @@ describe("Import from Stocksmith", () => {
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Check" }).disabled).toBe(true);
 
     choose(0, "materials.csv");
-    fireEvent.click(screen.getByRole("switch", { name: "Bring stock on hand, dated" }));
+    // Stock on hand comes along unless it is turned off.
+    expect(
+      screen
+        .getByRole("switch", { name: "Bring stock on hand, dated" })
+        .getAttribute("aria-checked")
+    ).toBe("true");
     fireEvent.change(screen.getByLabelText("Dated"), { target: { value: "2026-12-31" } });
     fireEvent.click(screen.getByRole("button", { name: "Check" }));
 
