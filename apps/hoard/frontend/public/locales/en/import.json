@@ -9,7 +9,7 @@
     "stocksmith": {
       "title": "Import from Stocksmith",
       "description": "Bring your catalogue over from Stocksmith's CSV exports: materials, bases, products and their recipes, with suppliers, categories, bins and stock on hand. Hoard checks the files first, and makes only what it doesn't have yet.",
-      "countsNote": "What's already in Hoard is left as it is.",
+      "countsNote": "What's already in Hoard is left as it is, but for a material without a supplier, which takes the one its row names.",
       "files": {
         "materials": "Materials export",
         "materialsHint": "Stocksmith's materials export.",

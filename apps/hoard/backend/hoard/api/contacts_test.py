@@ -60,6 +60,7 @@ async def test_a_supplier_is_added_to_the_community_contacts(
 async def test_a_refused_supplier_says_why(client, sign_in, initiative_stand_in: InitiativeStandIn):
     await sign_in(client)
     for detail, code in (
+        ("COMMUNITY_PLUGIN_REQUIRED", "COMMUNITY_CONTACTS_NOT_INSTALLED"),
         ("CONTACT_COMMUNITY_PLUGIN_REQUIRED", "COMMUNITY_CONTACTS_NOT_INSTALLED"),
         ("CONTACT_PLUGIN_INITIATIVE_REQUIRED", "CONTACT_ADD_REFUSED"),
         ("CONTACTS_DISABLED", "CONTACT_ADD_REFUSED"),
