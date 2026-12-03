@@ -6,6 +6,8 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-02
+
 ### Changed
 
 - **Shopify's fields start left out.** The sync guide now picks only what Hoard already has for a field: your allergens, your ingredient list, or a property with the same name. Choose **A new property** for each other field you want in Hoard.
