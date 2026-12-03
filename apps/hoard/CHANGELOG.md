@@ -6,72 +6,34 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-02
+
 ### Added
 
-- **Hoard in Initiative's backups.** A community's backup now holds what Hoard keeps for it, and restoring the backup brings it back, matched to the restored initiatives, files, contacts, tasks and members. An initiative's backup holds what was bought, made, sold or used from that initiative, with the catalogue and setup it needs. Restoring into a community that already uses Hoard adds to what is there, keeping its own settings, units, locations and the like. Anything that names something the restore didn't bring back, such as an order whose customer didn't come across, is skipped and counted in the restore's report. A store comes back unconnected, to be connected again.
-- **A setup wizard.** The first time Hoard is opened, a kind of business that has questions asks them, one a step, before Hoard is set up: esthetics asks whether to record what each treatment uses (yes to start) and whether the studio sells retail.
-  - Selling retail adds retail categories, flagged 90 days before they expire to leave time to sell them, turns on Orders, and adds the waste reasons *pulled for the back bar* and *given as a sample*. Retail sold at the studio's own till leaves Hoard's stock when the shelf is counted.
-- **Kits, and recording what was used up.** For a business that uses up supplies while it works, such as a facial using cleanser, cotton and gloves. A kit is what one piece of work uses; the work itself, its bookings and its clients stay in the software that runs them.
-  - Turn on *Recording use by kit* in Settings › What Hoard is for, and name a kit your own way in Settings › Words.
-  - Stock › Kits lists each kit and what one uses, in any unit that converts. To those who see costs it shows what one costs.
-  - Stock › Used records what was used: tap how many of each kit were used today, or for one piece of work, and add extras such as more wax than usual. Hoard takes it out of stock straight away. Opened lots go first and expired lots last, and it shows each lot before you record, flagging one that expires soon. Choose a lot to draw from instead. Change or delete a record, and what it drew is worked out again or goes back.
-  - Reports gain *Used against counted*: what uses drew of each item against what stocktakes found missing. Cost of goods counts *supplies used up* on a line of its own, as a tax return does.
-  - A lot's trace and a recall follow stock into what used it up, and the recall PDF lists it.
-  - The esthetics setup calls a kit a treatment kit, and starts with one for each of eight common treatments, from a classic facial to a lash lift and tint. Each uses nothing until you list what it uses.
-  - An AI assistant can add kits, and preview and record what was used.
-- **Better dashboard widgets.** *Supplies to check* (formerly *Expiring soon*) can show the materials whose safety data sheet is missing or due for review instead, chosen when the tile is placed. A widget for making or selling things says so when that's turned off, rather than drawing nothing.
-- **Opened lots.** Hoard counts lots, not bottles, so opening one bottle of six keeps it apart from the rest.
-  - *Open a lot* on an item's page or a lot's page moves what you opened into a lot of its own, with the same number and the day it was opened. It's marked *Opened* on its item's page and its own, and links back to the lot it came from.
-  - Say how long a material, base or product keeps once opened, in days, weeks or months. An opened lot then expires that long after it's opened, or on the lot's own expiry if that's sooner, so it's flagged *Expires soon* and *Expired* by its own date.
-  - What's used is taken from an opened lot before anything still sealed; a shipment takes sealed lots first.
-  - A trace and a recall follow stock into the lots opened from it.
-  - Undo an opening from the opened lot's page while nothing has been used from it yet.
-  - An AI assistant can open a lot too.
-- **Safety data sheets.**
-  - Say which materials need one: per category in Settings › Categories, or on a material.
-  - Link a material's sheet from Initiative's files, with the date it was revised, in the *Safety data sheets* section of its page. A new *Chemical* type shape puts that section first and hides what an ingredient declares.
-  - Stock › Safety data sheets is the binder: every material that needs a sheet or has one, its sheets, and where it's kept. It flags a material with no sheet, and a sheet due for review once Settings › Safety data sheet reviews says how many years to allow. Print it as your binder's index.
-  - Receiving a material that needs a sheet and has none asks for one.
-  - The esthetics setup's peels, lash and brow, and disinfection categories need sheets, and its Chemical type takes the new shape.
-- **A starting setup for esthetics and skin care,** the first for a business that uses up supplies rather than making things. It turns off making and selling. It starts with back-bar, chemical and disposable types; categories from cleansers to sharps, each warning before its lots expire (30 days for lash and brow, 90 for wax); hazard details on materials (signal word, pictograms, first aid, storage, protective equipment); waste reasons such as *Used in a treatment*; and a hold reason for a client's reaction.
-- **Turn off what your business doesn't do.** Settings › What Hoard is for has two switches. *Making things* hides recipes, production runs and bases. *Selling things* hides products, orders and stores. What was recorded stays, ready if you turn it back on. While one is off, Hoard refuses changes to what it hides, and auto-manufacture makes nothing. Making stays on while a run is in progress, and selling while a store is connected. Initiative still lists the Production and Orders pages; opened, they say they aren't used here. Hoard's own bar, at its own address, leaves them out.
-- **Warnings before stock expires.** A lot is flagged *Expires soon* on its item's page and its own a set number of days before its expiry, and *Expired* once it has passed. Set the days in Settings › Expiring soon (30 until changed), per category in Settings › Categories, or on a material, base or product. Each day Hoard tells Initiative about each lot that has come to expire soon or has expired, once, as the events *Lot expiring soon* and *Lot expired*, so an automation can make a task or send a message; a lot on hold is left out. The Stock overview dashboard lists what expires soon. Lots that had already expired before this release aren't announced.
-- **Count stocktakes by lot.** Starting a stocktake, choose to count each item, every lot (a full count), or some lots (a spot check). Counting lots, each lot at the location is a row of its own, and so is an item's stock in no lot; a count adjusts that lot. Scan to count finds the row a label counts, and adds a lot found while counting. Finishing a full count sets the lots of a counted item that weren't counted to nothing.
-- **Open Hoard at its own address.** Go to Hoard's address in any browser and sign in with your Initiative account, then choose the initiative to open it in. A bar along the top lists Hoard's pages and lets you switch place or sign out. Signing out of Initiative, or losing access there, signs you out of Hoard too. Deployments set a new secret, `HOARD_SEALING_KEY`; without it, Hoard opens only inside Initiative, as before.
-- **GTINs on materials, bases and products.** Record the barcode number on what you buy or sell (a UPC, EAN or GTIN-14) beside its SKU, and search finds it by either. A product's variations each have their own, listed on the product's page. A layout that leaves the GTIN out also leaves it out of the item's form, so a business that doesn't use GTINs never sees the field.
-- **Handheld scanners work too.** A USB or Bluetooth scanner in keyboard mode, a phone's included, scans wherever a Scan button would: into the open receive dialog, onto a run's inputs, onto an order's first shipment still to ship, and otherwise into search. Scanning into a text field types there, as before.
-- **Scan when receiving and making.** Receiving a purchase line, Scan the label fills its lot number and expiry from the supplier's label, refuses a label of another item, and offers to remember a GTIN no item has yet as the line's item's. On a run, Scan an input lot sets the scanned lot on its item's input line, and refuses a lot on hold.
-- **Scan lots onto a shipment.** On a pending shipment, Scan a lot reads a case's label and places its lot on that item's line, marked scanned. A lot holding less than the line takes what it holds and leaves the rest for another scan, and Hoard says when a scanned lot isn't the one it would ship first. Each category now says how its lots are chosen when shipping, in Settings › Categories: by hand, with a warning when one is chosen by hand, or only by scanning, where only admins can choose a lot by hand and a shipment won't ship until every line's lot is scanned.
-- **Scan with the camera.** Hoard's Android app scans barcodes and GS1 labels with Google's scanner, and Chrome on Android does too, from the Scan button in the search field.
-- **Scan a barcode into search.** A GS1 label (GS1-128, DataMatrix or a GS1 QR code), a retail barcode (UPC, EAN) or one of your own codes opens what it names: the lot, when it names one, else the item. A lot number now opens the lot even where its run or hold shares the number.
-- **Connect an AI assistant to Hoard.** Add Hoard's address followed by `/api/v1/mcp` to an assistant that supports MCP, such as a coding assistant on your computer. It opens your browser so you can sign in with your Initiative account and choose the initiative. The assistant can then look up stock, lots, runs, purchases, orders and reports, and add or edit materials, products, recipes, purchases, runs, orders and stock counts, as you. It sees and changes only what you can, and nothing it does deletes anything. Only an assistant running on your own computer can sign in. Deployments that offer sign-in at Hoard's own address offer this too.
-- **Edit the catalogue in a spreadsheet.** Export materials, bases, products and recipes from Reports › Export, edit them, and bring them back in Settings › Import › Import Hoard spreadsheets. The check lists each change, field by field, and any problems before anything is written. A column you leave out stays as it is, and nothing is deleted.
-- **A counter field's look.** A counter field added from a layout asks how it is drawn: a number, a bar or a clock, as in Initiative.
+- **Open Hoard at its own address.** Sign in with your Initiative account in any browser, then choose the initiative to open it in. Signing out of Initiative, or losing access there, signs you out of Hoard too. Deployments set a new secret, `HOARD_SEALING_KEY`; without it, Hoard opens only inside Initiative, as before.
+- **Connect an AI assistant to Hoard.** Add Hoard's address followed by `/api/v1/mcp` to an assistant on your computer that supports MCP, and sign in with your Initiative account. It can look things up and add or edit stock, lots, runs, purchases, orders and the catalogue, as you. It sees and changes only what you can, and deletes nothing.
+- **Scanning.** A barcode or GS1 label scanned into search opens the lot or item it names. Scan a supplier's label when receiving, an input lot onto a run, and lots onto a shipment; a category can require a shipment's lots to be scanned. Hoard's Android app and Chrome on Android scan with the camera, and a handheld scanner in keyboard mode works wherever a Scan button would. Record GTINs on materials, bases, products and variations.
+- **Kits, and recording what was used up,** for work that uses up supplies, such as a facial. A kit lists what one piece of work uses, and Stock › Used takes what was used out of stock, opened lots first. Turn it on in Settings › What Hoard is for. Reports gain *Used against counted*, and cost of goods counts supplies used up on its own line.
+- **Opened lots.** Open part of a lot into a lot of its own, and say how long an item keeps once opened. Opened lots are used first and expire by their own date.
+- **Warnings before stock expires.** Lots are flagged *Expires soon* and *Expired*, a number of days set in Settings, per category or per item. Hoard tells Initiative each day, as events an automation can act on.
+- **Safety data sheets.** Say which materials need one, link each sheet from Initiative's files, and print the binder from Stock › Safety data sheets, which flags a missing sheet and one due for review.
+- **Turn off what your business doesn't do.** Settings › What Hoard is for can hide making (recipes, runs and bases) or selling (products, orders and stores). What was recorded stays.
+- **A setup wizard, and a starting setup for esthetics and skin care,** with back-bar, chemical and disposable types, categories that warn before lots expire, hazard details, waste reasons, and kits for eight common treatments.
+- **Count stocktakes by lot:** count each item, every lot, or some lots as a spot check.
+- **Hoard in Initiative's backups.** A community's or an initiative's backup holds what Hoard keeps for it, and restoring the backup brings it back. A store comes back unconnected, to be connected again.
+- **Edit the catalogue in a spreadsheet.** Export materials, bases, products and recipes from Reports › Export, and bring them back in Settings › Import. Every change is listed for checking before anything is written.
+- **Dashboard widgets.** *Supplies to check* (formerly *Expiring soon*) can list missing or overdue safety data sheets, and a widget for something turned off says so. A counter field asks whether it's drawn as a number, a bar or a clock.
 
 ### Changed
 
-- **Connecting a Shopify store says how.** When you add Hoard or open its settings in Initiative, the **?** beside its name lists the steps to make your store's app in Shopify's Dev Dashboard, the permissions to give it and where to find each value. When the store turns down what you saved, the message under the form says what to fix, such as the permissions the app is missing.
-- **The catalogue exports read as spreadsheets:** categories, types, units and suppliers by name, products with their variations, and recipes with their lines. They export as CSV only.
-- **An import carries on past a row it can't write,** such as one a store refuses, and lists it when it's done.
+- **Connecting a Shopify store says how,** step by step, and a store's refusal says what to fix.
+- **The catalogue exports read as spreadsheets,** in CSV only.
+- **An import carries on past a row it can't write,** and lists it when it's done.
 
 ### Fixed
 
 - **A tile's *Days back* setting is used.** Waste by reason and Planned against actual looked back 30 days whatever a tile said.
-- **Billing's plans reach Hoard.** Hoard turned down every plan billing sent, so a community whose plan had ended could still make changes.
-- **Removing Hoard from an initiative no longer holds up its updates.** A record tracked in that initiative stopped every later update to tasks and every event for the community from going out.
-- **A small clock difference with Initiative no longer refuses its calls.**
-- **An AI assistant's slower calls are no longer cut off after five seconds.**
-
-### Security
-
-- **Hoard refuses a change that carries its cookies but didn't come from its own pages.**
-- **An AI assistant reaches only what Hoard offers it as tools.**
-- **Each call from Initiative is taken once.**
-- **Signing out or renewing a sign-in can't leave a second sign-in going.**
-- **A sign-in comes back to Hoard once.**
-- **Hoard's session cookie can be set only by Hoard's own address.**
-- **Signing in again on a phone or an AI assistant replaces only your own earlier sign-in there.**
-- **A plan billing states for one community can't be applied to another.**
+- **Billing's plans reach Hoard.** Hoard turned down every plan billing sent, so a community whose plan had ended could still make changes. A plan counts only in the community it was signed for.
 
 ## [0.4.0] - 2026-11-17
 
