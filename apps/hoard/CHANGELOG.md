@@ -6,6 +6,10 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A stock change reaches the store straight away after Hoard restarts.** It waited for Hoard to finish checking every community's stores first.
+
 ## [0.5.0] - 2026-12-02
 
 ### Added

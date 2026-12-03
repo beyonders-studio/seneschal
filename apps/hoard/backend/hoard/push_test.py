@@ -542,7 +542,7 @@ async def test_a_push_to_a_cleared_store_is_given_up(
     assert shop.pushes == []
 
 
-async def test_a_committed_change_is_pushed_by_the_worker(
+async def test_a_committed_change_is_pushed_without_waiting_for_the_sweep(
     db: WriteSession,
     plugin,
     serving_database,
@@ -551,7 +551,24 @@ async def test_a_committed_change_is_pushed_by_the_worker(
     shop_location,
     chai,
     lot,
+    monkeypatch: pytest.MonkeyPatch,
 ):
+    # The worker's first sweep is 40 slow organizations ahead of this one:
+    # 20 seconds, twice what _until waits.
+    others = set(range(-40, 0))
+    send = push.send
+
+    async def working(_db: object) -> set[int]:
+        return {*others, db.organization_id}
+
+    async def slow_send(plugin: Plugin, organization_id: int) -> None:
+        if organization_id in others:
+            await asyncio.sleep(0.5)
+        else:
+            await send(plugin, organization_id)
+
+    monkeypatch.setattr(organizations, "working", working)
+    monkeypatch.setattr(push, "send", slow_send)
     await db.commit()
     pushing = asyncio.create_task(push.push_forever(plugin, sweep_seconds=3600))
     try:
