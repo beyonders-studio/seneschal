@@ -32,4 +32,15 @@ describe("JobProgress", () => {
       "This didn't finish. Try again in a moment."
     );
   });
+
+  it("shows what the store said of a failure, and says a job is trying again", async () => {
+    const error = "STORE_SCOPES_MISSING: Access denied for locations field.";
+    const { unmount } = render(<JobProgress job={buildJob({ state: "failed", error })} />);
+    await screen.findByText("The store's app is missing permissions Hoard needs.");
+    screen.getByText("Details: Access denied for locations field.");
+    unmount();
+    render(<JobProgress job={buildJob({ state: "queued", error, attempts: 1 })} />);
+    await screen.findByText("The last try didn't work. Trying again shortly…");
+    screen.getByText("Details: Access denied for locations field.");
+  });
 });

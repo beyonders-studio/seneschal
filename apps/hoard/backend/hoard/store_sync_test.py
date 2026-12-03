@@ -384,11 +384,12 @@ async def test_a_failed_sync_leaves_the_store_pending_with_its_error(
     client,
     sign_in,
 ):
-    shop.refuse = ConnectError.STORE_UNREACHABLE
+    shop.refuse, shop.refuse_detail = ConnectError.STORE_SCOPES_MISSING, "Access denied"
 
     job = await sync_store()
 
-    assert (job.state, job.error) == (JobState.FAILED, "STORE_UNREACHABLE")
+    # What the store said is kept beside the code.
+    assert (job.state, job.error) == (JobState.FAILED, "STORE_SCOPES_MISSING: Access denied")
     await sign_in(client)
     [read] = (await client.get("/api/v1/stores")).json()
     assert (read["state"], read["imported_at"], read["sync_job_id"]) == ("pending", None, job.id)
