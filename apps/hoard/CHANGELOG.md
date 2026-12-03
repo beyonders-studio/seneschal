@@ -6,6 +6,8 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
 ### Added
 
 - **The Stocksmith import brings your bases' stock.** Add Stocksmith's components export beside the others. Each base takes its unit, category, description and low stock limit from it, and is made even without a recipe. With a day chosen, its stock on hand starts at the main location, at what a unit of its latest batch cost. A base Stocksmith shows below nothing starts empty.
