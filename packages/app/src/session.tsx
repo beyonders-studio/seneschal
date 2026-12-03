@@ -382,7 +382,7 @@ function ServerChoice({ app, onChosen }: { app: AppIdentity; onChosen: (origin: 
   };
 
   return (
-    <div className="mx-auto flex min-h-full max-w-sm flex-col justify-center gap-4 p-6">
+    <div className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-4 p-6">
       <h1 className="text-xl font-semibold">{t("server.title", { app: app.name })}</h1>
       <p className="text-muted-foreground">{t("server.body", { app: app.name })}</p>
       <Button disabled={checking} onClick={() => void connect(phone.cloudOrigin)}>

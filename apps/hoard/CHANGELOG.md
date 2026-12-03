@@ -6,6 +6,10 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Opening a menu or a list to pick from keeps your place.** On a long page, such as Settings, it scrolled you back to the top.
+
 ## [0.5.0] - 2026-12-02
 
 ### Added

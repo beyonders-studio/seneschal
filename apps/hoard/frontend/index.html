@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="h-full">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,8 +7,11 @@
     <script src="/theme-boot.js"></script>
     <title>Hoard</title>
   </head>
-  <body class="h-full">
-    <div id="root" class="h-full"></div>
+  <!-- No full height on the body: the kit makes it a container, so a body
+       capped at the window's height loses the page's scroll position whenever
+       a menu locks scrolling. -->
+  <body>
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
