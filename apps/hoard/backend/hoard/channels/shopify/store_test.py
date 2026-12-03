@@ -91,7 +91,8 @@ async def test_check_names_the_permissions_missing():
         await shop.connector().check()
     assert refused.value.code is ConnectError.STORE_SCOPES_MISSING
     assert refused.value.detail == (
-        "read_customers, read_metaobjects, read_orders, write_files, write_inventory, "
+        "read_customers, read_metaobject_definitions, read_metaobjects, read_orders, "
+        "write_files, write_inventory, "
         "write_publications"
     )
     # Writing a resource covers reading it.
@@ -980,6 +981,36 @@ async def test_fields_are_read_with_the_entries_they_pick_from():
         ),
     ]
     assert shop.variables("HoardFieldEntries")[0]["id"] == "gid://def/1"
+
+
+async def test_a_reference_fields_entries_need_its_definition_readable():
+    shop = FakeShop(scopes=[s for s in REQUIRED_SCOPES if s != "read_metaobject_definitions"])
+    shop.answer(
+        "HoardFieldDefinitions",
+        lambda variables: {
+            "metafieldDefinitions": _page(
+                []
+                if variables["ownerType"] == "PRODUCTVARIANT"
+                else [
+                    {
+                        "name": "Tea variety",
+                        "namespace": "custom",
+                        "key": "tea_variety",
+                        "type": {"name": "metaobject_reference"},
+                        "validations": [
+                            {"name": "metaobject_definition_id", "value": "gid://def/1"}
+                        ],
+                    }
+                ]
+            )
+        },
+    )
+
+    with pytest.raises(ConnectRefused) as refused:
+        await shop.connector().fields()
+
+    assert refused.value.code is ConnectError.STORE_SCOPES_MISSING
+    assert refused.value.detail == "read_metaobject_definitions"
 
 
 async def test_every_products_field_values_are_read_in_one_bulk_query():

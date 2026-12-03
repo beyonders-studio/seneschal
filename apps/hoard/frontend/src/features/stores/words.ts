@@ -13,11 +13,17 @@ export function useStoreName(): (store: {
 }
 
 /** A reason a store or a push keeps, `CODE` or `CODE: detail`, in the reader's
- *  words; one Hoard has no words for reads as it is kept. */
+ *  words (`errors.CODE_named` where there is a detail); one Hoard has no words
+ *  for reads as it is kept. */
 export function useStoreReason(): (kept: string) => string {
   const { t } = useTranslation("stores");
   return (kept) => {
-    const [code, ...detail] = kept.split(": ");
-    return t(`errors.${code}`, { detail: detail.join(": "), defaultValue: kept });
+    const [code, ...rest] = kept.split(": ");
+    const detail = rest.join(": ");
+    return t(`errors.${code}`, {
+      detail,
+      context: detail ? "named" : undefined,
+      defaultValue: kept,
+    });
   };
 }
