@@ -9,6 +9,18 @@ All notable changes to Hoard are recorded here. The format follows
 ### Fixed
 
 - **A stock change reaches the store straight away after Hoard restarts.** It waited for Hoard to finish checking every community's stores first.
+- 
+## [0.5.1] - 2026-12-02
+
+### Changed
+
+- **Shopify's fields start left out.** The sync guide now picks only what Hoard already has for a field: your allergens, your ingredient list, or a property with the same name. Choose **A new property** for each other field you want in Hoard.
+
+### Fixed
+
+- **Opening a menu or a list to pick from keeps your place.** On a long page, such as Settings, it scrolled you back to the top.
+- **Category fields can become properties.** Fields that pick from a list, such as Shopify's category fields, offered only **Leave it out**, because Hoard couldn't read the list's entries. Hoard now asks the store's app for the `read_metaobject_definitions` permission. Until the app has it, the store's fields page says a permission is missing.
+- A missing permission no longer shows as `{{detail}}` on the stores page.
 
 ## [0.5.0] - 2026-12-02
 

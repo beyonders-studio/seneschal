@@ -8,11 +8,14 @@ it fills in Hoard (:class:`~hoard.records.StoreFieldMapping`).
    are mostly Hoard's allergen names; Hoard's ingredient list, for a field
    named "Ingredients".
 2. A product property with the field's name and the type its values take.
-3. A new product property of that type (:func:`property_type`): text,
-   number, true-or-false, date, date-and-time and address fields take their
-   own type; a field picking from a fixed list, as category metafields do,
-   and a list of text, a select or a multi-select of the entries' names.
-4. Nothing: the field is left out.
+3. Nothing: the field is left out. A store defines many fields Hoard has no
+   use for, so a new property is only ever chosen by hand.
+
+**A new property** takes the type the field's values take
+(:func:`property_type`): text, number, true-or-false, date, date-and-time
+and address fields take their own type; a field picking from a fixed list,
+as category metafields do, and a list of text, a select or a multi-select of
+the entries' names.
 
 Each of an allergens field's values is paired with a Hoard allergen by name
 (:func:`pair_allergens`); a value nothing pairs with waits to be paired by
@@ -274,7 +277,7 @@ def suggest(
             store_field, FieldTarget.PROPERTY, definition
         ):
             return choice(FieldTarget.PROPERTY, definition.id)
-    return choice(FieldTarget.PROPERTY)
+    return None
 
 
 def check(

@@ -78,11 +78,11 @@ def test_allergens_are_suggested_by_name_or_by_values():
         None,
         {"gid://m/1": "milk", "gid://m/2": "tree_nuts", "gid://m/3": None},
     )
-    # A field whose entries are mostly not allergens is a property.
+    # A field whose entries are mostly not allergens is not.
     colors = _field(
         "Color", "list.metaobject_reference", **{"gid://c/1": "Red", "gid://c/2": "Milk white"}
     )
-    assert _suggested(colors) == (FieldTarget.PROPERTY, None, {})
+    assert _suggested(colors) is None
 
 
 def test_the_ingredient_list_is_suggested_by_name():
@@ -100,12 +100,8 @@ def test_an_existing_property_of_the_same_name_and_type_is_suggested():
         7,
         {},
     )
-    # One of another type is not: a new one is.
-    assert _suggested(_field("Origin", "number_integer"), origin) == (
-        FieldTarget.PROPERTY,
-        None,
-        {},
-    )
+    # One of another type is not.
+    assert _suggested(_field("Origin", "number_integer"), origin) is None
 
 
 @pytest.mark.parametrize(
@@ -128,10 +124,11 @@ def test_an_existing_property_of_the_same_name_and_type_is_suggested():
 def test_a_new_property_takes_the_type_the_values_take(kind, choices, expected):
     store_field = _field("Leaf", kind, **choices)
     assert store_fields.property_type(store_field) is expected
-    assert _suggested(store_field) == (FieldTarget.PROPERTY, None, {})
 
 
 def test_a_field_nothing_holds_is_left_out():
+    # A new property is chosen by hand, never suggested.
+    assert _suggested(_field("Origin", "single_line_text_field")) is None
     assert _suggested(_field("Weight", "weight")) is None
     assert _suggested(_field("Picture", "file_reference")) is None
     # A variant's field fills no product property.
@@ -435,7 +432,7 @@ async def test_a_field_mapped_later_is_read_in_as_a_job(
 
     listed = (await client.get(f"/api/v1/stores/{synced.id}/fields")).json()
     grade = next(row for row in listed if row["handle"] == "custom.grade")
-    assert (grade["suggested"]["target"], grade["mapped"]) == ("property", None)
+    assert (grade["suggested"], grade["mapped"], grade["property_type"]) == (None, None, "text")
     answer = await client.put(
         f"/api/v1/stores/{synced.id}/fields",
         json={"owner": "product", "handle": "custom.grade", "target": "property"},
