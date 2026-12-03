@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import type { ProductDetail } from "@/api/generated/hoard.schemas";
+import type { ProductDetail, StoreProductRead } from "@/api/generated/hoard.schemas";
 import { productDetail, SETTINGS, stockRow, variation } from "@/features/items/testing";
 import { SEE_COSTS } from "@/lib/permissions";
 import { openSignedIn, signedIn } from "@/testing";
@@ -33,6 +33,27 @@ const LISTED: ProductDetail = {
   store_products: [
     { store_id: 3, product_id: "p1", updated_at: "2026-11-14T09:00:00Z", channel: "shopify" },
   ],
+};
+
+/** Chai as Hoard's copy of the store holds it. */
+const IN_STORE: StoreProductRead = {
+  store_id: 3,
+  id: "p1",
+  title: "Chai",
+  description: null,
+  status: "active",
+  options: [],
+  variants: [],
+  images: [
+    { id: "img-0", url: "http://cdn.test/plain.png", alt: "Plain" },
+    { id: "img-1", url: "https://cdn.test/chai.png", alt: "A tin" },
+  ],
+  published_on: [],
+  product_type: null,
+  vendor: null,
+  tags: [],
+  updated_at: "2026-11-14T09:00:00Z",
+  listings: [],
 };
 
 const opened = {
@@ -68,6 +89,23 @@ describe("ProductPage", () => {
     expect(within(stock).getByText("Back room").closest("tr")?.textContent).toBe("LargeBack room2");
     expect(screen.queryByText("Default price")).toBeNull();
     expect(screen.queryByText("$15.00")).toBeNull();
+  });
+
+  it("shows the store's pictures of a product it sells, and takes none of Hoard's own", async () => {
+    await openSignedIn("/stock/products/7", signedIn(), {
+      ...opened,
+      "GET /api/v1/products/7": { status: 200, data: LISTED },
+      "GET /api/v1/products/7/images": { status: 200, data: [] },
+      "GET /api/v1/stores/3/products/p1": { status: 200, data: IN_STORE },
+    });
+
+    const caption = await screen.findByText(/^The store's pictures\./);
+    const pictures = within(caption.closest("figure") as HTMLElement).getAllByRole("img");
+    expect(pictures.map((picture) => picture.getAttribute("src"))).toEqual([
+      "https://cdn.test/chai.png",
+    ]);
+    expect(pictures[0].getAttribute("alt")).toBe("A tin");
+    expect(screen.queryByText(/Drop a GIF/)).toBeNull();
   });
 
   it("shows prices to a member who sees costs", async () => {

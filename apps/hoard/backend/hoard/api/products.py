@@ -87,6 +87,8 @@ class ProductError(StrEnum):
     LAST_VARIATION = "LAST_VARIATION"
     #: A synced store lists it: it is archived, or deleted in the store first.
     LISTED_IN_STORE = "LISTED_IN_STORE"
+    #: A synced store sells it, so its pictures are the store's.
+    PICTURED_BY_STORE = "PICTURED_BY_STORE"
 
 
 _READ: dict[int | str, dict[str, Any]] = {
@@ -159,10 +161,12 @@ class ProductRead(BaseModel):
     rinse_off: bool
     #: What it holds of the properties people add to products.
     properties: list[HoardPropertySummary]
-    #: Its first image's id, which reads it (``/products/{id}/images/{image_id}``).
+    #: For a product no synced store sells, its first image's id, which reads
+    #: it (``/products/{id}/images/{image_id}``).
     image_id: int | None
-    #: For a product without an image of its own, the address of the first
-    #: image a synced store shows it with, as Hoard's copy of it holds.
+    #: For a product a synced store sells, the address of the first image the
+    #: store shows it with, as Hoard's copy of it holds: its pictures are the
+    #: store's, changed in the store.
     store_image: str | None
 
 
@@ -394,34 +398,24 @@ async def _on_hand(db: AsyncSession, product_ids: Sequence[int]) -> dict[int, De
 async def _pictures(
     db: AsyncSession, product_ids: Sequence[int]
 ) -> dict[int, tuple[int | None, str | None]]:
-    """What pictures each product: its first image's id, or, for one without,
-    the first image a synced store shows it with."""
+    """What pictures each product: for one a synced store sells, the first
+    image the store shows it with, as Hoard's copy holds it; for any other,
+    its own first image's id."""
     if not product_ids:
         return {}
     pictured: dict[int, tuple[int | None, str | None]] = {}
-    own = await db.exec(
-        select(Image.product_id, Image.id)
-        .where(col(Image.product_id).in_(product_ids))
-        .order_by(col(Image.product_id), col(Image.position), col(Image.id))
-        .distinct(col(Image.product_id))
-    )
-    for product_id, image_id in own:
-        if product_id is not None:
-            pictured[product_id] = (image_id, None)
-    rest = [product_id for product_id in product_ids if product_id not in pictured]
-    if not rest:
-        return pictured
     listed = await db.exec(
         select(Variation.product_id, StoreProductCopy.images)
         .join(Listing, col(Listing.item_id) == col(Variation.id))
-        .join(
+        .join(Store, col(Store.id) == col(Listing.store_id))
+        .outerjoin(
             StoreProductCopy,
             and_(
                 col(StoreProductCopy.store_id) == col(Listing.store_id),
                 col(StoreProductCopy.product_id) == col(Listing.product_id),
             ),
         )
-        .where(col(Variation.product_id).in_(rest))
+        .where(col(Variation.product_id).in_(product_ids), col(Store.imported_at).is_not(None))
         .order_by(col(Variation.product_id), col(Variation.is_default).desc(), col(Variation.id))
     )
     for product_id, images in listed:
@@ -434,8 +428,20 @@ async def _pictures(
             ),
             None,
         )
-        if product_id not in pictured and url is not None:
+        if pictured.get(product_id, (None, None))[1] is None:
             pictured[product_id] = (None, url)
+    rest = [product_id for product_id in product_ids if product_id not in pictured]
+    if not rest:
+        return pictured
+    own = await db.exec(
+        select(Image.product_id, Image.id)
+        .where(col(Image.product_id).in_(rest))
+        .order_by(col(Image.product_id), col(Image.position), col(Image.id))
+        .distinct(col(Image.product_id))
+    )
+    for product_id, image_id in own:
+        if product_id is not None:
+            pictured[product_id] = (image_id, None)
     return pictured
 
 
@@ -892,15 +898,23 @@ async def list_product_images(
 @router.post(
     "/{product_id}/images",
     status_code=status.HTTP_201_CREATED,
-    responses={**_READ, 403: {"description": "READ_ONLY"}, **items.IMAGE_REFUSALS},
+    responses={
+        **_READ,
+        403: {"description": "READ_ONLY"},
+        409: {"description": "PICTURED_BY_STORE"},
+        **items.IMAGE_REFUSALS,
+    },
     openapi_extra=items.IMAGE_BODY,
 )
 async def create_product_image(
     product_id: int, request: Request, db: WriteSessionDep
 ) -> ProductImageRead:
-    """Add an image after a product's others. The body is the image itself,
-    sent with its own type."""
+    """Add an image after a product's others, unless a synced store sells it:
+    its pictures are then the store's. The body is the image itself, sent
+    with its own type."""
     await found(db, Product, product_id)
+    if await _listed(db, product_id):
+        raise refuse(status.HTTP_409_CONFLICT, ProductError.PICTURED_BY_STORE)
     content_type, content = await items.image_content(request)
     last = select(func.max(Image.position)).where(Image.product_id == product_id)
     position = (await db.exec(last)).one()

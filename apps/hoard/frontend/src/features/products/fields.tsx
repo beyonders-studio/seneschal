@@ -360,9 +360,7 @@ export const PRODUCTS: HoardKind<ProductRead, ProductDetail> = {
       "images",
       "catalog:products.images",
       (product) => product.id,
-      ({ item }) => (
-        <ProductImages productId={item.id} name={item.name} storeImage={item.store_image} />
-      )
+      ({ item }) => <ProductImages product={item} />
     ),
     builtin(
       "variations",

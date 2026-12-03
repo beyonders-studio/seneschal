@@ -328,7 +328,7 @@ async def test_product_images_are_kept_by_type_and_size(
     assert (await client.get(images)).json() == []
 
 
-async def test_a_product_is_pictured_by_its_own_image_or_else_its_store_s(
+async def test_a_product_a_store_sells_is_pictured_by_the_store_alone(
     client, sign_in, db: WriteSession, listed
 ):
     _, product, _ = listed
@@ -342,20 +342,31 @@ async def test_a_product_is_pictured_by_its_own_image_or_else_its_store_s(
     db.add(copy)
     await db.commit()
     await sign_in(client)
+    own = (await client.post("/api/v1/products", json={"name": "Tin"})).json()
+
+    def add_image(product_id: int):
+        return client.post(
+            f"/api/v1/products/{product_id}/images",
+            content=PNG,
+            headers={"content-type": "image/png"},
+        )
+
+    refused = await add_image(product.id)
+    image_id = (await add_image(own["id"])).json()["id"]
 
     def pictured(page: dict) -> tuple:
         return (page["image_id"], page["store_image"])
 
-    [listed_one] = (await client.get("/api/v1/products")).json()["items"]
-    assert pictured(listed_one) == (None, "https://cdn.example/chai.png")
-
-    added = await client.post(
-        f"/api/v1/products/{product.id}/images", content=PNG, headers={"content-type": "image/png"}
+    assert (refused.status_code, refused.json()) == (409, {"detail": "PICTURED_BY_STORE"})
+    shown = {
+        page["name"]: pictured(page)
+        for page in (await client.get("/api/v1/products")).json()["items"]
+    }
+    assert shown == {"Chai": (None, "https://cdn.example/chai.png"), "Tin": (image_id, None)}
+    assert pictured((await client.get(f"/api/v1/products/{product.id}")).json()) == (
+        None,
+        "https://cdn.example/chai.png",
     )
-    image_id = added.json()["id"]
-    [listed_one] = (await client.get("/api/v1/products")).json()["items"]
-    assert pictured(listed_one) == (image_id, None)
-    assert pictured((await client.get(f"/api/v1/products/{product.id}")).json()) == (image_id, None)
 
 
 def _versions(page: dict) -> list[dict]:
