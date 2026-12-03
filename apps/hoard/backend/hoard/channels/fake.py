@@ -54,8 +54,9 @@ class FakeConnector:
     account_label: str | None = "Tea House"
     signing_secret: str = "signing-secret"
     capabilities: Capabilities = CAPABILITIES
-    #: Refuse every call with this, once set.
+    #: Refuse every call with this, once set, and what the store says of it.
     refuse: ConnectError | None = None
+    refuse_detail: str | None = None
     #: The addresses webhooks are aimed at.
     subscriptions: set[str] = field(default_factory=set)
     shop_products: dict[str, StoreProduct] = field(default_factory=dict)
@@ -81,7 +82,7 @@ class FakeConnector:
 
     def _checked(self) -> None:
         if self.refuse is not None:
-            raise ConnectRefused(self.refuse)
+            raise ConnectRefused(self.refuse, self.refuse_detail)
 
     async def check(self) -> Connected:
         self._checked()

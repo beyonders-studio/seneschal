@@ -1,5 +1,7 @@
 {
   "queued": "Waiting to start",
+  "retrying": "The last try didn't work. Trying again shortly…",
+  "detail": "Details: {{detail}}",
   "running": "Working…",
   "done": "Done",
   "failed": "This didn't finish. Try again in a moment.",

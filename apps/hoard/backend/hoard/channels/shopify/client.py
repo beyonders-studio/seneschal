@@ -230,7 +230,10 @@ class ShopifyClient:
             if response.status_code == 401:
                 raise ConnectRefused(ConnectError.STORE_CREDENTIALS_REFUSED)
             if response.status_code == 403:
-                raise ConnectRefused(ConnectError.STORE_SCOPES_MISSING)
+                errors = _json(response).get("errors")
+                raise ConnectRefused(
+                    ConnectError.STORE_SCOPES_MISSING, _message(errors) if errors else None
+                )
             if response.status_code == 429 or response.status_code >= 500:
                 await self.pacer.sleep(RETRY_SECONDS * 2**attempt)
                 continue

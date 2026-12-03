@@ -413,7 +413,7 @@ async def _connector(job: JobContext, store: Store, *, synced: bool = False) -> 
     try:
         connector = await channels.connect(job.plugin, organization.community_ref, store.channel)
     except ConnectRefused as refused:
-        raise JobError(refused.code.value) from None
+        raise JobError(refused.reason) from refused
     except (InitiativeRefused, InitiativeUnavailable):
         raise JobError(PushError.INITIATIVE_UNAVAILABLE.value) from None
     if connector is None or not store.connected:
@@ -438,7 +438,7 @@ async def run(job: JobContext) -> None:
         try:
             await work(current)
         except ConnectRefused as refused:
-            raise JobError(refused.code.value) from None
+            raise JobError(refused.reason) from refused
         state["next"] = index + 1
         await job.save_checkpoint(state)
 
@@ -474,7 +474,7 @@ async def run_fields(job: JobContext) -> None:
         await job.progress(FieldsStep.SEND.value)
         await store_fields.send(session, store_id, connector, bool(job.args.get("send")))
     except ConnectRefused as refused:
-        raise JobError(refused.code.value) from None
+        raise JobError(refused.reason) from refused
 
 
 async def unsync(db: WriteSession, store: Store, connector: Connector | None, address: str) -> None:

@@ -13,7 +13,8 @@ All notable changes to Hoard are recorded here. The format follows
 ### Fixed
 
 - **A stock change reaches the store straight away after Hoard restarts.** It waited for Hoard to finish checking every community's stores first.
-- 
+- **A sync that fails says why.** The store page shows what Shopify said under the error, such as which permission a request needed, instead of only "The store's app is missing permissions Hoard needs". While a sync waits to try again, it says so rather than "Waiting to start".
+
 ## [0.5.1] - 2026-12-02
 
 ### Changed
