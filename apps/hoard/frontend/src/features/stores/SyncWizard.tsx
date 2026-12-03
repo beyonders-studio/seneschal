@@ -160,6 +160,7 @@ export function SyncWizard({
 
   return (
     <WizardDialog
+      className="sm:max-w-3xl"
       open={open}
       onOpenChange={close}
       title={t("sync.title", { channel })}

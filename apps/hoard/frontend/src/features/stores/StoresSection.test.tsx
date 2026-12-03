@@ -216,6 +216,11 @@ describe("StoresSection", () => {
     expect(within(wizard).getByRole("combobox", { name: "Weight" }).textContent).toBe(
       "Leave it out"
     );
+    // Every value shows beside its allergen: those Hoard knows by name paired.
+    expect(within(wizard).getByRole("combobox", { name: "Allergen for Milk" }).textContent).toBe(
+      "Milk"
+    );
+    within(wizard).getByText("Seeds");
     await choose("Origin", "Property: Region");
     await choose("Allergen for Seeds", "Sesame");
     fireEvent.click(within(wizard).getByRole("button", { name: "Next" }));

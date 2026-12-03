@@ -817,7 +817,14 @@ class ShopifyConnector:
 
     async def _bulk(self, query: str) -> AsyncIterator[dict[str, Any]]:
         """Each row a bulk query found."""
-        data = await self.client.query(queries.BULK_RUN, {"query": query})
+        try:
+            data = await self.client.query(queries.BULK_RUN, {"query": query})
+        except ConnectRefused as refused:
+            # Starting one is refused as access, not a permission, when the
+            # app hasn't had bulk queries turned on.
+            if refused.code is not ConnectError.STORE_SCOPES_MISSING:
+                raise
+            raise ConnectRefused(ConnectError.STORE_BULK_QUERIES_OFF, refused.detail) from refused
         payload = data.get("bulkOperationRunQuery") or {}
         user_errors(payload)
         operation_id = str((payload.get("bulkOperation") or {})["id"])

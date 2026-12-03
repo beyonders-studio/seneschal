@@ -816,6 +816,14 @@ async def test_the_history_import_reads_a_bulk_query():
     assert shop.slept == [1.0]
 
 
+async def test_a_bulk_query_refused_as_access_says_to_turn_them_on():
+    shop = FakeShop()
+    shop.statuses = [403]
+    with pytest.raises(ConnectRefused) as refused:
+        [order async for order in shop.connector().import_history()]
+    assert refused.value.code is ConnectError.STORE_BULK_QUERIES_OFF
+
+
 def _bulk(shop: FakeShop, rows: list[dict[str, Any]]) -> None:
     """Answer the next bulk query with ``rows``."""
     shop.answer(
