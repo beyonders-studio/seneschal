@@ -53,6 +53,7 @@ import {
   goToSignIn,
   renewSession,
   renewWhenEnded,
+  retryWhenRenewed,
   signInError,
 } from "./standalone";
 import { applyHostTheme } from "./theme";
@@ -98,6 +99,29 @@ const exchange = async (request: {
       await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
+};
+
+let rehanding: Promise<boolean> | null = null;
+
+/**
+ * A framed session lasts a quarter of an hour. When one has ended, ask
+ * Initiative again, which mints a fresh handoff for a page that says it's
+ * ready once more, and exchange that; one at a time, since a handoff is spent
+ * once. Answers whether the session was renewed.
+ */
+const renewFramed = (): Promise<boolean> => {
+  rehanding ??= (async () => {
+    try {
+      const { handoff_token, theme, locale } = await awaitHandoff();
+      await exchange({ handoff_token, theme, locale });
+      return true;
+    } catch {
+      return false;
+    }
+  })().finally(() => {
+    rehanding = null;
+  });
+  return rehanding;
 };
 
 type SessionState =
@@ -202,7 +226,11 @@ function FramedSession({ app, children }: { app: AppIdentity; children: ReactNod
         const { handoff_token, theme, locale } = handoff;
         await exchange({ handoff_token, theme, locale });
         const me = await auth.readMe();
-        if (!cancelled) setState({ status: "ready", me });
+        if (cancelled) return;
+        // Only once the first handoff is spent: asking for another before
+        // then would race it.
+        stops.push(retryWhenRenewed(app.client, renewFramed));
+        setState({ status: "ready", me });
       } catch {
         if (cancelled) return;
         setState({ status: "failed" });
@@ -213,7 +241,7 @@ function FramedSession({ app, children }: { app: AppIdentity; children: ReactNod
       cancelled = true;
       for (const stop of stops) stop();
     };
-  }, [app.name]);
+  }, [app.name, app.client]);
 
   return <Session state={state}>{children}</Session>;
 }

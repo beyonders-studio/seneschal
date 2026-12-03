@@ -78,20 +78,28 @@ export function forgetSignInError(): void {
 type Retried = InternalAxiosRequestConfig & { _renewed?: boolean };
 
 /**
- * Renew once when a call finds the session ended, then make the call again;
- * send the reader to sign in when it can't be renewed. Returns the undo.
+ * Renew once when a call finds the session ended, then make the call again.
+ * `renew` answers whether it renewed. Returns the undo.
  */
-export function renewWhenEnded(client: AxiosInstance): () => void {
+export function retryWhenRenewed(client: AxiosInstance, renew: () => Promise<boolean>): () => void {
   const id = client.interceptors.response.use(undefined, async (error: unknown) => {
     const config = isAxiosError(error) ? (error.config as Retried | undefined) : undefined;
     if (!unauthorized(error) || !config || config._renewed || config.url?.startsWith(AUTH)) {
       throw error;
     }
-    if ((await renewSession()) === null) {
-      goToSignIn();
-      throw error;
-    }
+    if (!(await renew())) throw error;
     return client({ ...config, _renewed: true } as Retried);
   });
   return () => client.interceptors.response.eject(id);
 }
+
+/**
+ * Renew once when a call finds the session ended, then make the call again;
+ * send the reader to sign in when it can't be renewed. Returns the undo.
+ */
+export const renewWhenEnded = (client: AxiosInstance): (() => void) =>
+  retryWhenRenewed(client, async () => {
+    if ((await renewSession()) !== null) return true;
+    goToSignIn();
+    return false;
+  });

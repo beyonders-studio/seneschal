@@ -16,6 +16,7 @@ All notable changes to Hoard are recorded here. The format follows
 - **The sync guide shows each allergen the store lists, beside the allergen it means in Hoard.** It showed only the values Hoard couldn't pair, without their names, so it looked as if nothing had matched. Check the ones Hoard paired by name, and pick the rest.
 - **Choosing allergens for a field already synced as something else pairs its values by name**, instead of leaving every one unpaired.
 - **A sync refused bulk queries says how to turn them on**, instead of saying the store's app is missing permissions.
+- **Hoard keeps working when left open in Initiative.** After a quarter of an hour, every request failed until the page was reloaded, so a long sync stopped showing its progress. Hoard now asks Initiative for a fresh sign-in and carries on.
 
 ## [0.5.2] - 2026-12-03
 
