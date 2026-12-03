@@ -1,35 +1,41 @@
-import { createFileRoute, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { HoardPage } from "@/components/HoardPage";
+import { SectionNav } from "@/components/SectionNav";
 import { type Feature, useFeatures } from "@/lib/features";
-import { Tabs, TabsBar, TabsTrigger } from "@/ui/tabs";
 
-/** Each of Stock's tabs, and the page it opens. */
-const TABS = {
+/** Each of Stock's sections, and the page it opens. */
+const SECTIONS = {
   materials: "/stock/materials",
   bases: "/stock/bases",
   products: "/stock/products",
   kits: "/stock/kits",
-  uses: "/stock/uses",
   purchases: "/stock/purchases",
+  uses: "/stock/uses",
   adjustments: "/stock/adjustments",
   stocktakes: "/stock/stocktakes",
   sds: "/stock/sds",
   recall: "/stock/recall",
 } as const;
 
-type Tab = keyof typeof TABS;
+type Section = keyof typeof SECTIONS;
 
-const isTab = (value: string): value is Tab => value in TABS;
+/** Stock's sections in groups: what is kept, what moves it, and what keeps
+ *  it safe. */
+const GROUPS: { label: string; sections: Section[] }[] = [
+  { label: "items", sections: ["materials", "bases", "products", "kits"] },
+  { label: "changes", sections: ["purchases", "uses", "adjustments", "stocktakes"] },
+  { label: "safety", sections: ["sds", "recall"] },
+];
 
-/** Stock, opened inside an initiative: a tab for each kind of record. */
+/** Stock, opened inside an initiative: a section for each kind of record. */
 export const Route = createFileRoute("/stock")({ component: StockPage });
 
-/** The tabs an organization has turned off: bases while it doesn't make
+/** The sections an organization has turned off: bases while it doesn't make
  *  things, products while it doesn't sell them, and kits and what was used
  *  while it doesn't record use by kit. */
-const OFF: Partial<Record<Tab, Feature>> = {
+const OFF: Partial<Record<Section, Feature>> = {
   bases: "making",
   products: "selling",
   kits: "kits",
@@ -38,29 +44,30 @@ const OFF: Partial<Record<Tab, Feature>> = {
 
 function StockPage() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const features = useFeatures();
-  const shown = (Object.keys(TABS) as Tab[]).filter((name) => {
+  const shown = (name: Section) => {
     const feature = OFF[name];
     return feature === undefined || features[feature];
-  });
-  const tab = useLocation({ select: (location) => location.pathname.split("/")[2] ?? "" });
+  };
+  const current = useLocation({ select: (location) => location.pathname.split("/")[2] ?? "" });
   return (
-    <HoardPage title={t("stock.title")}>
-      <Tabs
-        value={tab}
-        onValueChange={(value) => {
-          if (isTab(value)) void navigate({ to: TABS[value] });
-        }}
-      >
-        <TabsBar aria-label={t("stock.tabs")}>
-          {shown.map((name) => (
-            <TabsTrigger key={name} value={name}>
-              {t(`stock.${name}`)}
-            </TabsTrigger>
-          ))}
-        </TabsBar>
-      </Tabs>
+    <HoardPage
+      title={t("stock.title")}
+      nav={
+        <SectionNav
+          label={t("stock.tabs")}
+          current={current}
+          groups={GROUPS.map((group) => ({
+            label: t(`stock.groups.${group.label}`),
+            sections: group.sections.filter(shown).map((name) => ({
+              id: name,
+              to: SECTIONS[name],
+              label: t(`stock.${name}`),
+            })),
+          }))}
+        />
+      }
+    >
       <Outlet />
     </HoardPage>
   );

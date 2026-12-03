@@ -98,14 +98,14 @@ const USE: UseRead = {
 };
 
 describe("kits", () => {
-  it("are tabs of Stock only while use is recorded by kit", async () => {
+  it("are sections of Stock only while use is recorded by kit", async () => {
     await openSignedIn("/stock/materials", signedIn(), {
       ...SETTINGS,
       "GET /api/v1/materials": { status: 200, data: { items: [], total: 0 } },
     });
-    const tabs = await screen.findByRole("tablist", { name: "Stock records" });
-    await within(tabs).findByRole("tab", { name: "Materials" });
-    expect(within(tabs).queryByRole("tab", { name: "Kits" })).toBeNull();
+    const sections = await screen.findByRole("navigation", { name: "Stock records" });
+    await within(sections).findByRole("link", { name: "Materials" });
+    expect(within(sections).queryByRole("link", { name: "Kits" })).toBeNull();
   });
 
   it("list what each uses and costs, and a new one is added", async () => {
@@ -122,8 +122,8 @@ describe("kits", () => {
       "GET /api/v1/uses?kit_id=8&limit=10": { status: 200, data: { items: [], total: 0 } },
     });
 
-    const tabs = await screen.findByRole("tablist", { name: "Stock records" });
-    within(tabs).getByRole("tab", { name: "Used" });
+    const sections = await screen.findByRole("navigation", { name: "Stock records" });
+    within(sections).getByRole("link", { name: "Used" });
     const row = (await screen.findByRole("link", { name: "Brazilian wax" })).closest("tr");
     within(row as HTMLElement).getByText("2 items");
     within(row as HTMLElement).getByText("Incomplete");

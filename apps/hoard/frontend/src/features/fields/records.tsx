@@ -31,12 +31,15 @@ import {
 import { useListSettingsTypes } from "@/api/generated/settings/settings";
 import { toast } from "@/components/Toaster";
 import { useInitiativeFiles } from "@/features/documents/files";
+import { FACT_ROWS } from "@/features/items/ItemHeader";
 import { useSettingsNames } from "@/features/settings/names";
 import { errorMessage } from "@/lib/errors";
 import { useIsAdmin, useSeesCosts } from "@/lib/permissions";
 import { useSession } from "@/session";
 import { Button } from "@/ui/button";
+import { DataTable } from "@/ui/data-table";
 import { Dialog, DialogContent, DialogTitle } from "@/ui/dialog";
+import { fieldColumn } from "@/ui/layouts/columns";
 import { type DetailKind, DetailLayoutView, type ItemHome } from "@/ui/layouts/DetailLayoutView";
 import {
   type DetailLayoutSpec,
@@ -67,10 +70,12 @@ import {
 } from "@/ui/layouts/fields";
 import { type EditableDetail, type EditableLists, LayoutEditor } from "@/ui/layouts/LayoutEditor";
 import type { LayoutSet, SaveLayouts } from "@/ui/layouts/layoutSet";
-import type { LayoutNode, Parts } from "@/ui/layouts/tree";
+import { Section } from "@/ui/layouts/section";
+import { type LayoutContext, type LayoutNode, type Parts, renderNode } from "@/ui/layouts/tree";
+import type { AppColumnDef } from "@/ui/lib/table";
+import { cn } from "@/ui/lib/utils";
 import type { Member, MemberId } from "@/ui/member-picker";
 import { listedValue, type PropertyDefinition } from "@/ui/properties/propertyHelpers";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 /** Where the words of Hoard's fields are. */
 const NAMESPACES = ["fields", "catalog", "hoard", "layouts", "recipes", "declarations"] as const;
@@ -110,12 +115,16 @@ export interface HoardKind<R extends HoardRecord, I extends R = R> {
 
 type Regions = Record<Region, LayoutNode[]>;
 
-/** `regions` without the fields `hidden` names, wherever they are placed. */
+/** `regions` without the fields `hidden` names, wherever they are placed,
+ *  and without a group that held nothing else. */
 export const without = (regions: Regions, hidden: readonly string[]): Regions => {
   const kept = (nodes: LayoutNode[]): LayoutNode[] =>
-    nodes
-      .filter((node) => node.type !== "field" || !hidden.includes(String(node.props?.field)))
-      .map((node) => (node.children ? { ...node, children: kept(node.children) } : node));
+    nodes.flatMap((node) => {
+      if (node.type === "field" && hidden.includes(String(node.props?.field))) return [];
+      if (!node.children?.length) return [node];
+      const children = kept(node.children);
+      return children.length ? [{ ...node, children }] : [];
+    });
   return { header: kept(regions.header), main: kept(regions.main), side: kept(regions.side) };
 };
 
@@ -314,8 +323,8 @@ const treeRegions = (tree: LayoutNode): StoredRegions => ({
   side: tree.children?.[2]?.children ?? [],
 });
 
-/** The rows of a kind's table: each record, its `columns` in order. While
- *  the table is laid out, each column is marked for the editor. */
+/** The kit's table of a kind's records: each record, its `columns` in
+ *  order. While the table is laid out, each column is marked for the editor. */
 function Rows<I extends HoardRecord>({
   items,
   columns,
@@ -329,51 +338,36 @@ function Rows<I extends HoardRecord>({
   env: LayoutEnv<I>;
   laidOut?: boolean;
 }) {
-  const shown = columns.flatMap((id) => fields.get(id) ?? []);
-  const mark = (field: FieldDef<I>, children: ReactNode) =>
-    laidOut ? (
-      <div className="contents" data-layout-node={`column:${field.id}`}>
-        <div>{children}</div>
-      </div>
-    ) : (
-      children
-    );
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          {shown.map((field) => (
-            <TableHead key={field.id}>
-              {mark(field, field.source === "builtin" ? env.t(field.label) : field.label)}
-            </TableHead>
-          ))}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {items.map((item) => (
-          <TableRow key={item.id}>
-            {shown.map((field) => {
-              const Draw = fieldRenderer(field);
-              return (
-                <TableCell key={field.id}>
-                  {mark(
-                    field,
-                    <Draw
-                      value={field.value(item)}
-                      item={item}
-                      field={field}
-                      variant="cell"
-                      env={env}
-                    />
-                  )}
-                </TableCell>
-              );
-            })}
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+  const shown = useMemo(
+    () =>
+      columns.flatMap((id): AppColumnDef<I>[] => {
+        const field = fields.get(id);
+        if (!field) return [];
+        if (!laidOut) return [fieldColumn(field, env)];
+        const mark = (children: ReactNode) => (
+          <div className="contents" data-layout-node={`column:${field.id}`}>
+            <div>{children}</div>
+          </div>
+        );
+        const Draw = fieldRenderer(field);
+        const column = fieldColumn(field, env, {
+          cell: ({ row }) =>
+            mark(
+              <Draw
+                value={field.value(row.original)}
+                item={row.original}
+                field={field}
+                variant="cell"
+                env={env}
+              />
+            ),
+        });
+        const label = field.source === "builtin" ? env.t(field.label) : field.label;
+        return [{ ...column, header: () => mark(label) } as AppColumnDef<I>];
+      }),
+    [columns, fields, env, laidOut]
   );
+  return <DataTable columns={shown} data={items} getRowId={(item) => String(item.id)} />;
 }
 
 /** A kind's records in its table, its columns as its layout says. */
@@ -401,6 +395,63 @@ export function RecordTable<R extends HoardRecord, I extends R>({
   );
 }
 
+/** The fields of Hoard's pages that hold a table, a list or a passage: in a
+ *  section they take a whole row. */
+const WIDE: ReadonlySet<string> = new Set([
+  "notes",
+  "picture",
+  "images",
+  "glance",
+  "profit",
+  "pricing",
+  "variations",
+  "recipe",
+  "auto_manufacture",
+  "stock",
+  "lots",
+  "usage",
+  "used_in",
+  "declarations",
+  "runs",
+  "orders",
+  "purchases",
+  "adjustments",
+  "stocktakes",
+  "documents",
+  "stores",
+  "sds",
+  "hold",
+  "trace",
+]);
+
+/** Whether a part of a section takes a place in its rows: a field that
+ *  holds one value, as a property's does. */
+const inRow = (node: LayoutNode) => node.type === "field" && !WIDE.has(String(node.props?.field));
+
+/** A section of a record's page: its fields in rows, as many to a row as
+ *  fit, and anything wider across a row of its own. A field that holds
+ *  nothing takes no place. */
+const section = <I,>(node: LayoutNode, item: I, view: LayoutContext<I>, parts: Parts<I>) => (
+  <Section
+    title={typeof node.props?.title === "string" ? node.props.title : undefined}
+    collapsed={node.props?.collapsed === true}
+  >
+    <div className={FACT_ROWS}>
+      {node.children?.map((child, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: keyed by place, as a tree is fixed for the life of a view
+        <div key={index} className={cn("min-w-0 empty:hidden", !inRow(child) && "col-span-full")}>
+          {renderNode(child, item, view, parts)}
+        </div>
+      ))}
+      {view.editing && !node.children?.length && (
+        <div className="col-span-full flex min-h-10 items-center justify-center rounded-md border border-dashed px-2 text-center text-xs text-muted-foreground">
+          {view.env.t("layouts:emptyGroup")}
+        </div>
+      )}
+    </div>
+  </Section>
+);
+
 /** Where a record shown on its page lives: how its values are saved, whether
  *  they can be changed, and what can be done with it. */
 type Home<I> = ItemHome<I, never>;
@@ -421,7 +472,7 @@ function detailOf<R extends HoardRecord, I extends R>(
     fields: (definitions, added) => fieldMap(pageFields(of), definitions, added),
     namespaces: NAMESPACES,
     editors: {},
-    parts: of.parts,
+    parts: { section, ...of.parts },
     home: (_item, home) => home,
     useExtension: () => {
       const properties = usePropertyEnv(of.kind);

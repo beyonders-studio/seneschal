@@ -197,7 +197,7 @@ export function SearchField() {
           id={listId}
           role="listbox"
           aria-label={t("field.suggestions")}
-          className="absolute top-full right-0 left-0 z-50 mt-1 max-h-96 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+          className="absolute top-full left-0 z-50 mt-1 max-h-96 w-96 max-w-[90vw] min-w-full overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
         >
           {shown.length === 0 && !suggestions.isFetching && (
             <p className="px-2 py-1.5 text-sm text-muted-foreground">{t("field.nothing")}</p>

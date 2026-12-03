@@ -2,13 +2,19 @@ import { useTranslation } from "react-i18next";
 
 import { numberFormat } from "@/ui/lib/intl";
 
-/** The most places a quantity is shown to: as many as Hoard keeps. */
-const PLACES = 6;
+/** How a quantity is shown: to two places, or to three figures where that
+ *  says more, so a small amount isn't shown as none. Hoard keeps six places;
+ *  a reader counting stock needs no more than this. */
+export const QUANTITY_SHOWN: Intl.NumberFormatOptions = {
+  maximumFractionDigits: 2,
+  maximumSignificantDigits: 3,
+  roundingPriority: "morePrecision",
+};
 
 /** Formats a quantity, an exact decimal as the API sends it, in the reader's language. */
 export function useQuantity(): (amount: string) => string {
   const { i18n } = useTranslation();
-  const format = numberFormat(i18n.resolvedLanguage, { maximumFractionDigits: PLACES });
+  const format = numberFormat(i18n.resolvedLanguage, QUANTITY_SHOWN);
   return (amount) => format.format(amount as Intl.StringNumericLiteral);
 }
 

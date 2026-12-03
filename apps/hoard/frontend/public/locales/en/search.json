@@ -1,7 +1,7 @@
 {
   "field": {
     "label": "Search Hoard",
-    "placeholder": "Search records, codes and lot numbers (Ctrl K)",
+    "placeholder": "Search everything (Ctrl K)",
     "suggestions": "Suggestions",
     "exact": "Exact code",
     "nothing": "No suggestions. Press Enter to search everything.",

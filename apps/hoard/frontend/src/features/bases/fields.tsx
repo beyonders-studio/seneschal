@@ -41,8 +41,13 @@ const OnHand = ({ item }: Shown) => {
 
 const LowStockLimit = ({ item }: Shown) => {
   const quantity = useQuantity();
+  const unit = useSettingsNames().unit(item.tracking_unit_id);
   return (
-    item.low_stock_limit && <span className="tabular-nums">{quantity(item.low_stock_limit)}</span>
+    item.low_stock_limit && (
+      <span className="tabular-nums">
+        {quantity(item.low_stock_limit)} {unit}
+      </span>
+    )
   );
 };
 
@@ -121,7 +126,10 @@ const Usage = ({ item }: { item: BaseDetail }) => (
 
 const field = (id: string) => ({ type: "field", props: { field: id } });
 
-/** A base's page, as the Base shape draws it. */
+/** A base's page, as the Base shape draws it: its figures and facts lead;
+ *  the main column holds its recipe and the tables of its stock and what
+ *  changed it, and the side what is short: its picture, notes, usage and
+ *  documents. On one column the two interleave by `order`. */
 const BASE = {
   header: [],
   main: [
@@ -131,6 +139,7 @@ const BASE = {
         "on_hand",
         "potential",
         "made",
+        "average_cost",
         "last_stocktake",
         "low_stock_limit",
         "warn_days",
@@ -141,24 +150,25 @@ const BASE = {
         "type",
         "tracking_unit",
         "cure_days",
-        "average_cost",
       ].map(field),
     }),
-    at(3, field("picture")),
-    at(4, field("notes")),
-    at(5, field("recipe")),
-    at(6, field("auto_manufacture")),
-    at(7, field("stock")),
-    at(8, field("lots")),
-    at(9, field("usage")),
-    at(10, field("used_in")),
-    at(11, field("runs")),
-    at(12, field("adjustments")),
-    at(13, field("stocktakes")),
-    at(14, field("documents")),
-    at(15, { type: "byline" }),
+    at(3, field("recipe")),
+    at(3, field("stock")),
+    at(3, field("lots")),
+    at(5, field("runs")),
+    at(5, field("adjustments")),
+    at(5, field("stocktakes")),
+    at(7, { type: "byline" }),
   ],
-  side: [at(2, { type: "section", children: [{ type: "properties" }] })],
+  side: [
+    at(2, field("picture")),
+    at(2, field("notes")),
+    at(2, field("auto_manufacture")),
+    at(4, field("usage")),
+    at(4, field("used_in")),
+    at(6, { type: "section", children: [{ type: "properties" }] }),
+    at(6, field("documents")),
+  ],
 };
 
 const SHAPES = shapeSpecs("base", BASE, { base: BASE });

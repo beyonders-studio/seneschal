@@ -210,12 +210,16 @@ const own = (id: Own) =>
   );
 
 /** Everything a product's page can place, which every shape knows: what it
- *  records of its own follows the declaration it rolls up. */
+ *  records of its own follows the declaration it rolls up. Its figures and
+ *  facts lead; the main column holds its prices, variations, recipe and the
+ *  tables of its stock and what changed it, and the side what is short: its
+ *  pictures, what it declares, its usage, stores and documents. On one
+ *  column the two interleave by `order`. */
 const EVERYTHING = {
   header: [],
   main: [
     at(1, field("glance")),
-    at(2, {
+    at(1, {
       type: "section",
       children: [
         "low_stock_limit",
@@ -230,35 +234,33 @@ const EVERYTHING = {
         "rinse_off",
       ].map(field),
     }),
-    at(4, field("profit")),
-    at(5, field("pricing")),
-    at(6, field("images")),
-    at(7, field("variations")),
-    at(8, field("recipe")),
-    at(9, field("stock")),
-    at(10, field("lots")),
-    at(11, field("usage")),
-    at(12, field("used_in")),
-    at(13, field("declarations")),
-    at(14, { type: "section", children: OWN.map(field) }),
-    at(15, field("runs")),
-    at(16, field("orders")),
-    at(17, field("purchases")),
-    at(18, field("adjustments")),
-    at(19, field("stocktakes")),
-    at(20, field("documents")),
-    at(21, field("stores")),
-    at(22, field("auto_manufacture")),
-    at(23, { type: "byline" }),
+    at(3, field("profit")),
+    at(3, field("pricing")),
+    at(3, field("variations")),
+    at(3, field("recipe")),
+    at(3, field("stock")),
+    at(3, field("lots")),
+    at(5, field("runs")),
+    at(5, field("orders")),
+    at(5, field("purchases")),
+    at(5, field("adjustments")),
+    at(5, field("stocktakes")),
+    at(7, { type: "byline" }),
   ],
-  side: [at(3, { type: "section", children: [{ type: "properties" }] })],
+  side: [
+    at(2, field("images")),
+    at(2, field("declarations")),
+    at(2, { type: "section", children: OWN.map(field) }),
+    at(4, field("usage")),
+    at(4, field("used_in")),
+    at(6, field("stores")),
+    at(6, field("auto_manufacture")),
+    at(6, { type: "section", children: [{ type: "properties" }] }),
+    at(6, field("documents")),
+  ],
 };
 
-/** Without them, an empty section stays out of the shapes that hide them. */
-const MADE = (() => {
-  const shown = without(EVERYTHING, OWN);
-  return { ...shown, main: shown.main.filter((node) => node.children?.length !== 0) };
-})();
+const MADE = without(EVERYTHING, OWN);
 
 /** A product's pages by the shape of its type: Made, by its recipe; Bought
  *  finished, its recipe and runs hidden as well; and a Bundle, which holds no

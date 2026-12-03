@@ -2,11 +2,9 @@ import { useTranslation } from "react-i18next";
 
 import type { AdjustmentItem } from "@/api/generated/hoard.schemas";
 import { useListSettingsReasons } from "@/api/generated/settings/settings";
+import { QUANTITY_SHOWN } from "@/features/items/format";
 import { useReasonName, useSettingsNames } from "@/features/settings/names";
 import { dateTimeFormat, listFormat, numberFormat } from "@/ui/lib/intl";
-
-/** The most places a quantity is shown to: as many as Hoard keeps. */
-const QUANTITY_PLACES = 6;
 
 /**
  * How purchases, adjustments and stocktakes name what they hold, in the
@@ -34,9 +32,7 @@ export function useMovementLabels() {
     return found ? reasonName(found) : "";
   };
   const quantity = (amount: string) =>
-    numberFormat(locale, { maximumFractionDigits: QUANTITY_PLACES }).format(
-      amount as Intl.StringNumericLiteral
-    );
+    numberFormat(locale, QUANTITY_SHOWN).format(amount as Intl.StringNumericLiteral);
   const date = (day: string) =>
     dateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(`${day}T00:00:00`));
 

@@ -13,7 +13,7 @@
     "unitWeight": "What one weighs, in grams",
     "unitWeightHint": "Only for ingredient lists and fragrance allergens, which list by weight. Leave it blank if you don't know.",
     "unitWeightIs": "1 {{unit}} weighs {{weight}} g",
-    "purchaseUnitIs": "{{unit}} of {{conversion}} {{trackingUnit}}",
+    "purchaseUnitIs": "1 {{unit}} is {{conversion}} {{trackingUnit}}",
     "supplier": "Preferred supplier",
     "supplierCode": "Supplier's code",
     "inventoriable": "Keeps stock",

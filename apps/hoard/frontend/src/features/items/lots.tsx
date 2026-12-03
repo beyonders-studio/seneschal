@@ -141,13 +141,17 @@ export const LOTS: HoardKind<ItemLotRead, LotRead> = {
           type: "section",
           children: ["location", "dated_on", "expires_on", "balance", "notes"].map(field),
         }),
-        at(3, field("hold")),
-        at(4, field("trace")),
-        at(5, field("declarations")),
-        at(6, field("documents")),
-        at(7, { type: "byline" }),
+        at(3, field("trace")),
+        at(5, { type: "byline" }),
       ],
-      side: [at(2, { type: "section", children: [{ type: "properties" }] })],
+      // What is short sits beside the lot's trace: its hold, what it
+      // declares, its properties and documents.
+      side: [
+        at(2, field("hold")),
+        at(4, field("declarations")),
+        at(4, { type: "section", children: [{ type: "properties" }] }),
+        at(4, field("documents")),
+      ],
     },
     fieldParts: ["field", "properties"],
   }),

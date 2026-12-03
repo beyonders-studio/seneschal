@@ -9,6 +9,7 @@ import { ExportFormat, ExportKind, JobState } from "@/api/generated/hoard.schema
 import { useReadReorderReport, useReadValuationReport } from "@/api/generated/reports/reports";
 import { JobProgress } from "@/components/JobProgress";
 import { toast } from "@/components/Toaster";
+import { useQuantity } from "@/features/items/format";
 import { CostOfGoodsSection } from "@/features/reports/CostOfGoodsSection";
 import { errorMessage } from "@/lib/errors";
 import { jobFinished, jobResultUrl, useJob } from "@/lib/jobs";
@@ -16,19 +17,8 @@ import { useMoney } from "@/lib/money";
 import { useSeesCosts } from "@/lib/permissions";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
-import { numberFormat } from "@/ui/lib/intl";
 import { StatusMessage } from "@/ui/status-message";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
-
-/** As many places as Hoard keeps a quantity to. */
-const QUANTITY_PLACES = 6;
-
-/** Formats a quantity, an exact decimal as the API sends it, in the reader's language. */
-function useQuantity(): (amount: string) => string {
-  const { i18n } = useTranslation();
-  const format = numberFormat(i18n.resolvedLanguage, { maximumFractionDigits: QUANTITY_PLACES });
-  return (amount) => format.format(amount as Intl.StringNumericLiteral);
-}
 
 /** Reports on stock, inside an initiative: what to reorder, what the stock is
  *  worth (for those who see costs), reports over a period, and every record

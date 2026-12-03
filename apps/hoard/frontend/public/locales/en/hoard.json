@@ -6,6 +6,11 @@
   "stock": {
     "title": "Stock",
     "tabs": "Stock records",
+    "groups": {
+      "items": "Items",
+      "changes": "Stock in and out",
+      "safety": "Safety"
+    },
     "materials": "Materials",
     "bases": "{{Bases}}",
     "products": "Products",
