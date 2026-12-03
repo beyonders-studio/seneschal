@@ -99,13 +99,13 @@ class MaterialRead(BaseModel):
     notes: str | None
     #: What it holds of the properties people add to materials.
     properties: list[HoardPropertySummary]
+    #: Its picture's id, which reads it (``/items/{id}/picture/{picture_id}``).
+    picture_id: int | None
 
 
 class MaterialDetail(MaterialRead, items.ItemHoldings, items.ItemStamps):
     """A material, with its stock, bin and lots at each location."""
 
-    #: Its picture's id, which reads it (``/items/{id}/picture/{picture_id}``).
-    picture_id: int | None
     #: Whether it needs a safety data sheet, by its own say or its category's.
     sds_needed: bool
     #: Whether it needs one and has none (``hoard.sds``).
@@ -253,16 +253,20 @@ async def list_materials(
     ids = [material.id for material, _ in rows]
     totals = await items.on_hand(db, ids)
     values = await values_of(db, RecordKind.MATERIAL, ids)
+    pictured = await items.picture_ids(db, ids)
     return Page(
         items=[
             MaterialRead.model_validate(
-                _read(
-                    material,
-                    item,
-                    totals.get(material.id, Decimal(0)),
-                    sees_costs,
-                    values[material.id],
-                )
+                {
+                    **_read(
+                        material,
+                        item,
+                        totals.get(material.id, Decimal(0)),
+                        sees_costs,
+                        values[material.id],
+                    ),
+                    "picture_id": pictured.get(material.id),
+                }
             )
             for material, item in rows
         ],

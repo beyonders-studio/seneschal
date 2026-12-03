@@ -30,12 +30,13 @@ import {
 import { RecordStamps, StockTable } from "@/features/items/Holdings";
 import { IdSelect } from "@/features/items/IdSelect";
 import { LowStockBadge, StatusBadge } from "@/features/items/ItemList";
+import { Thumbnail } from "@/features/items/ItemPicture";
 import { LotsTable } from "@/features/items/lots";
 import { OpenDays } from "@/features/items/OpenDaysField";
 import { UsageTable, UsedInTable } from "@/features/items/usage";
 import { WarnDays } from "@/features/items/WarnDaysField";
 import { Glance, Profitability } from "@/features/products/glance";
-import { ProductImages } from "@/features/products/ProductImages";
+import { imageUrl, ProductImages } from "@/features/products/ProductImages";
 import { PricingPanel } from "@/features/products/pricing";
 import { VariationDialog } from "@/features/products/VariationDialog";
 import { useVariationName } from "@/features/products/variations";
@@ -292,6 +293,17 @@ export const PRODUCTS: HoardKind<ProductRead, ProductDetail> = {
       value: (product) => product.name,
     },
     builtin(
+      "thumbnail",
+      "catalog:items.thumbnail",
+      (product) => product.image_id ?? product.store_image,
+      ({ item }) => (
+        <Thumbnail
+          path={item.image_id === null ? null : imageUrl(item.id, item.image_id)}
+          src={item.store_image}
+        />
+      )
+    ),
+    builtin(
       "status",
       "catalog:items.status",
       (product) => product.status,
@@ -348,7 +360,9 @@ export const PRODUCTS: HoardKind<ProductRead, ProductDetail> = {
       "images",
       "catalog:products.images",
       (product) => product.id,
-      ({ item }) => <ProductImages productId={item.id} name={item.name} />
+      ({ item }) => (
+        <ProductImages productId={item.id} name={item.name} storeImage={item.store_image} />
+      )
     ),
     builtin(
       "variations",
@@ -439,7 +453,16 @@ export const PRODUCTS: HoardKind<ProductRead, ProductDetail> = {
       ({ item }) => <AutoManufactureField product={item} />
     ),
   ],
-  columns: ["name", "status", "category", "type", "on_hand", "low_stock_limit", "default_price"],
+  columns: [
+    "thumbnail",
+    "name",
+    "status",
+    "category",
+    "type",
+    "on_hand",
+    "low_stock_limit",
+    "default_price",
+  ],
   costs: new Set(["default_price", "pricing"]),
   spec: SHAPES.made,
   shapes: SHAPES,

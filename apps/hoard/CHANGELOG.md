@@ -6,6 +6,10 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Pictures in the stock lists.** Products, materials and bases show a thumbnail beside their name. A product without a picture of its own shows the one its store shows it with, and its page shows that picture too, marked as the store's. Lists laid out before now can add the **Thumbnail** column under their layout.
+
 ### Changed
 
 - **Setting up the Shopify app includes turning on bulk queries.** The help beside the Shopify connection has a new step: under the app's **Settings**, open **Access requests** and choose **Enable bulk queries**. A sync needs them.

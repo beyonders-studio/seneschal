@@ -15,7 +15,7 @@ import {
 } from "@/features/items/History";
 import { RecordStamps, StockTable } from "@/features/items/Holdings";
 import { LowStockBadge, StatusBadge } from "@/features/items/ItemList";
-import { ItemPicture } from "@/features/items/ItemPicture";
+import { ItemPicture, pictureUrl, Thumbnail } from "@/features/items/ItemPicture";
 import { LotsTable } from "@/features/items/lots";
 import { OpenDays } from "@/features/items/OpenDaysField";
 import { UsageTable, UsedInTable } from "@/features/items/usage";
@@ -177,6 +177,14 @@ export const BASES: HoardKind<BaseRead, BaseDetail> = {
       value: (base) => base.name,
     },
     builtin(
+      "thumbnail",
+      "catalog:items.thumbnail",
+      (base) => base.picture_id,
+      ({ item }) => (
+        <Thumbnail path={item.picture_id === null ? null : pictureUrl(item.id, item.picture_id)} />
+      )
+    ),
+    builtin(
       "status",
       "catalog:items.status",
       (base) => base.status,
@@ -292,6 +300,7 @@ export const BASES: HoardKind<BaseRead, BaseDetail> = {
     ),
   ],
   columns: [
+    "thumbnail",
     "name",
     "status",
     "sku",

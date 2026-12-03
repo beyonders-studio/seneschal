@@ -590,6 +590,7 @@ export interface BaseRead {
   average_cost: string | null;
   notes: string | null;
   properties: HoardPropertySummary[];
+  picture_id: number | null;
 }
 
 /**
@@ -1900,6 +1901,7 @@ export interface MaterialRead {
   average_cost: string | null;
   notes: string | null;
   properties: HoardPropertySummary[];
+  picture_id: number | null;
 }
 
 /**
@@ -2165,6 +2167,8 @@ export interface ProductRead {
   traceability_list: boolean;
   rinse_off: boolean;
   properties: HoardPropertySummary[];
+  image_id: number | null;
+  store_image: string | null;
 }
 
 export interface PageProductRead {
@@ -2473,6 +2477,8 @@ export interface ProductDetail {
   traceability_list: boolean;
   rinse_off: boolean;
   properties: HoardPropertySummary[];
+  image_id: number | null;
+  store_image: string | null;
   totals: ProductTotals;
   variations: ProductVariationRead[];
   store_products: ProductStoreProduct[];
