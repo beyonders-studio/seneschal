@@ -6,6 +6,10 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Setting up the Shopify app says what to put in its URLs.** The help beside the Shopify connection says Hoard doesn't use them: give App URL Hoard's own address, turn off embedding, and leave the redirect URLs empty, so opening the app from Shopify's admin doesn't show an error.
+
 ## [0.5.0] - 2026-12-02
 
 ### Added

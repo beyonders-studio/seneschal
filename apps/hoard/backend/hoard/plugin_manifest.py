@@ -833,10 +833,14 @@ Dev Dashboard.
 1. In the [Dev Dashboard](https://dev.shopify.com/dashboard), signed in to the \
 organization that owns your store, choose **Create app**, then **Start from \
 Dev Dashboard**, and name it.
-2. Under **Versions**, give a new version the permissions the Shopify connection \
-lists, then **Release** it.
-3. Choose **Install app**, then pick your store.
-4. Under **Settings**, copy the **Client ID** and **Client secret** into the \
+2. Under **Versions**, make a new version. Hoard doesn't use its **URLs**: \
+give **App URL** Hoard's own address, turn off **Embed app in Shopify admin**, \
+and leave the redirect URLs empty.
+3. Give the version the permissions the Shopify connection lists, then \
+**Release** it.
+4. Choose **Install app**, then pick your store. Shopify may open Hoard \
+afterwards; close it.
+5. Under **Settings**, copy the **Client ID** and **Client secret** into the \
 Shopify connection.
 
 To grant a permission later, release a version with it, then approve it in your \
