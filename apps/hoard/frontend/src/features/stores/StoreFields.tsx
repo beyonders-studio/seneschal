@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -34,13 +34,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 /** What a store's field fills, as chosen: a derived field or a property (a
  *  new one for a null id), with an allergens field's values paired; null to
- *  leave it out. `unpaired` are the values nothing paired to begin with,
- *  which are offered to pair by hand. */
+ *  leave it out. */
 export type FieldChoice = {
   target: FieldTarget;
   property_id: number | null;
   pairs: Record<string, Allergen | null>;
-  unpaired: string[];
 } | null;
 
 /** Each field's choice, by `fieldKey`. */
@@ -56,9 +54,6 @@ function choiceOf(held: StoreFieldTargetRead | null): FieldChoice {
     target: held.target,
     property_id: held.property_id,
     pairs: { ...held.pairs },
-    unpaired: Object.entries(held.pairs)
-      .filter(([, allergen]) => allergen === null)
-      .map(([value]) => value),
   };
 }
 
@@ -97,25 +92,23 @@ const selected = (choice: FieldChoice) =>
         : `property:${choice.property_id}`;
 function chosen(value: string, before: FieldChoice, field: StoreFieldRead): FieldChoice {
   if (value === OUT) return null;
-  const pairs = before?.pairs ??
-    choiceOf(field.mapped ?? field.suggested)?.pairs ?? {
-      ...Object.fromEntries(field.entries.map((entry) => [entry.value, null])),
-    };
+  // The pairs chosen so far, else those kept or suggested, which pair what
+  // names an allergen; a choice of a property holds none.
+  const held = [before, field.mapped, field.suggested].find(
+    (one) => one && Object.keys(one.pairs).length > 0
+  );
   const target = value === FieldTarget.allergens || value === FieldTarget.ingredients;
   return {
     target: target ? (value as FieldTarget) : FieldTarget.property,
     property_id: value.startsWith("property:") ? Number(value.slice("property:".length)) : null,
-    pairs,
-    unpaired:
-      before?.unpaired ??
-      Object.entries(pairs)
-        .filter(([, allergen]) => allergen === null)
-        .map(([held]) => held),
+    pairs: held
+      ? { ...held.pairs }
+      : Object.fromEntries(field.entries.map((entry) => [entry.value, null])),
   };
 }
 
 /** One field: its name, type and how many hold it, beside what it fills,
- *  with an allergens field's unpaired values to pair. */
+ *  with each of an allergens field's values beside the allergen it means. */
 function FieldRow({
   field,
   choice,
@@ -131,7 +124,6 @@ function FieldRow({
 }) {
   const { t } = useTranslation(["stores", "declarations"]);
   const fitting = properties.filter((property) => property.type === field.property_type);
-  const names = Object.fromEntries(field.entries.map((entry) => [entry.value, entry.name]));
   return (
     <TableRow>
       <TableCell>
@@ -180,36 +172,40 @@ function FieldRow({
               <SelectItem value={OUT}>{t("fields.out")}</SelectItem>
             </SelectContent>
           </Select>
-          {choice?.target === FieldTarget.allergens && choice.unpaired.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">{t("fields.pairHint")}</span>
-              {choice.unpaired.map((value) => (
-                <Select
-                  key={value}
-                  value={choice.pairs[value] ?? OUT}
-                  disabled={disabled}
-                  onValueChange={(allergen) =>
-                    onChange({
-                      ...choice,
-                      pairs: {
-                        ...choice.pairs,
-                        [value]: allergen === OUT ? null : (allergen as Allergen),
-                      },
-                    })
-                  }
-                >
-                  <SelectTrigger aria-label={t("fields.pair", { value: names[value] ?? value })}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.values(Allergen).map((allergen) => (
-                      <SelectItem key={allergen} value={allergen}>
-                        {t(`declarations:allergens.${allergen}`)}
-                      </SelectItem>
-                    ))}
-                    <SelectItem value={OUT}>{t("fields.notAllergen")}</SelectItem>
-                  </SelectContent>
-                </Select>
+          {choice?.target === FieldTarget.allergens && field.entries.length > 0 && (
+            <div className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
+              <span className="col-span-2 text-xs text-muted-foreground">
+                {t("fields.pairHint")}
+              </span>
+              {field.entries.map((entry) => (
+                <Fragment key={entry.value}>
+                  <span className="text-sm break-words">{entry.name}</span>
+                  <Select
+                    value={choice.pairs[entry.value] ?? OUT}
+                    disabled={disabled}
+                    onValueChange={(allergen) =>
+                      onChange({
+                        ...choice,
+                        pairs: {
+                          ...choice.pairs,
+                          [entry.value]: allergen === OUT ? null : (allergen as Allergen),
+                        },
+                      })
+                    }
+                  >
+                    <SelectTrigger aria-label={t("fields.pair", { value: entry.name })}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.values(Allergen).map((allergen) => (
+                        <SelectItem key={allergen} value={allergen}>
+                          {t(`declarations:allergens.${allergen}`)}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value={OUT}>{t("fields.notAllergen")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Fragment>
               ))}
             </div>
           )}

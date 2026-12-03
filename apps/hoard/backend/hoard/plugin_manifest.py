@@ -840,7 +840,10 @@ and leave the redirect URLs empty.
 **Release** it.
 4. Choose **Install app**, then pick your store. Shopify may open Hoard \
 afterwards; close it.
-5. Under **Settings**, copy the **Client ID** and **Client secret** into the \
+5. Under **Settings**, open **Access requests** and choose **Enable bulk \
+queries**. Shopify turns them off when the app hasn't run one for a month; \
+if a sync says so, enable them again.
+6. Under **Settings**, copy the **Client ID** and **Client secret** into the \
 Shopify connection.
 
 To grant a permission later, release a version with it, then approve it in your \

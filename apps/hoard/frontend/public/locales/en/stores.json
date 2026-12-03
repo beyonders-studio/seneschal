@@ -172,7 +172,7 @@
     "property": "Property: {{name}}",
     "newProperty": "A new property: {{name}} ({{type}})",
     "out": "Leave it out",
-    "pairHint": "These values match none of Hoard's allergens. Pick the one each means.",
+    "pairHint": "Each of the store's values, beside the allergen it means in Hoard. Hoard pairs the ones it knows by name: check them, and pick the rest.",
     "pair": "Allergen for {{value}}",
     "notAllergen": "Not an allergen",
     "types": {

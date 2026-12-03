@@ -59,6 +59,10 @@ class ConnectError(StrEnum):
     #: The store's app was not granted every permission Hoard needs; the
     #: refusal's detail names those missing.
     STORE_SCOPES_MISSING = "STORE_SCOPES_MISSING"
+    #: The store refused the app a bulk query: the store turns them on in the
+    #: app's settings, and off again after a month without one. The refusal's
+    #: detail is the store's message.
+    STORE_BULK_QUERIES_OFF = "STORE_BULK_QUERIES_OFF"
     #: The store did not answer, or answered with an error.
     STORE_UNREACHABLE = "STORE_UNREACHABLE"
     #: The store refused a webhook subscription.
