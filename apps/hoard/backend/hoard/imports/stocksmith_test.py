@@ -21,6 +21,7 @@ from hoard.records import (
     Base,
     Bin,
     Category,
+    CategoryKind,
     ItemType,
     Material,
     Product,
@@ -111,6 +112,26 @@ MANUFACTURES = "\n".join(
         "Default Variation,SAMPLER-1,0,4.0,1.0,4.0,item,0.0,2.0,USD,,completed,,",
         "2,2026-01-11 00:00:00 -0600,2026-01-11 00:00:00 -0600,,M2,Yes,No,,,Tea Packaging,"
         ",,0,4.0,1.0,4.0,item,0.0,2.0,USD,,completed,,",
+    ]
+)
+
+
+COMPONENTS = "\n".join(
+    [
+        "id,sku,name,description,category,state,stock_on_hand,manufactures_count,"
+        "batch_quantity_type,quantity_low_stock_limit,starting_quantity,starting_material_unit_cost",
+        '1,"",Garden Blend,House blend,Tea Blends,active,350.0,2.0,g,100.0,0.0,0.0',
+        '2,"",Tea Packaging,"",Packaging,active,-3.0,1.0,item,0.0,0.0,0.0',
+        '3,"",Gift Box,"",Packaging,active,4.0,0.0,item,0.0,0.0,0.0',
+    ]
+)
+#: Garden Blend made twice: the later batch cost 35.0 for 700 g.
+BLENDS_MADE = "\n".join(
+    [
+        "3,2026-02-01 00:00:00 -0600,2026-02-01 00:00:00 -0600,,M4,No,No,,,Garden Blend,"
+        ",,0,700.0,1.0,700.0,gram,0.0,35.0,USD,,completed,,",
+        "4,2026-01-05 00:00:00 -0600,2026-01-05 00:00:00 -0600,,M3,No,No,,,Garden Blend,"
+        ",,0,700.0,1.0,700.0,gram,0.0,70.0,USD,,completed,,",
     ]
 )
 
@@ -350,7 +371,11 @@ async def test_the_check_names_each_problem_with_its_row(client, sign_in, suppli
         (problem["code"], problem["file"], problem["row"], problem["name"])
         for problem in checked.json()["problems"]
     ) == [
+        ("COLUMN_MISSING", "manufactures", 1, "Actual Quantity"),
         ("COLUMN_MISSING", "manufactures", 1, "Auto Manufactured?"),
+        ("COLUMN_MISSING", "manufactures", 1, "End Date"),
+        ("COLUMN_MISSING", "manufactures", 1, "Status"),
+        ("COLUMN_MISSING", "manufactures", 1, "Total Materials Cost"),
         ("COLUMN_MISSING", "manufactures", 1, "Variation"),
         ("LINE_NAMES_NOTHING", "recipes", 3, "Ghost Leaf"),
         ("LINE_REPEATED", "recipes", 7, "Mint Leaf"),
@@ -399,3 +424,71 @@ async def test_a_row_its_write_path_refuses_is_listed_and_the_import_carries_on(
     assert result["created"]["recipes"] == 1
     assert {base.name for base in await db.exec(select(Base))} == {"Mint Mix", "Stirred Mix"}
     assert len((await db.exec(select(Recipe))).all()) == 1
+
+
+async def test_components_give_bases_their_units_categories_and_costed_stock(
+    client, sign_in, suppliers, app, organization_id, db: WriteSession
+):
+    await sign_in(client, (plugin_manifest.SEE_COSTS,), admin=True)
+    files = {
+        **EVERYTHING,
+        "components": COMPONENTS,
+        "manufactures": f"{MANUFACTURES}\n{BLENDS_MADE}",
+    }
+
+    checked = (
+        await client.post("/api/v1/imports/stocksmith/check", **_upload("2026-12-31", **files))
+    ).json()
+    result = await _import(client, app, organization_id, **_upload("2026-12-31", **files))
+
+    assert checked["problems"] == []
+    counts = _counts(checked)
+    # Teas, Herbs and Packaging for materials; Tea Blends and Packaging for bases.
+    assert (counts["bases"], counts["categories"], counts["stock"]) == ((3, 0), (5, 0), (5, 0))
+    assert (result["created"]["bases"], result["created"]["stock"], result["failed"]) == (3, 5, {})
+    units = {unit.id: unit.standard for unit in await db.exec(select(Unit))}
+    kinds = {
+        category.id: (category.kind, category.name) for category in await db.exec(select(Category))
+    }
+    made = {base.name: base for base in await db.exec(select(Base))}
+    assert {
+        name: (
+            units[base.tracking_unit_id],
+            kinds.get(base.category_id or 0),
+            base.low_stock_limit,
+            base.notes,
+            base.auto_manufacture,
+        )
+        for name, base in made.items()
+    } == {
+        "Garden Blend": (
+            "gram",
+            (CategoryKind.BASE, "Tea Blends"),
+            Decimal("100"),
+            "House blend",
+            None,
+        ),
+        "Tea Packaging": (
+            "each",
+            (CategoryKind.BASE, "Packaging"),
+            None,
+            None,
+            AutoManufacture.OUT_OF_STOCK,
+        ),
+        # A component without a recipe is a base all the same.
+        "Gift Box": ("each", (CategoryKind.BASE, "Packaging"), None, None, None),
+    }
+    started = {
+        (row.item_id, row.dated_on, row.change, row.unit_cost)
+        for row in await db.exec(
+            select(Adjustment).where(
+                col(Adjustment.item_id).in_([base.id for base in made.values()])
+            )
+        )
+    }
+    # At what a gram of the latest batch cost; at nothing for a base never
+    # made; and none for stock below nothing.
+    assert started == {
+        (made["Garden Blend"].id, date(2026, 12, 31), Decimal("350"), Decimal("0.05")),
+        (made["Gift Box"].id, date(2026, 12, 31), Decimal("4"), Decimal("0")),
+    }

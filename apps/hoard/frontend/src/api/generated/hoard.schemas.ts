@@ -4218,6 +4218,7 @@ export type ListUsesParams = {
 export type CheckImportBody = {
   materials?: Blob | File;
   recipes?: Blob | File;
+  components?: Blob | File;
   manufactures?: Blob | File;
   bases?: Blob | File;
   products?: Blob | File;
@@ -4227,6 +4228,7 @@ export type CheckImportBody = {
 export type StartImportBody = {
   materials?: Blob | File;
   recipes?: Blob | File;
+  components?: Blob | File;
   manufactures?: Blob | File;
   bases?: Blob | File;
   products?: Blob | File;

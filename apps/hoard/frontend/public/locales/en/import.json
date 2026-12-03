@@ -8,15 +8,17 @@
   "importers": {
     "stocksmith": {
       "title": "Import from Stocksmith",
-      "description": "Bring your catalogue over from Stocksmith's CSV exports: materials, bases, products and their recipes, with suppliers, categories and bins. Hoard checks the files first, and makes only what it doesn't have yet.",
+      "description": "Bring your catalogue over from Stocksmith's CSV exports: materials, bases, products and their recipes, with suppliers, categories, bins and stock on hand. Hoard checks the files first, and makes only what it doesn't have yet.",
       "countsNote": "What's already in Hoard is left as it is.",
       "files": {
         "materials": "Materials export",
         "materialsHint": "Stocksmith's materials export.",
         "recipes": "Recipes export",
         "recipesHint": "Optional. Every item its lines name must be in the materials export or already in Hoard.",
+        "components": "Components export",
+        "componentsHint": "Optional. Stocksmith's components are your bases: each comes with its unit, category and stock on hand, made even without a recipe.",
         "manufactures": "Manufactures export",
-        "manufacturesHint": "Optional. Read to tell products from bases, and which bases Stocksmith made when a run was short: no runs are imported."
+        "manufacturesHint": "Optional. Read to tell products from bases, which bases Stocksmith made when a run was short, and what a base's stock cost, from its latest batch: no runs are imported."
       }
     },
     "spreadsheets": {
@@ -41,7 +43,7 @@
   },
   "stock": {
     "label": "Bring stock on hand, dated",
-    "hint": "Each material's stock on hand starts at the main location on this day, at its actual unit cost, wherever it holds none there yet.",
+    "hint": "Each material's and base's stock on hand starts at the main location on this day, wherever it holds none there yet: a material at its actual unit cost, a base at what its latest batch cost.",
     "date": "Dated"
   },
   "check": "Check",
