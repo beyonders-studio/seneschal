@@ -100,7 +100,8 @@
   "errors": {
     "STORE_ADDRESS_INVALID": "That isn't the store's own address. Use the one ending in myshopify.com.",
     "STORE_CREDENTIALS_REFUSED": "The store didn't accept the client ID and secret.",
-    "STORE_SCOPES_MISSING": "The store's app is missing permissions Hoard needs: {{detail}}.",
+    "STORE_SCOPES_MISSING": "The store's app is missing permissions Hoard needs.",
+    "STORE_SCOPES_MISSING_named": "The store's app is missing permissions Hoard needs: {{detail}}.",
     "STORE_UNREACHABLE": "The store couldn't be reached. Try again in a moment.",
     "STORE_SUBSCRIPTION_REFUSED": "The store didn't let Hoard hear about its orders and products.",
     "CHANNEL_UNSUPPORTED": "Hoard can't connect to this kind of store yet.",

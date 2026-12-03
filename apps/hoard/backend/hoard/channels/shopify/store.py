@@ -31,7 +31,8 @@
 * **Fields** are the store's metafields. Their definitions are read for
   products and variants, with how many hold a value, and the entries a field
   picks from: a text field's choices, or the display names of the metaobject
-  entries a reference field points at, as category metafields do. Their
+  entries a reference field points at, as category metafields do, which
+  needs :data:`DEFINITIONS_SCOPE` when the field names its definition. Their
   values are read for a few products at a time, by key, or for every product
   through a bulk query, and written with ``metafieldsSet``, a value taken off
   with ``metafieldsDelete``.
@@ -82,6 +83,7 @@ logger = logging.getLogger(__name__)
 REQUIRED_SCOPES = (
     "read_customers",
     "read_locations",
+    "read_metaobject_definitions",
     "read_metaobjects",
     "read_orders",
     "write_files",
@@ -99,6 +101,10 @@ FULFILLMENT_ORDER_SCOPES = (
 
 #: What pushing a fulfillment needs.
 FULFILL_SCOPE = "write_merchant_managed_fulfillment_orders"
+
+#: What reading a reference field's entries by its definition needs. An app
+#: without it is told the definition doesn't exist, not refused.
+DEFINITIONS_SCOPE = "read_metaobject_definitions"
 
 #: Whether shipments are pushed to the store as fulfillments. Off until a
 #: store's own app can hold :data:`FULFILL_SCOPE`; merchants mark orders
@@ -696,6 +702,7 @@ class ShopifyConnector:
         definition = validations.get("metaobject_definition_id")
         by_type = validations.get("metaobject_definition_type")
         if isinstance(definition, str) and definition:
+            await self._require(DEFINITIONS_SCOPE)
             nodes = await self._pages(
                 queries.FIELD_ENTRIES, {"id": definition}, ("metaobjectDefinition", "metaobjects")
             )
@@ -710,6 +717,14 @@ class ShopifyConnector:
             for node in nodes
             if node.get("id")
         }
+
+    async def _require(self, scope: str) -> None:
+        """Refuse unless the store granted ``scope``, asking for a fresh token
+        first in case it was granted since the last one."""
+        for fresh in (False, True):
+            if _covers(await self.client.granted(fresh=fresh), scope):
+                return
+        raise ConnectRefused(ConnectError.STORE_SCOPES_MISSING, scope)
 
     async def field_values(
         self, handles: Mapping[FieldOwner, Sequence[str]], product_ids: Sequence[str] | None
