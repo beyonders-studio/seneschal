@@ -6,6 +6,8 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-03
+
 ### Changed
 
 - **Each page lists its sections in a column beside it**, under the search box, in place of the row of tabs. Stock groups them under **Items**, **Stock in and out** and **Safety**. On a narrow screen they stand in a row above the page.
