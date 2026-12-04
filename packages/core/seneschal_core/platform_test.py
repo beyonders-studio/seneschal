@@ -306,6 +306,54 @@ async def test_a_hook_may_answer_with_a_response_of_its_own(
     assert (answer.status_code, answer.content) == (202, b"")
 
 
+async def test_a_setup_is_asked_then_handed_its_answers(client, initiative_stand_in, community_ref):
+    asked = await _call(client, initiative_stand_in, "setup", community_ref, {"connection": "shop"})
+    small = await _call(
+        client,
+        initiative_stand_in,
+        "setup",
+        community_ref,
+        {"connection": "shop", "answers": {"size": "small"}},
+    )
+    large = await _call(
+        client,
+        initiative_stand_in,
+        "setup",
+        community_ref,
+        {"connection": "shop", "answers": {"size": "large"}},
+    )
+
+    assert asked.status_code == 200
+    assert [step["title"] for step in asked.json()["steps"]] == [{"en": "Size"}]
+    assert (small.status_code, small.json()) == (200, {})
+    assert (large.status_code, large.json()) == (
+        200,
+        {"refuse": True, "message": {"en": "Too large"}},
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"connection": "shop", "answers": {"size": 1}}, {"connection": "shop", "answers": []}],
+)
+async def test_a_setup_call_that_is_not_one_is_refused(
+    client, initiative_stand_in, community_ref, body
+):
+    answer = await _call(client, initiative_stand_in, "setup", community_ref, body)
+
+    assert (answer.status_code, answer.json()) == (400, {"detail": "REQUEST_INVALID"})
+
+
+async def test_a_setup_initiative_would_not_take_is_not_sent(
+    client, initiative_stand_in, community_ref
+):
+    answer = await _call(
+        client, initiative_stand_in, "setup", community_ref, {"connection": "shop", "broken": True}
+    )
+
+    assert (answer.status_code, answer.json()) == (500, {"detail": "HOOK_ANSWER_INVALID"})
+
+
 async def test_a_webhook_carries_a_stores_delivery_of_up_to_a_mebibyte(
     client, initiative_stand_in, community_ref
 ):

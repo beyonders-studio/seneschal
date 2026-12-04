@@ -11,16 +11,14 @@
       "synced": "Synced"
     },
     "syncedWhen": "First synced",
+    "syncInInitiative": "To sync it, choose Sync with {{channel}} under its connection in Initiative's settings for Hoard.",
     "listings_one": "{{linked}} of {{count}} listing sells an item",
     "listings_other": "{{linked}} of {{count}} listings sell an item",
     "pushesQueued_one": "{{count}} push waiting",
     "pushesQueued_other": "{{count}} pushes waiting",
     "pushesFailed_one": "{{count}} push given up",
     "pushesFailed_other": "{{count}} pushes given up",
-    "refresh": "Read the store again",
-    "refreshed": "Read the store again.",
-    "refreshFailed": "The store couldn't be read.",
-    "noLocations": "Read the store again to see its locations.",
+    "noLocations": "The store has no locations yet. Hoard reads new ones every 15 minutes.",
     "storeLocation": "Store location",
     "sellsFrom": "Sells stock from",
     "nothing": "Nothing",
@@ -122,42 +120,7 @@
     "STORE_FIELD_VALUE_INVALID": "The store's field can't hold that value.",
     "LOCATION_CONSIGNEE": "That's a consignee's location. No store sells its stock."
   },
-  "sync": {
-    "open": "Sync with {{channel}}",
-    "title": "Sync with {{channel}}",
-    "next": "Next",
-    "now": "Sync now",
-    "started": "The sync has started. You can leave this page: it carries on.",
-    "startFailed": "The sync couldn't start.",
-    "about": {
-      "description": "What syncing does",
-      "reads": "Hoard reads the store's products and variants, with their titles, descriptions, images, prices and visibility; its locations; how much of each item it holds and what each cost; and its orders from the last 60 days, each with its customer number. From then on Hoard keeps every order, so its history grows past what the store keeps.",
-      "replaces": "Where a Hoard product already matches one in the store (by SKU, then title), the store's version replaces Hoard's, and Hoard's stock counts are set to the store's.",
-      "sends": "Nothing is sent to the store. A big store can take a while: you can leave this page, and the sync carries on."
-    },
-    "locations": {
-      "description": "Where each store location's stock goes",
-      "goesInto": "Its stock goes into",
-      "new": "A new location: {{name}}",
-      "none": "The store has no locations.",
-      "loadFailed": "The store's locations couldn't be read."
-    },
-    "after": {
-      "description": "After the sync",
-      "keeps": "The store keeps syncing. Its orders and product changes come into Hoard as they happen, and when Hoard's stock changes (a production run, a purchase, a stocktake), Hoard sends the new count to the store.",
-      "remove": "To stop, come back here and choose Remove sync; everything already in Hoard stays."
-    },
-    "remove": "Remove sync",
-    "removeTitle": "Remove the sync with {{store}}?",
-    "removeBody": "Hoard stops hearing from the store and stops sending it stock counts. Everything the sync brought into Hoard stays: products, locations, stock, orders and listings. Syncing again later replaces what conflicts, as the first sync did.",
-    "removed": "The sync was removed.",
-    "removeFailed": "The sync couldn't be removed.",
-    "fields": {
-      "description": "What each of the store's fields fills in Hoard"
-    }
-  },
   "fields": {
-    "explain": "The store keeps extra data about its products in fields of its own. Pick what each one fills in Hoard. A property is kept in step with the store both ways. Allergens and ingredient lists are worked out from Hoard's {{recipes}}: the sync only compares them, and nothing is sent to the store.",
     "none": "The store defines no fields for its products.",
     "loadFailed": "The store's fields couldn't be read.",
     "storeField": "Store field",

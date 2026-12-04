@@ -118,9 +118,16 @@ def test_its_store_connections_route_and_check_their_webhooks():
     connections = {connection["id"]: connection for connection in definition["connections"]}
     route, verify = definition["webhooks"]["route"], definition["webhooks"]["verify"]
 
+    reads = {e["id"]: e for e in definition["endpoints"] if e["direction"] == "read"}
+
     assert set(connections) == {Channel.SHOPIFY.value}
     for connection in connections.values():
         assert connection["scope"] == "static" and connection["after_connect"] is True
+        # Initiative walks an admin through the sync, and draws its summary:
+        # a read it makes as the installation, with nothing to ask.
+        assert connection["setup"]["label"]["en"]
+        summary = reads[connection["summary"]]
+        assert summary["actors"] == ["installation"] and "params" not in summary
         fields = {field["key"]: field for field in connection["fields"]}
         assert len(fields) == len(connection["fields"])
         for key, field in fields.items():

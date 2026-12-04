@@ -8,6 +8,10 @@ in ``body["connection"]``:
   pending until someone syncs it (``hoard.store_sync``), which subscribes to
   its webhooks. A store that refuses is refused, and its reason kept on the
   store (``last_check_error``).
+* ``setup``: what Initiative asks an admin before the store syncs, and,
+  given their answers, the sync queued (``hoard.store_setup``). Asked while
+  the store is connected, never synced and not syncing; otherwise there is
+  nothing to set up. A store that can't be read says why.
 * ``revoke``: the connection was cleared or replaced. The subscriptions made
   with the values it held are removed, and the store is no longer connected
   if those values were its own.
@@ -38,14 +42,26 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
+from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import col, select
 
-from hoard import channels, expiry, holds, plugin_manifest, push, sync
+from hoard import (
+    channels,
+    expiry,
+    holds,
+    plugin_manifest,
+    push,
+    stock,
+    store_setup,
+    store_sync,
+    sync,
+)
 from hoard.channels import Connected, ConnectError, ConnectRefused
 from hoard.records import Channel, Store, StoreNudge
 from seneschal_core import jobs, parts
+from seneschal_core.api import ErrorCode
 from seneschal_core.db import OrganizationSession, WriteSession
 from seneschal_core.platform import (
     HookBodyInvalid,
@@ -87,6 +103,13 @@ WHAT_TO_FIX = {
 #: What Shopify answers a token request for a store outside the app's
 #: organization.
 SHOP_NOT_PERMITTED = "shop_not_permitted"
+
+#: What a setup tells an admin: the store couldn't be read for it, there is
+#: nothing left to set up, or what they chose was asked before something changed.
+STORE_UNREAD = "Hoard couldn't read the store"
+NOTHING_TO_SET_UP = "There's nothing left to set up: the store is syncing, or synced."
+SETUP_CHANGED = "The store or Hoard changed while you were choosing. Open the setup again."
+READ_ONLY = "Hoard is read-only in this community for now, so the store can't sync."
 
 
 def webhook_address(public_api_url: str) -> str:
@@ -147,6 +170,20 @@ async def _keep(
     store.last_check_error = refused.reason if refused is not None else None
     await db.flush()
     return store
+
+
+async def _pending(db: OrganizationSession, store: Store | None) -> bool:
+    """Whether ``store`` is connected, never synced and not syncing."""
+    return (
+        store is not None
+        and store.connected
+        and store.imported_at is None
+        and not store_sync.syncing(await store_sync.sync_job(db, store))
+    )
+
+
+def _setup_refused(message: str) -> dict[str, Any]:
+    return {"refuse": True, "message": {"en": message}}
 
 
 def _newer(
@@ -237,6 +274,50 @@ def hooks(address: str) -> dict[str, HookHandler]:
             "account_label": connected.account_label,
         }
 
+    async def setup(call: HookCall) -> dict[str, Any]:
+        channel = _channel(call.body)
+        connector = channels.connector_for(channel, _values(call.body))
+        if call.answers is None:
+            async with organization_session(call) as db:
+                if not await _pending(db, await _store(db, channel, lock=False)):
+                    return {"steps": []}
+                locations, properties = await store_setup.held(db)
+        try:
+            # The store is read outside the transaction, which holds no row meanwhile.
+            store_locations = await connector.locations()
+            found_fields = await connector.fields()
+        except ConnectRefused as refused:
+            logger.info("could not read a %s store to set it up: %s", channel.value, refused)
+            if call.answers is not None:
+                return _setup_refused(_what_to_fix(refused))
+            return {
+                "steps": [{"title": {"en": STORE_UNREAD}, "text": {"en": _what_to_fix(refused)}}],
+                "submit": {"en": "Try again"},
+            }
+        if call.answers is None:
+            return store_setup.steps(
+                store_setup.setup(store_locations, found_fields, locations, properties)
+            )
+        try:
+            async with write_session(call) as db:
+                store = await _store(db, channel)
+                if store is None or not await _pending(db, store):
+                    return _setup_refused(NOTHING_TO_SET_UP)
+                locations, properties = await store_setup.held(db)
+                asked = store_setup.setup(store_locations, found_fields, locations, properties)
+                main = await stock.main_location(db)
+                try:
+                    chosen, fields = store_setup.chosen(asked, call.answers, main.id)
+                except store_setup.SetupChanged:
+                    return _setup_refused(SETUP_CHANGED)
+                await store_sync.queue(db, store, address, chosen, fields, started_by=None)
+                await db.commit()
+        except HTTPException as refused:
+            if refused.detail != ErrorCode.READ_ONLY:
+                raise
+            return _setup_refused(READ_ONLY)
+        return {}
+
     async def revoke(call: HookCall) -> None:
         channel = _channel(call.body)
         values = _values(call.body)
@@ -308,6 +389,7 @@ def hooks(address: str) -> dict[str, HookHandler]:
 
     return {
         "after_connect": after_connect,
+        "setup": setup,
         "revoke": revoke,
         "webhook": webhook,
         "schedule": schedule,

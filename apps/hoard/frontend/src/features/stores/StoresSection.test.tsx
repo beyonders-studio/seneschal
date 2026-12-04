@@ -128,133 +128,26 @@ describe("StoresSection", () => {
     within(store).getByText("The store's app is missing permissions Hoard needs: write_inventory.");
     const shop = within(store).getByText("Shop").closest("tr") as HTMLElement;
     await waitFor(() => expect(shop.textContent).toBe("ShopMain location"));
+  });
+
+  it("leaves a store's sync to Initiative: an admin maps its locations here", async () => {
+    await openSignedIn("/settings/connections", admin, answers(SYNCED));
+
+    const store = await screen.findByRole("article", { name: "Tea House" });
+    within(store).getByRole("combobox");
     expect(within(store).queryByRole("button", { name: "Read the store again" })).toBeNull();
     expect(within(store).queryByRole("button", { name: "Remove sync" })).toBeNull();
   });
 
-  it("lets an admin read a synced store again, and remove its sync once confirmed", async () => {
-    const asked = await openSignedIn(
-      "/settings/connections",
-      admin,
-      answers(SYNCED, { "POST /api/v1/stores/3/unsync": { status: 200, data: PENDING } })
-    );
-
-    const store = await screen.findByRole("article", { name: "Tea House" });
-    within(store).getByRole("button", { name: "Read the store again" });
-    within(store).getByRole("combobox");
-    fireEvent.click(within(store).getByRole("button", { name: "Remove sync" }));
-    const confirm = await screen.findByRole("alertdialog", {
-      name: "Remove the sync with Tea House?",
-    });
-    expect(asked.some((request) => request.url?.endsWith("/unsync"))).toBe(false);
-    fireEvent.click(within(confirm).getByRole("button", { name: "Remove sync" }));
-
-    await waitFor(() =>
-      expect(
-        asked.some((request) => request.method === "post" && request.url?.endsWith("/unsync"))
-      ).toBe(true)
-    );
-  });
-
-  it("walks an admin through syncing a pending store, then queues it", async () => {
-    const asked = await openSignedIn(
-      "/settings/connections",
-      admin,
-      answers(PENDING, {
-        "GET /api/v1/stores/3/store-locations": {
-          status: 200,
-          data: [
-            { external_id: "loc-1", name: "Shop" },
-            { external_id: "loc-2", name: "Warehouse" },
-            { external_id: "loc-3", name: "Pop-up" },
-          ],
-        },
-        "GET /api/v1/stores/3/fields": { status: 200, data: FIELDS },
-        "GET /api/v1/properties": { status: 200, data: PROPERTIES },
-        "POST /api/v1/stores/3/sync": {
-          status: 202,
-          data: buildJob({ id: 9, kind: "store_sync" }),
-        },
-      })
-    );
+  it("points an admin to Initiative to sync a pending store", async () => {
+    await openSignedIn("/settings/connections", admin, answers(PENDING));
 
     const store = await screen.findByRole("article", { name: "Tea House" });
     within(store).getByText("Connected, not synced");
-    expect(within(store).queryByRole("button", { name: "Remove sync" })).toBeNull();
-    fireEvent.click(within(store).getByRole("button", { name: "Sync with Shopify" }));
-
-    const wizard = await screen.findByRole("dialog", { name: "Sync with Shopify" });
-    within(wizard).getByText("What syncing does");
-    within(wizard).getByText(/Nothing is sent to the store/);
-    fireEvent.click(within(wizard).getByRole("button", { name: "Next" }));
-
-    within(wizard).getByText("Where each store location's stock goes");
-    await waitFor(() =>
-      expect(within(wizard).getByRole("combobox", { name: "Shop" }).textContent).toBe(
-        "Main location"
-      )
+    within(store).getByText(
+      "To sync it, choose Sync with Shopify under its connection in Initiative's settings for Hoard."
     );
-    expect(within(wizard).getByRole("combobox", { name: "Warehouse" }).textContent).toBe(
-      "A new location: Warehouse"
-    );
-    await choose("Shop", "Back room");
-    await choose("Pop-up", "Nothing");
-    fireEvent.click(within(wizard).getByRole("button", { name: "Next" }));
-
-    within(wizard).getByText("What each of the store's fields fills in Hoard");
-    await within(wizard).findByText(
-      "custom.origin · Product · single_line_text_field · 12 have a value"
-    );
-    await waitFor(() =>
-      expect(within(wizard).getByRole("combobox", { name: "Origin" }).textContent).toBe(
-        "A new property: Origin (Text)"
-      )
-    );
-    expect(within(wizard).getByRole("combobox", { name: "Allergen information" }).textContent).toBe(
-      "Allergens, from recipes"
-    );
-    expect(within(wizard).getByRole("combobox", { name: "Weight" }).textContent).toBe(
-      "Leave it out"
-    );
-    // Every value shows beside its allergen: those Hoard knows by name paired.
-    expect(within(wizard).getByRole("combobox", { name: "Allergen for Milk" }).textContent).toBe(
-      "Milk"
-    );
-    within(wizard).getByText("Seeds");
-    await choose("Origin", "Property: Region");
-    await choose("Allergen for Seeds", "Sesame");
-    fireEvent.click(within(wizard).getByRole("button", { name: "Next" }));
-
-    within(wizard).getByText("After the sync");
-    within(wizard).getByText(/come back here and choose Remove sync/);
-    fireEvent.click(within(wizard).getByRole("button", { name: "Sync now" }));
-
-    await waitFor(() => {
-      const sent = asked.find((request) => request.url?.endsWith("/sync"));
-      expect(JSON.parse(String(sent?.data))).toEqual({
-        locations: [
-          { external_id: "loc-1", location_id: 4 },
-          { external_id: "loc-2", new: true },
-        ],
-        fields: [
-          {
-            owner: "product",
-            handle: "custom.origin",
-            target: "property",
-            property_id: 7,
-            pairs: {},
-          },
-          {
-            owner: "product",
-            handle: "shopify.allergen-information",
-            target: "allergens",
-            property_id: null,
-            pairs: { "gid://m/1": "milk", "gid://m/2": "sesame" },
-          },
-        ],
-      });
-    });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(within(store).queryByRole("button", { name: "Sync with Shopify" })).toBeNull();
   });
 
   it("lists differing values and sends Hoard's only when asked", async () => {
@@ -374,10 +267,9 @@ describe("StoresSection", () => {
     const store = await screen.findByRole("article", { name: "Tea House" });
     within(store).getByText("Syncing");
     await within(store).findByText("Products: 1,200 of 4,800");
-    expect(within(store).queryByRole("button", { name: "Sync with Shopify" })).toBeNull();
   });
 
-  it("shows why a sync failed, and offers it again", async () => {
+  it("shows why a sync failed, and where to sync again", async () => {
     const failed = buildJob({ id: 9, state: "failed", error: "STORE_UNREACHABLE" });
     await openSignedIn(
       "/settings/connections",
@@ -392,6 +284,8 @@ describe("StoresSection", () => {
     expect((await within(store).findByRole("alert")).textContent).toBe(
       "The store couldn't be reached, and Hoard stopped after trying again. Try again in a moment."
     );
-    within(store).getByRole("button", { name: "Sync with Shopify" });
+    within(store).getByText(
+      "To sync it, choose Sync with Shopify under its connection in Initiative's settings for Hoard."
+    );
   });
 });

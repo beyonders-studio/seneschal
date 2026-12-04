@@ -59,12 +59,7 @@ function choiceOf(held: StoreFieldTargetRead | null): FieldChoice {
   };
 }
 
-/** Each field's choice to begin with: Hoard's suggestion. */
-export function suggestedChoices(found: StoreFieldRead[]): FieldChoices {
-  return Object.fromEntries(found.map((field) => [fieldKey(field), choiceOf(field.suggested)]));
-}
-
-/** The fields a sync is sent with: each one chosen, the rest left out. */
+/** The mappings each chosen field is saved with; a field left out has none. */
 export function fieldsBody(choices: FieldChoices): StoreFieldChoiceWrite[] {
   return Object.entries(choices).flatMap(([key, choice]) => {
     if (!choice) return [];
@@ -272,46 +267,6 @@ function useFieldsRead(store: StoreRead) {
   const found = useListStoreFields(store.id);
   const properties = useListProperties({ kind: RecordKind.product });
   return { found, properties };
-}
-
-/** The sync wizard's step: each of the store's fields beside what it fills,
- *  each starting as Hoard suggests. */
-export function FieldsStep({
-  store,
-  choices,
-  onChange,
-}: {
-  store: StoreRead;
-  choices: FieldChoices | null;
-  onChange: (choices: FieldChoices) => void;
-}) {
-  const { t } = useTranslation("stores");
-  const { found, properties } = useFieldsRead(store);
-  useEffect(() => {
-    if (choices === null && found.data) onChange(suggestedChoices(found.data));
-  }, [choices, found.data, onChange]);
-  if (found.isError) {
-    return (
-      <StatusMessage
-        title={errorMessage(found.error, t, "fields.loadFailed")}
-        onRetry={() => void found.refetch()}
-      />
-    );
-  }
-  if (!found.data || !properties.data || choices === null) {
-    return <p className="text-sm text-muted-foreground">{t("hoard:common.loading")}</p>;
-  }
-  return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm">{t("fields.explain")}</p>
-      <FieldTable
-        found={found.data}
-        choices={choices}
-        properties={properties.data}
-        onChange={(field, choice) => onChange({ ...choices, [fieldKey(field)]: choice })}
-      />
-    </div>
-  );
 }
 
 /** Settings › Stores › Fields: a synced store's fields beside what each

@@ -6,6 +6,15 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **You sync a Shopify store from its connection in Initiative.** Once you save the Shopify connection under Hoard's settings in Initiative, Initiative opens the sync guide right there: what syncing does, where each store location's stock goes, what each of the store's fields fills, which allergen each value means, then **Sync now**, with Hoard's suggestions chosen. Close it, and **Sync with Shopify** beside the connection opens it again until the store syncs. The connection shows whether the store is syncing or synced, and since when. Fields no product fills aren't asked about; map any field later under **Stores** in Hoard's settings.
+- **Hoard's Stores settings keep what you change after the sync**: where each store location sells from, the fields, the differing values and the push log, with a running sync's progress or why it failed. Reading the store again and removing the sync are gone: Hoard reads new store locations every 15 minutes, and disconnecting the store in Initiative stops the sync, keeping everything it brought in.
+
+### Deploying
+
+- **Needs Initiative 0.82 or later**, which draws a connection's sync guide and summary. Update Initiative before this release reaches a deployment.
+
 ## [0.7.0] - 2026-12-03
 
 ### Changed

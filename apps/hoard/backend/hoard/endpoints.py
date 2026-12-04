@@ -10,7 +10,8 @@ who sees costs. Another plug-in calls only ``link-task``, which is public.
 
 The reports are ``hoard.reports``'s, the holds ready to check
 ``hoard.holds``'s, the production planning reads ``hoard.planning``'s, and the
-tracking writes ``hoard.tracking``'s.
+tracking writes ``hoard.tracking``'s. The Shopify store's sync is the
+summary Initiative draws under its connection.
 
 A read of something the organization turned off (``hoard.api.deps.Feature``)
 answers no rows and says which is off (``off``), so its widget says so rather
@@ -22,9 +23,11 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from hoard import holds, planning, plugin_manifest, reports, sds, tracking
+from sqlmodel import select
+
+from hoard import holds, planning, plugin_manifest, reports, sds, store_sync, tracking
 from hoard.api.deps import Feature, is_on
-from hoard.records import ItemStatus
+from hoard.records import Channel, ItemStatus, Store
 from seneschal_core.platform import EndpointCall, EndpointHandler, organization_session
 
 
@@ -44,6 +47,19 @@ async def _valuation(call: EndpointCall) -> dict[str, Any]:
     async with organization_session(call) as db:
         valuation = await reports.valuation(db)
     return {"total": str(valuation.total), "currency": valuation.currency}
+
+
+async def _shopify_sync(call: EndpointCall) -> dict[str, Any]:
+    async with organization_session(call) as db:
+        found = await db.exec(select(Store).where(Store.channel == Channel.SHOPIFY))
+        store = found.first()
+        job = None if store is None else await store_sync.sync_job(db, store)
+    synced_at = None if store is None else store.imported_at
+    return {
+        "synced": synced_at is not None,
+        "syncing": store_sync.syncing(job),
+        "synced_at": None if synced_at is None else synced_at.isoformat(),
+    }
 
 
 async def _sds_missing(call: EndpointCall) -> dict[str, Any]:
@@ -132,4 +148,5 @@ ENDPOINTS: dict[str, EndpointHandler] = {
     plugin_manifest.LINK_TASK: tracking.link_task,
     plugin_manifest.COMPLETE_RUN: tracking.complete_run,
     plugin_manifest.RECEIVE_PURCHASE: tracking.receive_purchase,
+    plugin_manifest.SHOPIFY_SYNC: _shopify_sync,
 }

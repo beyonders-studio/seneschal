@@ -63,6 +63,9 @@ class ErrorCode(StrEnum):
     SIGN_IN_CANCELLED = "SIGN_IN_CANCELLED"
     INITIATIVE_UNAVAILABLE = "INITIATIVE_UNAVAILABLE"
     CROSS_SITE_REQUEST = "CROSS_SITE_REQUEST"
+    #: A hook answered what Initiative would not take, such as a setup
+    #: beyond the contract's caps; the reasons are logged.
+    HOOK_ANSWER_INVALID = "HOOK_ANSWER_INVALID"
 
 
 def refuse(status_code: int, code: StrEnum) -> HTTPException:
