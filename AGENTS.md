@@ -131,6 +131,15 @@ pages the image serves.
   with that session (`seneschal_core.mcp`, over the SDK's server), and only
   the ones the app names (Hoard's `hoard/mcp.py`). A new route is not a tool
   until it is named there.
+- **Metrics** (`seneschal_core.metrics`): each app reports its requests by
+  route template, its pool, its version and its background runners, under its
+  own prefix (Hoard's `hoard_`), at `GET /api/v1/metrics` for a scrape
+  presenting `METRICS_TOKEN`, which its listing's runtime declares; unset, the
+  route answers 404. A loop the lifespan starts goes through
+  `seneschal_core.runners.start` with its `Runner`: a stable name, and how
+  long it may go without coming round before it counts as wedged. It ticks at
+  each pass and each organization's turn. No label names an organization, a
+  community or a person.
 - The plug-in contract is the plug-in SDK's
   ([initiative-plugin-sdk](https://github.com/beyonders-studio/initiative-plugin-sdk)).
 - `scripts/ci/check`: what CI runs, for what the branch changed against

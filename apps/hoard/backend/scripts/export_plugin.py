@@ -91,6 +91,9 @@ RUNTIME: dict[str, Any] = {
         # refresh token beside it.
         {"id": "sealing-key", "kind": "random_bytes_32", "env": "HOARD_SEALING_KEY"},
     ],
+    # Read by a scrape presenting the token the deployment makes for it
+    # (``seneschal_core.metrics``); without one, the route is not there.
+    "metrics": {"path": "/api/v1/metrics", "tokenEnv": "METRICS_TOKEN"},
 }
 
 

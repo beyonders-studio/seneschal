@@ -20,7 +20,7 @@ from hoard.core.config import BACKEND_ROOT, Settings, get_settings
 from hoard.endpoints import ENDPOINTS
 from hoard.imports import IMPORTERS
 from hoard.mcp import build_mcp_server
-from seneschal_core import imports, jobs, mcp, parts
+from seneschal_core import imports, jobs, mcp, metrics, parts, runners
 from seneschal_core.api import Plugin, install
 from seneschal_core.csrf import SameOriginOnly
 from seneschal_core.db import Database
@@ -54,6 +54,9 @@ def frame_ancestors(parent: str | None) -> str | None:
 #: sign-in by.
 PHONE_APP_ID = "studio.beyonders.hoard"
 PHONE_APP_SCHEME = "hoard"
+
+#: The prefix of every series Hoard's metrics report.
+METRICS_PREFIX = "hoard"
 
 #: The handler of each kind of job Hoard runs, by kind.
 JOB_HANDLERS: dict[str, jobs.Handler] = {
@@ -117,19 +120,22 @@ def _operation_id(route: APIRoute) -> str:
 def create_app(settings: Settings | None = None, plugin: Plugin | None = None) -> FastAPI:
     settings = settings or get_settings()
     plugin = plugin or plugin_for(settings)
+    measured = metrics.Metrics(METRICS_PREFIX, version=_version())
+    measured.watch_pool("app", plugin.database.engine)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await plugin.start()
         # Until the app stops: the events the outbox holds are sent, stock
         # is pushed to stores, what stores' webhooks say is worked, and
-        # queued jobs are run.
-        workers = [
-            asyncio.create_task(tracking.deliver_forever(plugin)),
-            asyncio.create_task(push.push_forever(plugin)),
-            asyncio.create_task(sync.work_forever(plugin)),
-            asyncio.create_task(jobs.work_forever(plugin, JOB_HANDLERS)),
-        ]
+        # queued jobs are run, each reported as it comes round.
+        loops = {
+            tracking.RUNNER: tracking.deliver_forever(plugin),
+            push.RUNNER: push.push_forever(plugin),
+            sync.RUNNER: sync.work_forever(plugin),
+            jobs.RUNNER: jobs.work_forever(plugin, JOB_HANDLERS),
+        }
+        workers = [runners.start(runner, loop) for runner, loop in loops.items()]
         try:
             async with AsyncExitStack() as stack:
                 # The MCP server, when Hoard serves one, runs while Hoard does.
@@ -142,6 +148,7 @@ def create_app(settings: Settings | None = None, plugin: Plugin | None = None) -
             for worker in workers:
                 with suppress(asyncio.CancelledError):
                     await worker
+            runners.forget(*loops)
             await plugin.stop()
 
     app = FastAPI(
@@ -190,7 +197,15 @@ def create_app(settings: Settings | None = None, plugin: Plugin | None = None) -
             response.headers["Content-Security-Policy"] = framing
             return response
 
+    # Outside the middleware above, so it sees each request's whole life, and
+    # inside the MCP mount's, which hands a bare path on in a copy of the
+    # request whose route this would not see from outside it.
+    app.add_middleware(metrics.RequestMetrics, metrics=measured)
+    app.state.metrics = measured
+
     app.include_router(api_router)
+    # A scrape presenting the deployment's token; no session.
+    app.include_router(metrics.router(measured, settings.metrics_token), prefix="/api/v1")
     app.include_router(native_router(settings.ota_dir, _version()), prefix="/api/v1")
     app.include_router(imports.router(IMPORTERS), prefix="/api/v1")
     app.include_router(

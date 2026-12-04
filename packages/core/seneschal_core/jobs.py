@@ -61,6 +61,7 @@ from seneschal_core.api import (
 from seneschal_core.db import OrganizationSession, WriteSession
 from seneschal_core.migrations import isolate
 from seneschal_core.models import OrganizationRow, enum_column, identity
+from seneschal_core.runners import Runner
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +79,12 @@ KEEP_FINISHED = timedelta(days=7)
 SWEEP_SECONDS = 60.0
 #: The most jobs one worker runs at once.
 MOST_RUNNING = 4
+#: :func:`work_forever`, as the metrics report it. A pass waits up to
+#: :data:`SWEEP_SECONDS` for work, and an organization's turn only claims its
+#: due jobs, whose handlers run in tasks of their own: a few short
+#: transactions, the longest wait being for a pooled connection (30 seconds).
+#: Three times the sweep leaves room for both, twice over.
+RUNNER = Runner("jobs", stale_after=3 * SWEEP_SECONDS)
 #: A failed job's error when its handler raised something other than a :class:`JobError`.
 JOB_FAILED = "JOB_FAILED"
 
@@ -531,6 +538,7 @@ async def work_forever(
     swept: float | None = None
     try:
         while True:
+            RUNNER.tick()
             waker.woken.clear()
             due, waker.due = waker.due, set()
             if swept is None or time.monotonic() - swept >= sweep_seconds:
@@ -545,6 +553,7 @@ async def work_forever(
                     # Looked at again once a running job ends.
                     waker.due.add(organization_id)
                     continue
+                RUNNER.tick()
                 try:
                     while len(running) < most_running:
                         job = await claim(plugin, organization_id, handlers)

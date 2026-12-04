@@ -13,6 +13,7 @@ dependencies = [
   "greenlet==3.5.6",
   "httpx2==2.16.0",
   "initiative-plugin-sdk[api,server,sql,mcp]",
+  "prometheus-client==0.26.0",
   "psycopg[binary]==3.3.6",
   "pydantic==2.14.2",
   "PyJWT==2.15.0",

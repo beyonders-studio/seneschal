@@ -58,6 +58,7 @@ from seneschal_core import organizations
 from seneschal_core.api import Plugin
 from seneschal_core.db import WriteSession
 from seneschal_core.initiative_api import InitiativeRefused, InitiativeUnavailable
+from seneschal_core.runners import Runner
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +81,12 @@ class PushError(StrEnum):
 
 #: How often every organization's due pushes are sent, besides after a commit.
 SWEEP_SECONDS = 60.0
+#: :func:`push_forever`, as the metrics report it. A pass waits up to
+#: :data:`SWEEP_SECONDS` for work, and an organization's turn sends every due
+#: push, each store's in batches at the pace the store's budget allows, a call
+#: taking up to thirty seconds and retried when the store is busy: many
+#: minutes, after a change to much of the stock.
+RUNNER = Runner("stock_push", stale_after=15 * SWEEP_SECONDS)
 #: The wait before a push is tried again, doubling with each attempt, up to
 #: :data:`LONGEST_WAIT`.
 FIRST_WAIT = timedelta(seconds=30)
@@ -530,6 +537,7 @@ async def _push_noted(plugin: Plugin, pusher: _Pusher) -> None:
     """Queue and send what commits changed since this was last called."""
     noted, pusher.noted = pusher.noted, {}
     for organization_id in sorted(noted):
+        RUNNER.tick()
         await _push(plugin, organization_id, noted[organization_id])
 
 
@@ -544,6 +552,7 @@ async def push_forever(plugin: Plugin, *, sweep_seconds: float = SWEEP_SECONDS) 
     swept: float | None = None
     try:
         while True:
+            RUNNER.tick()
             pusher.woken.clear()
             await _push_noted(plugin, pusher)
             if swept is None or time.monotonic() - swept >= sweep_seconds:
@@ -556,6 +565,7 @@ async def push_forever(plugin: Plugin, *, sweep_seconds: float = SWEEP_SECONDS) 
                     logger.exception("could not list the organizations to push stock for")
                 for organization_id in sorted(working):
                     await _push_noted(plugin, pusher)
+                    RUNNER.tick()
                     await _push(plugin, organization_id)
             with suppress(TimeoutError):
                 async with asyncio.timeout(sweep_seconds):
