@@ -18,6 +18,7 @@ import {
 import { RecordColumns } from "@/components/RecordColumns";
 import { toast } from "@/components/Toaster";
 import { useMovementLabels } from "@/features/adjustments/labels";
+import { fromField, inField } from "@/features/items/format";
 import { useStocktakeProgress } from "@/features/stocktakes/StocktakesPage";
 import { errorMessage } from "@/lib/errors";
 import { useMemberNames } from "@/lib/members";
@@ -265,7 +266,7 @@ function CountField({
   const { t } = useTranslation("movements");
   const queries = useQueryClient();
   const { read_only } = useSession();
-  const [counted, setCounted] = useState(row.counted ?? "");
+  const [counted, setCounted] = useState(inField(row.counted));
   const confirm = useConfirmStocktakeRow();
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -280,7 +281,7 @@ function CountField({
       const saved = await confirm.mutateAsync({
         stocktakeId,
         rowId: row.id,
-        data: { counted },
+        data: { counted: fromField(counted, row.counted) },
       });
       queries.setQueryData(getReadStocktakeQueryKey(stocktakeId), saved);
       void queries.invalidateQueries({ queryKey: getListStocktakesQueryKey() });

@@ -67,7 +67,7 @@ describe("PurchasePage", () => {
     );
 
     await screen.findByRole("heading", { name: "Purchase P-0005 Overdue" });
-    await screen.findByText("$20.00");
+    await screen.findByText("$20");
     screen.getByText("Leave at the back door");
     screen.getByText(/Expected Nov 3, 2026/);
     screen.getByRole("cell", { name: "FL-1" });

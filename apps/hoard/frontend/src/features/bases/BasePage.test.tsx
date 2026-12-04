@@ -269,19 +269,19 @@ describe("BasePage", () => {
 
     const card = (await screen.findByText("Black tea")).closest("section");
     if (!card) throw new Error("no card");
-    await within(card).findByText("$12.00");
+    await within(card).findByText("$12");
     const syrup = within(card).getByText("Syrup").closest("tr");
     if (!syrup) throw new Error("no line");
     within(syrup).getByText("Last known");
-    within(syrup).getByText("$3.00");
+    within(syrup).getByText("$3");
     const lychee = within(card).getByText("Lychee flavor").closest("tr");
     if (!lychee) throw new Error("no line");
     within(lychee).getByText("No cost yet");
     within(lychee).getByText("40 g");
     within(card).getByText("Labour, 20 minutes a batch");
-    within(card).getByText("$10.00");
+    within(card).getByText("$10");
     within(card).getByText("A cost is missing");
-    within(card).getByText("Batch cost $25.00");
+    within(card).getByText("Batch cost $25");
     within(card).getByText("Manufacture cost $0.05 a g");
   });
 
@@ -382,20 +382,14 @@ describe("RecipeDialog", () => {
     fireEvent.click(within(dialog).getByRole("switch", { name: "Written by ratio" }));
 
     const [tea, syrup] = within(dialog).getAllByLabelText("Parts");
-    expect([tea, syrup].map((field) => (field as HTMLInputElement).value)).toEqual([
-      "3.000000",
-      "2.000000",
-    ]);
-    expect(within(dialog).getByLabelText("Ingredients total")).toHaveProperty(
-      "value",
-      "500.000000"
-    );
+    expect([tea, syrup].map((field) => (field as HTMLInputElement).value)).toEqual(["3", "2"]);
+    expect(within(dialog).getByLabelText("Ingredients total")).toHaveProperty("value", "500");
     fireEvent.click(within(dialog).getByRole("switch", { name: "Written by ratio" }));
     expect(
       within(dialog)
         .getAllByLabelText("Quantity")
         .map((field) => (field as HTMLInputElement).value)
-    ).toEqual(["300.000000", "200.000000"]);
+    ).toEqual(["300", "200"]);
     await waitFor(() =>
       expect(asked.some((request) => request.url === "/api/v1/recipes/preview")).toBe(true)
     );

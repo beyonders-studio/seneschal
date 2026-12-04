@@ -17,7 +17,7 @@ import {
 } from "@/api/generated/products/products";
 import { saveMoved, useTypeChoice } from "@/features/fields/records";
 import { CureDaysField, days } from "@/features/items/CureDaysField";
-import { orNull } from "@/features/items/format";
+import { fromField, inField, orNull } from "@/features/items/format";
 import { IdSelect } from "@/features/items/IdSelect";
 import { StatusField } from "@/features/items/ItemList";
 import { OpenDaysField } from "@/features/items/OpenDaysField";
@@ -95,8 +95,8 @@ function ProductForm({
   const [name, setName] = useState(product?.name ?? "");
   const [status, setStatus] = useState<ItemStatus>(product?.status ?? ItemStatus.active);
   const [categoryId, setCategoryId] = useState(product?.category_id ?? null);
-  const [lowStockLimit, setLowStockLimit] = useState(product?.low_stock_limit ?? "");
-  const [defaultPrice, setDefaultPrice] = useState(product?.default_price ?? "");
+  const [lowStockLimit, setLowStockLimit] = useState(inField(product?.low_stock_limit));
+  const [defaultPrice, setDefaultPrice] = useState(inField(product?.default_price));
   const [cureDays, setCureDays] = useState(product?.cure_days?.toString() ?? "");
   const [warnDays, setWarnDays] = useState(product?.warn_days?.toString() ?? "");
   const [openDays, setOpenDays] = useState(product?.open_days?.toString() ?? "");
@@ -135,13 +135,15 @@ function ProductForm({
       name: name.trim(),
       status,
       category_id: categoryId,
-      low_stock_limit: orNull(lowStockLimit),
+      low_stock_limit: orNull(fromField(lowStockLimit, product?.low_stock_limit)),
       cure_days: days(cureDays),
       warn_days: days(warnDays),
       open_days: days(openDays),
       traceability_list: traceabilityList,
       rinse_off: rinseOff,
-      ...(seesCosts ? { default_price: orNull(defaultPrice) } : {}),
+      ...(seesCosts
+        ? { default_price: orNull(fromField(defaultPrice, product?.default_price)) }
+        : {}),
       ...type.body,
       ...(product ? { store_versions: storeVersions(product) } : {}),
     };

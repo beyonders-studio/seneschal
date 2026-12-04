@@ -14,6 +14,7 @@ import { scanCode } from "@/api/generated/scans/scans";
 import { toast } from "@/components/Toaster";
 import { ItemField } from "@/features/adjustments/fields";
 import { today, useMovementLabels } from "@/features/adjustments/labels";
+import { fromField, inField } from "@/features/items/format";
 import { SdsMissingBadge } from "@/features/sds/SdsSection";
 import { errorMessage } from "@/lib/errors";
 import { useSeesCosts } from "@/lib/permissions";
@@ -119,19 +120,21 @@ function LineForm({
   const seesCosts = useSeesCosts();
   const { item: itemName } = useMovementLabels();
   const [itemId, setItemId] = useState(line?.item.id ?? null);
-  const [quantity, setQuantity] = useState(line?.purchase_quantity ?? "");
-  const [tracking, setTracking] = useState(line?.tracking_quantity ?? "");
-  const [unitCost, setUnitCost] = useState(line?.unit_cost ?? "");
+  const [quantity, setQuantity] = useState(inField(line?.purchase_quantity));
+  const [tracking, setTracking] = useState(inField(line?.tracking_quantity));
+  const [unitCost, setUnitCost] = useState(inField(line?.unit_cost));
   const [receivedOn, setReceivedOn] = useState(line?.received_on ?? "");
   const create = useCreatePurchaseLine();
   const update = useUpdatePurchaseLine();
 
   const submit = async () => {
     if (itemId === null) return;
+    const bought = fromField(quantity, line?.purchase_quantity);
+    const tracked = fromField(tracking, line?.tracking_quantity);
     // A tracking quantity left as it was is made again from a new purchase quantity.
     const amounts = {
-      ...(tracking && tracking !== line?.tracking_quantity ? { tracking_quantity: tracking } : {}),
-      ...(seesCosts ? { unit_cost: unitCost || "0" } : {}),
+      ...(tracked && tracked !== line?.tracking_quantity ? { tracking_quantity: tracked } : {}),
+      ...(seesCosts ? { unit_cost: fromField(unitCost, line?.unit_cost) || "0" } : {}),
     };
     try {
       onSaved(
@@ -141,14 +144,14 @@ function LineForm({
               lineId: line.id,
               data: {
                 ...(itemId !== line.item.id ? { item_id: itemId } : {}),
-                ...(quantity !== line.purchase_quantity ? { purchase_quantity: quantity } : {}),
+                ...(bought !== line.purchase_quantity ? { purchase_quantity: bought } : {}),
                 ...(receivedOn !== (line.received_on ?? "") ? { received_on: receivedOn } : {}),
                 ...amounts,
               },
             })
           : await create.mutateAsync({
               purchaseId: purchase.id,
-              data: { item_id: itemId, purchase_quantity: quantity, ...amounts },
+              data: { item_id: itemId, purchase_quantity: bought, ...amounts },
             })
       );
     } catch (error) {
@@ -213,7 +216,7 @@ function ReceiveForm({
   const { t } = useTranslation("movements");
   const { quantity: amount } = useMovementLabels();
   const [receivedOn, setReceivedOn] = useState(today());
-  const [quantity, setQuantity] = useState(line.tracking_quantity);
+  const [quantity, setQuantity] = useState(inField(line.tracking_quantity));
   const [number, setNumber] = useState("");
   const [expiresOn, setExpiresOn] = useState("");
   const [notes, setNotes] = useState("");
@@ -254,6 +257,7 @@ function ReceiveForm({
   };
 
   const submit = async () => {
+    const received = fromField(quantity, line.tracking_quantity);
     try {
       onSaved(
         await receive.mutateAsync({
@@ -262,7 +266,7 @@ function ReceiveForm({
           data: {
             received_on: receivedOn,
             // Less than the whole line receives that much, the rest staying on order.
-            ...(quantity !== line.tracking_quantity ? { quantity } : {}),
+            ...(received !== line.tracking_quantity ? { quantity: received } : {}),
             ...(number.trim() ? { number: number.trim() } : {}),
             ...(expiresOn ? { expires_on: expiresOn } : {}),
             ...(notes.trim() ? { notes: notes.trim() } : {}),

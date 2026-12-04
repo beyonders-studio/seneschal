@@ -13,6 +13,7 @@ import { toast } from "@/components/Toaster";
 import { LocationField } from "@/features/adjustments/fields";
 import { today } from "@/features/adjustments/labels";
 import { ContactPicker } from "@/features/contacts/ContactPicker";
+import { fromField, inField } from "@/features/items/format";
 import { errorMessage } from "@/lib/errors";
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
@@ -80,7 +81,7 @@ function OrderForm({ order, onSaved }: { order?: OrderRead; onSaved: (saved: Ord
   const [address, setAddress] = useState(order?.delivery_address ?? "");
   const [paid, setPaid] = useState(order?.paid ?? false);
   const [amounts, setAmounts] = useState(() =>
-    Object.fromEntries(AMOUNTS.map((name) => [name, order?.[name] ?? ""]))
+    Object.fromEntries(AMOUNTS.map((name) => [name, inField(order?.[name])]))
   );
   const create = useCreateOrder();
   const update = useUpdateOrder();
@@ -95,7 +96,9 @@ function OrderForm({ order, onSaved }: { order?: OrderRead; onSaved: (saved: Ord
       ...(location === null ? {} : { location_id: location }),
       delivery_address: address.trim() || null,
       paid,
-      ...Object.fromEntries(AMOUNTS.map((name) => [name, amounts[name] || "0"])),
+      ...Object.fromEntries(
+        AMOUNTS.map((name) => [name, fromField(amounts[name], order?.[name]) || "0"])
+      ),
     };
     const saving = order
       ? () =>

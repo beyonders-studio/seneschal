@@ -81,8 +81,8 @@ describe("CostOfGoodsSection", () => {
     );
 
     await screen.findByText("Less stock taken for personal use");
-    expect(screen.getByText("€9.00")).toBeTruthy();
-    expect(screen.getByText("€45.00")).toBeTruthy();
+    expect(screen.getByText("€9")).toBeTruthy();
+    expect(screen.getByText("€45")).toBeTruthy();
     expect(screen.getByText(/2 production runs in this period are uncosted/)).toBeTruthy();
     const year = String(new Date().getFullYear());
     const params = asked.find((request) => request.url === "/api/v1/reports/cost-of-goods")?.params;

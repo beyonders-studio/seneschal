@@ -4,13 +4,14 @@ import { useTranslation } from "react-i18next";
 import { useReadSettings } from "@/api/generated/settings/settings";
 import { numberFormat } from "@/ui/lib/intl";
 
-/** The most places a cost is shown to: as many as Hoard keeps. */
-const EXACT_PLACES = 6;
+/** The most places money is shown to. */
+const PLACES = 2;
 
 /**
  * `amount`, an exact decimal as the API sends it, as money in `currency` (an
  * ISO 4217 code) for `locale`. A total keeps the currency's own places; an
- * `exact` amount, such as a unit cost, shows as many as it holds.
+ * `exact` amount, such as a unit cost, shows up to two even where the
+ * currency has none. A whole amount shows no places.
  */
 export const formatMoney = (
   amount: string,
@@ -21,7 +22,8 @@ export const formatMoney = (
   numberFormat(locale, {
     style: "currency",
     currency,
-    ...(exact ? { maximumFractionDigits: EXACT_PLACES } : {}),
+    trailingZeroDisplay: "stripIfInteger",
+    ...(exact ? { maximumFractionDigits: PLACES } : {}),
   }).format(amount as Intl.StringNumericLiteral);
 
 /**
@@ -35,9 +37,9 @@ export function useMoney(): (amount: string, options?: { exact?: boolean }) => s
     (amount, options) =>
       currency
         ? formatMoney(amount, currency, locale, options)
-        : numberFormat(locale, {
-            maximumFractionDigits: options?.exact ? EXACT_PLACES : 2,
-          }).format(amount as Intl.StringNumericLiteral),
+        : numberFormat(locale, { maximumFractionDigits: PLACES }).format(
+            amount as Intl.StringNumericLiteral
+          ),
     [currency, locale]
   );
 }

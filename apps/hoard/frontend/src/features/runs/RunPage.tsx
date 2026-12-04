@@ -23,6 +23,7 @@ import { RecordColumns } from "@/components/RecordColumns";
 import { toast } from "@/components/Toaster";
 import { today, useMovementLabels } from "@/features/adjustments/labels";
 import { DocumentsSection } from "@/features/documents/DocumentsSection";
+import { fromField, inField } from "@/features/items/format";
 import { ItemFacts } from "@/features/items/ItemHeader";
 import { StatusBadge } from "@/features/items/ItemList";
 import { pictureUrl } from "@/features/items/ItemPicture";
@@ -663,7 +664,7 @@ function CompleteDialog({
 
 function CompleteForm({ run, onSaved }: { run: RunRead; onSaved: (saved: RunRead) => void }) {
   const { t } = useTranslation("production");
-  const [made, setMade] = useState(run.planned_quantity ?? "");
+  const [made, setMade] = useState(inField(run.planned_quantity));
   const [completedOn, setCompletedOn] = useState(today());
   const complete = useCompleteProductionRun();
 
@@ -673,7 +674,10 @@ function CompleteForm({ run, onSaved }: { run: RunRead; onSaved: (saved: RunRead
       onSaved(
         await complete.mutateAsync({
           runId: run.id,
-          data: { actual_quantity: made, completed_on: completedOn },
+          data: {
+            actual_quantity: fromField(made, run.planned_quantity),
+            completed_on: completedOn,
+          },
         })
       );
     } catch (error) {

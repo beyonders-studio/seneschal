@@ -12,6 +12,7 @@ import { useListSettingsReasons } from "@/api/generated/settings/settings";
 import { toast } from "@/components/Toaster";
 import { ItemField, LocationField } from "@/features/adjustments/fields";
 import { today } from "@/features/adjustments/labels";
+import { fromField, inField } from "@/features/items/format";
 import { IdSelect } from "@/features/items/IdSelect";
 import { useReasonName } from "@/features/settings/names";
 import { errorMessage } from "@/lib/errors";
@@ -73,10 +74,10 @@ function AdjustmentForm({
   const [item, setItem] = useState(adjustment?.item.id ?? null);
   const [location, setLocation] = useState(adjustment?.location_id ?? null);
   const [datedOn, setDatedOn] = useState(adjustment?.dated_on ?? today());
-  const [change, setChange] = useState(adjustment?.change ?? "");
+  const [change, setChange] = useState(inField(adjustment?.change));
   const [reason, setReason] = useState(adjustment?.reason_id ?? null);
   const [notes, setNotes] = useState(adjustment?.notes ?? "");
-  const [unitCost, setUnitCost] = useState(adjustment?.unit_cost ?? "");
+  const [unitCost, setUnitCost] = useState(inField(adjustment?.unit_cost));
   const create = useCreateAdjustment();
   const update = useUpdateAdjustment();
   const costed = seesCosts && adjustment?.kind === "starting";
@@ -87,7 +88,7 @@ function AdjustmentForm({
     const fields = {
       ...(location === null ? {} : { location_id: location }),
       dated_on: datedOn,
-      change,
+      change: fromField(change, adjustment?.change),
       reason_id: reason,
       notes: notes.trim() || null,
     };
@@ -95,7 +96,10 @@ function AdjustmentForm({
       if (adjustment)
         await update.mutateAsync({
           adjustmentId: adjustment.id,
-          data: { ...fields, ...(costed ? { unit_cost: unitCost || "0" } : {}) },
+          data: {
+            ...fields,
+            ...(costed ? { unit_cost: fromField(unitCost, adjustment.unit_cost) || "0" } : {}),
+          },
         });
       else await create.mutateAsync({ data: { item_id: item, ...fields } });
       void queries.invalidateQueries({ queryKey: getListAdjustmentsQueryKey() });

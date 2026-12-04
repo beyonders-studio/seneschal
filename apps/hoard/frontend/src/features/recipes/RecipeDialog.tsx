@@ -9,11 +9,12 @@ import {
   getReadRecipeQueryKey,
   updateRecipe,
 } from "@/api/generated/recipes/recipes";
-import { orNull } from "@/features/items/format";
+import { fromField, inField, orNull } from "@/features/items/format";
 import { UnitPicker } from "@/features/items/UnitPicker";
 import {
   type DraftLine,
   isPositive,
+  lineWritten,
   RecipeLinesField,
   useDraftLines,
   useRecipePreview,
@@ -37,12 +38,15 @@ import { Textarea } from "@/ui/textarea";
 export type RecipeOutputOf = Pick<RecipeCreate, "variation_id" | "base_id" | "product_id">;
 
 /** What the switch between amount and ratio changes: how the lines are
- *  written, a ratio's ingredients total, and what a batch makes. */
+ *  written, a ratio's ingredients total, and what a batch makes, each total
+ *  beside the exact one its field opened with. */
 type Draft = {
   byRatio: boolean;
   total: string;
+  totalStored: string | null;
   totalUnitId: number | null;
   makes: string;
+  makesStored: string | null;
   lines: DraftLine[];
 };
 
@@ -115,15 +119,19 @@ function RecipeForm({
   const [notes, setNotes] = useState(recipe?.notes ?? "");
   const [draft, setDraft] = useState<Draft>({
     byRatio: recipe?.by_ratio ?? false,
-    total: recipe?.total ?? "",
+    total: inField(recipe?.total),
+    totalStored: recipe?.total ?? null,
     totalUnitId: recipe?.total_unit_id ?? null,
-    makes: recipe?.batch_quantity ?? "1",
+    makes: inField(recipe?.batch_quantity ?? "1"),
+    makesStored: recipe?.batch_quantity ?? null,
     lines: saved,
   });
   // The draft as it was before the switch was last turned, which turning it
   // back restores until the recipe is saved.
   const [switchedFrom, setSwitchedFrom] = useState<Draft | null>(null);
   const { byRatio, lines, makes } = draft;
+  const total = fromField(draft.total, draft.totalStored);
+  const batch = fromField(makes, draft.makesStored);
   // A base's ingredients total and what a batch of it makes start equal, and
   // what it makes follows the total, while both count in the base's unit,
   // until what it makes is changed on its own, as for what making loses.
@@ -138,19 +146,19 @@ function RecipeForm({
   );
   const following = (next: Draft): Draft =>
     linked && next.byRatio && next.total && next.totalUnitId === outputUnitId
-      ? { ...next, makes: next.total }
+      ? { ...next, makes: next.total, makesStored: next.totalStored }
       : next;
 
   const body = (): RecipeCreate => ({
     ...outputOf,
-    batch_quantity: bundle ? "1" : makes,
+    batch_quantity: bundle ? "1" : batch,
     minutes: bundle || !minutes.trim() ? null : Number(minutes),
     by_ratio: byRatio,
-    total: byRatio && isPositive(draft.total) ? draft.total : null,
+    total: byRatio && isPositive(total) ? total : null,
     total_unit_id: byRatio ? draft.totalUnitId : null,
     lines: writtenLines(lines),
   });
-  const { preview, worked } = useRecipePreview(bundle || !isPositive(makes) ? null : body());
+  const { preview, worked } = useRecipePreview(bundle || !isPositive(batch) ? null : body());
 
   const save = useMutation({
     mutationFn: () => {
@@ -172,12 +180,21 @@ function RecipeForm({
   /** The draft written the other way, as Hoard worked it out. */
   const fromSwitched = (switched: RecipeWriteOutput): Draft => ({
     byRatio: switched.by_ratio ?? false,
-    total: switched.total ?? "",
+    total: inField(switched.total),
+    totalStored: switched.total ?? null,
     totalUnitId: switched.total_unit_id ?? null,
     makes,
+    makesStored: draft.makesStored,
     lines: lines.map((line) => {
       const other = switched.lines.find((each) => each.item_id === line.itemId);
-      return other ? { ...line, written: other.written, unitId: other.unit_id ?? null } : line;
+      return other
+        ? {
+            ...line,
+            written: inField(other.written),
+            stored: other.written,
+            unitId: other.unit_id ?? null,
+          }
+        : line;
     }),
   });
   const turn = (toRatio: boolean) => {
@@ -191,7 +208,7 @@ function RecipeForm({
             ? {
                 ...draft,
                 byRatio: true,
-                total: draft.total || makes,
+                ...(draft.total ? {} : { total: makes, totalStored: draft.makesStored }),
                 totalUnitId: draft.totalUnitId ?? outputUnitId,
               }
             : { ...draft, byRatio: toRatio };
@@ -200,8 +217,8 @@ function RecipeForm({
   };
 
   const complete =
-    lines.every((line) => line.itemId !== null && isPositive(line.written)) &&
-    (!byRatio || (isPositive(draft.total) && draft.totalUnitId !== null));
+    lines.every((line) => line.itemId !== null && isPositive(lineWritten(line))) &&
+    (!byRatio || (isPositive(total) && draft.totalUnitId !== null));
 
   const submit = (event: FormEvent) => {
     event.preventDefault();

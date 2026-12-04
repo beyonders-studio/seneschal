@@ -20,7 +20,7 @@ import {
 } from "@/api/generated/uses/uses";
 import { ItemField, LocationField } from "@/features/adjustments/fields";
 import { today, useMovementLabels } from "@/features/adjustments/labels";
-import { orNull } from "@/features/items/format";
+import { fromField, inField, orNull } from "@/features/items/format";
 import { ExpiryBadge } from "@/features/items/lots";
 import { UnitPicker } from "@/features/items/UnitPicker";
 import { useSettingsNames } from "@/features/settings/names";
@@ -51,13 +51,15 @@ const ASSUMED = "assumed";
 /** Whether `text` is a number above zero, as the API takes one. */
 const isPositive = (text: string) => text.trim() !== "" && Number(text) > 0;
 
-/** An extra as it is typed: its item, the name it opened with, how much,
- *  and its unit: its item's tracking unit while null. */
+/** An extra as it is typed: its item, the name it opened with, how much and
+ *  the exact amount it opened with, and its unit: its item's tracking unit
+ *  while null. */
 type DraftExtra = {
   key: number;
   itemId: number | null;
   name: string | null;
   quantity: string;
+  stored: string | null;
   unitId: number | null;
 };
 
@@ -116,7 +118,8 @@ function UseForm({ use, onSaved }: { use?: UseRead; onSaved: (saved: UseRead) =>
           key,
           itemId: line.item.id,
           name: item(line.item),
-          quantity: line.quantity,
+          quantity: inField(line.quantity),
+          stored: line.quantity,
           unitId: null,
         })) ?? []
   );
@@ -143,11 +146,12 @@ function UseForm({ use, onSaved }: { use?: UseRead; onSaved: (saved: UseRead) =>
     kits: Object.entries(counts)
       .filter(([, count]) => count > 0)
       .map(([kitId, count]) => ({ kit_id: Number(kitId), count })),
-    extras: extras.flatMap((extra) =>
-      extra.itemId === null || !isPositive(extra.quantity)
+    extras: extras.flatMap((extra) => {
+      const quantity = fromField(extra.quantity, extra.stored);
+      return extra.itemId === null || !isPositive(quantity)
         ? []
-        : [{ item_id: extra.itemId, quantity: extra.quantity, unit_id: extra.unitId }]
-    ),
+        : [{ item_id: extra.itemId, quantity, unit_id: extra.unitId }];
+    }),
     lots: Object.entries(lots).map(([itemId, lotId]) => ({
       item_id: Number(itemId),
       lot_id: lotId,
@@ -188,7 +192,7 @@ function UseForm({ use, onSaved }: { use?: UseRead; onSaved: (saved: UseRead) =>
   const add = () => {
     setExtras((current) => [
       ...current,
-      { key: nextKey, itemId: null, name: null, quantity: "", unitId: null },
+      { key: nextKey, itemId: null, name: null, quantity: "", stored: null, unitId: null },
     ]);
     setNextKey(nextKey + 1);
   };

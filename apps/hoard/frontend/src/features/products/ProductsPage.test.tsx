@@ -35,7 +35,7 @@ describe("ProductsPage", () => {
     });
 
     await screen.findByText("Default price");
-    await screen.findByText("$12.00");
+    await screen.findByText("$12");
   });
 
   it("asks for archived products only when they are to be shown", async () => {

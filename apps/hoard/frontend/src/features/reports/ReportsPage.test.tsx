@@ -57,8 +57,8 @@ describe("ReportsPage", () => {
     expect(screen.getByText("5 kg")).toBeTruthy();
 
     await screen.findByText("Stock value");
-    expect(await screen.findAllByText("€10.00")).toHaveLength(2);
-    expect(screen.getByText("€4.00")).toBeTruthy();
+    expect(await screen.findAllByText("€10")).toHaveLength(2);
+    expect(screen.getByText("€4")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Export Purchase lines as JSON" }));
     const download = await screen.findByRole("link", { name: "Download Purchase lines as JSON" });

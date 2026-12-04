@@ -13,6 +13,7 @@ import { toast } from "@/components/Toaster";
 import { LocationField } from "@/features/adjustments/fields";
 import { today } from "@/features/adjustments/labels";
 import { SupplierPicker } from "@/features/contacts/SupplierPicker";
+import { fromField, inField } from "@/features/items/format";
 import { errorMessage } from "@/lib/errors";
 import { useSeesCosts } from "@/lib/permissions";
 import { Button } from "@/ui/button";
@@ -87,7 +88,7 @@ function PurchaseForm({
   const [location, setLocation] = useState(purchase?.location_id ?? null);
   const [paid, setPaid] = useState(purchase?.paid ?? false);
   const [costs, setCosts] = useState(() =>
-    Object.fromEntries(COSTS.map((name) => [name, purchase?.[name] ?? ""]))
+    Object.fromEntries(COSTS.map((name) => [name, inField(purchase?.[name])]))
   );
   const create = useCreatePurchase();
   const update = useUpdatePurchase();
@@ -103,7 +104,11 @@ function PurchaseForm({
       supplier_contact_id: supplier,
       ...(location === null ? {} : { location_id: location }),
       paid,
-      ...(seesCosts ? Object.fromEntries(COSTS.map((name) => [name, costs[name] || "0"])) : {}),
+      ...(seesCosts
+        ? Object.fromEntries(
+            COSTS.map((name) => [name, fromField(costs[name], purchase?.[name]) || "0"])
+          )
+        : {}),
     };
     try {
       const saved = purchase
