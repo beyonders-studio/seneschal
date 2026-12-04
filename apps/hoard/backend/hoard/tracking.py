@@ -52,6 +52,7 @@ from seneschal_core.api import ErrorCode, Plugin, refuse
 from seneschal_core.db import WriteSession
 from seneschal_core.initiative_api import InitiativeRefused, InitiativeUnavailable
 from seneschal_core.platform import EndpointCall, write_session
+from seneschal_core.runners import Runner
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +75,11 @@ RECORDS: dict[str, type[ProductionRun] | type[Purchase]] = {
 }
 #: How often every organization's outbox is looked at, besides after a commit.
 SWEEP_SECONDS = 60.0
+#: :func:`deliver_forever`, as the metrics report it. A pass waits up to
+#: :data:`SWEEP_SECONDS` for work, and an organization's turn sends every
+#: event of its outbox that is due, each a call or two to Initiative of up to
+#: ten seconds: minutes, for an outbox that grew while Initiative was away.
+RUNNER = Runner("outbox", stale_after=10 * SWEEP_SECONDS)
 #: The wait before an event is tried again, doubling with each attempt, up to
 #: :data:`LONGEST_WAIT`.
 FIRST_WAIT = timedelta(seconds=30)
@@ -414,6 +420,7 @@ async def deliver_forever(plugin: Plugin, *, sweep_seconds: float = SWEEP_SECOND
     swept: float | None = None
     try:
         while True:
+            RUNNER.tick()
             courier.woken.clear()
             sweeping: list[int] = []
             if swept is None or time.monotonic() - swept >= sweep_seconds:
@@ -431,6 +438,7 @@ async def deliver_forever(plugin: Plugin, *, sweep_seconds: float = SWEEP_SECOND
                 else:
                     batch = [sweeping.pop(0)]
                 for organization_id in batch:
+                    RUNNER.tick()
                     try:
                         await deliver(plugin, organization_id)
                     except Exception:

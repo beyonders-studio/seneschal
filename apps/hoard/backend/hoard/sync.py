@@ -92,11 +92,18 @@ from hoard.stock import main_location
 from seneschal_core import organizations
 from seneschal_core.api import Plugin
 from seneschal_core.db import WriteSession
+from seneschal_core.runners import Runner
 
 logger = logging.getLogger(__name__)
 
 #: How often every organization's nudges are looked at, besides after a webhook.
 SWEEP_SECONDS = 60.0
+#: :func:`work_forever`, as the metrics report it. A pass waits up to
+#: :data:`SWEEP_SECONDS` for work, and an organization's turn works every due
+#: nudge, each refetching a record from its store at the pace the store's
+#: budget allows, a call taking up to thirty seconds and retried when the store
+#: is busy: many minutes, after a burst of webhooks.
+RUNNER = Runner("store_nudges", stale_after=15 * SWEEP_SECONDS)
 #: The wait before a nudge is tried again, doubling with each attempt, up to
 #: :data:`LONGEST_WAIT`.
 FIRST_WAIT = timedelta(seconds=30)
@@ -644,6 +651,7 @@ async def work_forever(plugin: Plugin, *, sweep_seconds: float = SWEEP_SECONDS) 
     swept: float | None = None
     try:
         while True:
+            RUNNER.tick()
             waker.woken.clear()
             due, waker.due = waker.due, set()
             if swept is None or time.monotonic() - swept >= sweep_seconds:
@@ -653,6 +661,7 @@ async def work_forever(plugin: Plugin, *, sweep_seconds: float = SWEEP_SECONDS) 
                 except Exception:
                     logger.exception("could not list the organizations to work nudges for")
             for organization_id in sorted(due):
+                RUNNER.tick()
                 try:
                     await work(plugin, organization_id)
                 except Exception:

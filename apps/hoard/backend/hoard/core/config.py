@@ -64,6 +64,11 @@ class Settings(DatabaseSettings):
     #: characters. Unset, nobody signs in at Hoard's own address, and its
     #: pages open only inside Initiative.
     sealing_key: str | None = None
+    #: The Bearer token a metrics scrape presents to read ``/api/v1/metrics``,
+    #: which the deployment makes under the name Hoard's listing declares
+    #: (``scripts/export_plugin.py``), without the prefix. Unset, that route
+    #: answers 404.
+    metrics_token: str | None = Field(default=None, validation_alias="METRICS_TOKEN")
     #: The built pages, served from Hoard's own origin.
     static_dir: Path = BACKEND_ROOT / "static"
     #: The phone app's web bundle the image carries, which it takes over the
@@ -83,6 +88,7 @@ class Settings(DatabaseSettings):
         "initiative_public_url",
         "embed_parent_origin",
         "sealing_key",
+        "metrics_token",
         mode="before",
     )
     @classmethod

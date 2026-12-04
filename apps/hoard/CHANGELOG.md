@@ -14,6 +14,7 @@ All notable changes to Hoard are recorded here. The format follows
 ### Deploying
 
 - **Needs Initiative 0.82 or later**, which draws a connection's sync guide and summary. Update Initiative before this release reaches a deployment.
+- **Hoard reports its metrics** at `/api/v1/metrics`, to a scrape presenting the token a deployment sets in `METRICS_TOKEN`, which Hoard's listing now declares: its requests by route, its database connections, its version, and how long since each of its background workers last came round. Without the token, the route isn't there.
 
 ## [0.7.0] - 2026-12-03
 
