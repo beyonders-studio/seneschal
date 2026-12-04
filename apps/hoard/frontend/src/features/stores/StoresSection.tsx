@@ -1,5 +1,4 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -9,8 +8,6 @@ import {
   getListStoresQueryKey,
   useListStores,
   useMapStoreLocation,
-  useRefreshStore,
-  useUnsyncStore,
 } from "@/api/generated/stores/stores";
 import { JobProgress } from "@/components/JobProgress";
 import { toast } from "@/components/Toaster";
@@ -20,14 +17,12 @@ import { useLocationName } from "@/features/settings/names";
 import { SettingsSection } from "@/features/settings/SettingsSection";
 import { PushLog } from "@/features/stores/PushLog";
 import { DifferingFields, StoreFieldsSettings } from "@/features/stores/StoreFields";
-import { SyncWizard } from "@/features/stores/SyncWizard";
 import { useStoreName, useStoreReason } from "@/features/stores/words";
 import { errorMessage } from "@/lib/errors";
 import { jobFinished, useJob } from "@/lib/jobs";
 import { Alert, AlertDescription } from "@/ui/alert";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
-import { ConfirmDialog } from "@/ui/confirm-dialog";
 import { DataTable } from "@/ui/data-table";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { RelativeTime } from "@/ui/relative-time";
@@ -61,33 +56,8 @@ function StoreCard({ store }: { store: StoreRead }) {
   const name = useStoreName();
   const reason = useStoreReason();
   const changes = useChangesSettings();
-  const queryClient = useQueryClient();
   const [showingLog, setShowingLog] = useState(false);
   const [showingFields, setShowingFields] = useState(false);
-  const [syncing, setSyncing] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const refresh = useRefreshStore({
-    mutation: {
-      onSuccess: async () => {
-        await queryClient.invalidateQueries({ queryKey: getListStoresQueryKey() });
-        toast.success(t("section.refreshed"));
-      },
-      onError: (error) => toast.error(errorMessage(error, t, "section.refreshFailed")),
-    },
-  });
-  const unsync = useUnsyncStore({
-    mutation: {
-      onSuccess: async () => {
-        await queryClient.invalidateQueries({ queryKey: getListStoresQueryKey() });
-        setRemoving(false);
-        toast.success(t("sync.removed"));
-      },
-      onError: (error) => {
-        setRemoving(false);
-        toast.error(errorMessage(error, t, "sync.removeFailed"));
-      },
-    },
-  });
   const synced = store.state === StoreState.synced;
   const counts = [
     t("section.listings", { count: store.listings, linked: store.linked }),
@@ -97,47 +67,27 @@ function StoreCard({ store }: { store: StoreRead }) {
 
   return (
     <article aria-label={name(store)} className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-semibold">{name(store)}</h3>
-            <Badge variant={store.connected && synced ? "secondary" : "outline"}>
-              {store.connected ? t(`section.states.${store.state}`) : t("section.notConnected")}
-            </Badge>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {[t(`channels.${store.channel}`), store.shop_domain].filter(Boolean).join(" · ")}
-          </p>
-          {synced && store.imported_at && (
-            <p className="text-sm text-muted-foreground">
-              {t("section.syncedWhen")} <RelativeTime date={store.imported_at} />
-            </p>
-          )}
-          {synced && <p className="text-sm text-muted-foreground">{counts.join(" · ")}</p>}
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-semibold">{name(store)}</h3>
+          <Badge variant={store.connected && synced ? "secondary" : "outline"}>
+            {store.connected ? t(`section.states.${store.state}`) : t("section.notConnected")}
+          </Badge>
         </div>
-        {changes && store.connected && (
-          <div className="flex flex-wrap gap-2">
-            {store.state === StoreState.pending && (
-              <Button onClick={() => setSyncing(true)}>
-                {t("sync.open", { channel: t(`channels.${store.channel}`) })}
-              </Button>
-            )}
-            {synced && (
-              <>
-                <Button
-                  variant="outline"
-                  pending={refresh.isPending}
-                  onClick={() => refresh.mutate({ storeId: store.id })}
-                >
-                  <RefreshCw aria-hidden />
-                  {t("section.refresh")}
-                </Button>
-                <Button variant="outline" onClick={() => setRemoving(true)}>
-                  {t("sync.remove")}
-                </Button>
-              </>
-            )}
-          </div>
+        <p className="text-sm text-muted-foreground">
+          {[t(`channels.${store.channel}`), store.shop_domain].filter(Boolean).join(" · ")}
+        </p>
+        {synced && store.imported_at && (
+          <p className="text-sm text-muted-foreground">
+            {t("section.syncedWhen")} <RelativeTime date={store.imported_at} />
+          </p>
+        )}
+        {synced && <p className="text-sm text-muted-foreground">{counts.join(" · ")}</p>}
+        {/* The sync is set up beside the store's connection, in Initiative. */}
+        {store.connected && store.state === StoreState.pending && (
+          <p className="text-sm">
+            {t("section.syncInInitiative", { channel: t(`channels.${store.channel}`) })}
+          </p>
         )}
       </div>
       {store.last_check_error && (
@@ -166,20 +116,6 @@ function StoreCard({ store }: { store: StoreRead }) {
           {showingLog && <PushLog storeId={store.id} />}
         </>
       )}
-      <SyncWizard store={store} open={syncing} onOpenChange={setSyncing} />
-      <ConfirmDialog
-        open={removing}
-        onOpenChange={setRemoving}
-        title={t("sync.removeTitle", { store: name(store) })}
-        description={t("sync.removeBody")}
-        confirmLabel={t("sync.remove")}
-        destructive
-        isLoading={unsync.isPending}
-        onConfirm={(event) => {
-          event.preventDefault();
-          unsync.mutate({ storeId: store.id });
-        }}
-      />
     </article>
   );
 }
