@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, Fragment, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -27,10 +27,12 @@ import { errorMessage } from "@/lib/errors";
 import { useSeesCosts } from "@/lib/permissions";
 import { useSession } from "@/session";
 import { Button } from "@/ui/button";
+import { DataTable } from "@/ui/data-table";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
+import type { AppColumnDef } from "@/ui/lib/table";
+import { Separator } from "@/ui/separator";
 import { StatusMessage } from "@/ui/status-message";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 import { Textarea } from "@/ui/textarea";
 
 /** The most listings of one product the section reads. */
@@ -65,16 +67,14 @@ export function StoreSection({ product }: { product: ProductDetail }) {
   return (
     <div className="flex flex-col gap-4">
       {listed.length === 0 && <p className="text-sm text-muted-foreground">{t("product.empty")}</p>}
-      {listed.map(({ storeId, productId }) => {
+      {listed.map(({ storeId, productId }, index) => {
         const store = stores.find((each) => each.id === storeId);
         return (
           store && (
-            <StoreProduct
-              key={`${storeId}:${productId}`}
-              store={store}
-              productId={productId}
-              hoardProductId={product.id}
-            />
+            <Fragment key={`${storeId}:${productId}`}>
+              {index > 0 && <Separator />}
+              <StoreProduct store={store} productId={productId} hoardProductId={product.id} />
+            </Fragment>
           )
         );
       })}
@@ -132,9 +132,9 @@ function StoreProduct({
   const read = useReadStoreProduct(store.id, productId);
   const [changed, setChanged] = useState(false);
   return (
-    <section aria-label={name(store)} className="flex flex-col gap-3 rounded-md border p-4">
+    <section aria-label={name(store)} className="flex flex-col gap-3">
       <div>
-        <h3 className="font-medium">{name(store)}</h3>
+        <h3 className="font-semibold">{name(store)}</h3>
         <p className="text-xs text-muted-foreground">{t("product.live")}</p>
       </div>
       {read.isError && (
@@ -164,6 +164,14 @@ function StoreProduct({
 interface VariantDraft {
   sku: string;
   price: string;
+}
+
+/** A variant's row: its title, and its fields, drawn by the form. */
+interface VariantRow {
+  id: string;
+  title: string;
+  sku: ReactNode;
+  price: ReactNode;
 }
 
 function StoreProductForm({
@@ -218,6 +226,48 @@ function StoreProductForm({
     setVariants((drafts) => ({ ...drafts, [id]: { ...drafts[id], ...change } }));
   const setImage = (index: number, change: Partial<StoreImageWrite>) =>
     setImages((now) => now.map((image, at) => (at === index ? { ...image, ...change } : image)));
+  const columns = useMemo<AppColumnDef<VariantRow>[]>(
+    () => [
+      { id: "variant", header: () => t("product.variant"), cell: ({ row }) => row.original.title },
+      { id: "sku", header: () => t("hoard:common.sku"), cell: ({ row }) => row.original.sku },
+      ...(seesCosts
+        ? [
+            {
+              id: "price",
+              header: () => t("hoard:common.price"),
+              cell: ({ row }) => row.original.price,
+            } satisfies AppColumnDef<VariantRow>,
+          ]
+        : []),
+    ],
+    [t, seesCosts]
+  );
+  // Each row carries its fields, drawn here, so a field keeps its focus as
+  // it is typed in.
+  const rows: VariantRow[] = held.variants.map((variant) => {
+    const id = variant.id ?? "";
+    return {
+      id,
+      title: variant.title,
+      sku: (
+        <Input
+          aria-label={`${t("hoard:common.sku")} ${variant.title}`}
+          value={variants[id]?.sku ?? ""}
+          onChange={(event) => setVariant(id, { sku: event.target.value })}
+        />
+      ),
+      price: (
+        <Input
+          type="number"
+          min={0}
+          step="any"
+          aria-label={`${t("hoard:common.price")} ${variant.title}`}
+          value={variants[id]?.price ?? ""}
+          onChange={(event) => setVariant(id, { price: event.target.value })}
+        />
+      ),
+    };
+  });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -258,44 +308,7 @@ function StoreProductForm({
       <Field label={t("product.description")} hint={t("product.descriptionHint")}>
         <Textarea value={description} onChange={(event) => setDescription(event.target.value)} />
       </Field>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("product.variant")}</TableHead>
-            <TableHead>{t("hoard:common.sku")}</TableHead>
-            {seesCosts && <TableHead>{t("hoard:common.price")}</TableHead>}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {held.variants.map((variant) => {
-            const id = variant.id ?? "";
-            return (
-              <TableRow key={id}>
-                <TableCell>{variant.title}</TableCell>
-                <TableCell>
-                  <Input
-                    aria-label={`${t("hoard:common.sku")} ${variant.title}`}
-                    value={variants[id]?.sku ?? ""}
-                    onChange={(event) => setVariant(id, { sku: event.target.value })}
-                  />
-                </TableCell>
-                {seesCosts && (
-                  <TableCell>
-                    <Input
-                      type="number"
-                      min={0}
-                      step="any"
-                      aria-label={`${t("hoard:common.price")} ${variant.title}`}
-                      value={variants[id]?.price ?? ""}
-                      onChange={(event) => setVariant(id, { price: event.target.value })}
-                    />
-                  </TableCell>
-                )}
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+      <DataTable columns={columns} data={rows} getRowId={(row) => row.id} />
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-sm font-medium">{t("product.images")}</legend>
         {images.map((image, index) => (

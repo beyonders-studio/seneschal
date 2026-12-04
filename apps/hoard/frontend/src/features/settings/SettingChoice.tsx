@@ -40,7 +40,12 @@ export function SettingChoice<V extends string>({
       }}
       disabled={!changes || saving.isPending}
     >
-      <SelectTrigger aria-label={label} className="min-w-48">
+      {/* Narrows with its column, its choice wrapping onto more lines, so a table
+          of settings fits the page. */}
+      <SelectTrigger
+        aria-label={label}
+        className="h-auto min-h-9 min-w-24 py-1.5 text-left whitespace-normal [&>span]:line-clamp-none"
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

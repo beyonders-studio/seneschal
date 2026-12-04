@@ -1,40 +1,43 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ProductDetail, SalesGroupRead } from "@/api/generated/hoard.schemas";
 import { useQuantity, useShare } from "@/features/items/format";
+import { FACT_ROWS } from "@/features/items/ItemHeader";
 import { useMoney } from "@/lib/money";
 import { useSeesCosts } from "@/lib/permissions";
 import { Badge } from "@/ui/badge";
+import { DataTable } from "@/ui/data-table";
+import { ReadField } from "@/ui/layouts/editing";
+import { Section } from "@/ui/layouts/section";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { cn } from "@/ui/lib/utils";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
-/** One figure: its label over its value. */
-export function Tile({ label, children }: { label: string; children: ReactNode }) {
+/** A titled group of figures, in rows as a record's facts are; one left
+ *  out (false) takes no place. */
+function Figures({ title, figures }: { title: string; figures: (false | [string, ReactNode])[] }) {
   return (
-    <div className="flex flex-col gap-1 rounded-lg border p-3">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-lg font-semibold tabular-nums">{children}</dd>
-    </div>
-  );
-}
-
-/** A titled row of figures. */
-function Tiles({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <h4 className="text-sm font-medium">{title}</h4>
-      <dl className="grid grid-cols-fill-32/5 gap-3">{children}</dl>
-    </div>
+    <Section title={title}>
+      <div className={FACT_ROWS}>
+        {figures.map(
+          (figure) =>
+            figure && (
+              <ReadField key={figure[0]} label={figure[0]}>
+                <span className="tabular-nums">{figure[1]}</span>
+              </ReadField>
+            )
+        )}
+      </div>
+    </Section>
   );
 }
 
 /**
  * A product at a glance, its variations added up: its stock (on hand, what
- * consignees hold, once they hold some, what open orders commit, what is available, what its recipe could make and what
- * is on order) and, to date, what it made, sold and shipped. A bundle holds
- * no stock of its own: what is available of it is what its contents make
- * together.
+ * consignees hold, once they hold some, what open orders commit, what is
+ * available, what its recipe could make and what is on order) and, to date,
+ * what it made, sold and shipped. A bundle holds no stock of its own: what is
+ * available of it is what its contents make together.
  */
 export function Glance({ product }: { product: ProductDetail }) {
   const { t } = useTranslation("catalog");
@@ -42,32 +45,34 @@ export function Glance({ product }: { product: ProductDetail }) {
   const { totals, bundle } = product;
   return (
     <div className="flex flex-col gap-4">
-      <Tiles title={t("products.glance.stock")}>
-        {!bundle && <Tile label={t("hoard:common.onHand")}>{quantity(product.on_hand)}</Tile>}
-        {Number(totals.consigned) > 0 && (
-          <Tile label={t("items.consigned")}>{quantity(totals.consigned)}</Tile>
-        )}
-        <Tile label={t("products.glance.committed")}>{quantity(totals.committed)}</Tile>
-        <Tile label={t("products.glance.available")}>{quantity(totals.available)}</Tile>
-        {!bundle && totals.potential !== null && (
-          <Tile label={t("items.potential")}>{quantity(totals.potential)}</Tile>
-        )}
-        {!bundle && (
-          <Tile label={t("items.onOrder")}>
-            <span className="inline-flex items-center gap-2">
+      <Figures
+        title={t("products.glance.stock")}
+        figures={[
+          !bundle && [t("hoard:common.onHand"), quantity(product.on_hand)],
+          Number(totals.consigned) > 0 && [t("items.consigned"), quantity(totals.consigned)],
+          [t("products.glance.committed"), quantity(totals.committed)],
+          [t("products.glance.available"), quantity(totals.available)],
+          !bundle &&
+            totals.potential !== null && [t("items.potential"), quantity(totals.potential)],
+          !bundle && [
+            t("items.onOrder"),
+            <span key="on_order" className="inline-flex items-center gap-2">
               {quantity(totals.on_order)}
               {totals.overdue && (
                 <Badge variant="warning">{t("movements:purchases.overdue")}</Badge>
               )}
-            </span>
-          </Tile>
-        )}
-      </Tiles>
-      <Tiles title={t("products.glance.toDate")}>
-        {!bundle && <Tile label={t("items.made")}>{quantity(totals.made)}</Tile>}
-        <Tile label={t("products.glance.sold")}>{quantity(totals.sold)}</Tile>
-        <Tile label={t("products.glance.shipped")}>{quantity(totals.shipped)}</Tile>
-      </Tiles>
+            </span>,
+          ],
+        ]}
+      />
+      <Figures
+        title={t("products.glance.toDate")}
+        figures={[
+          !bundle && [t("items.made"), quantity(totals.made)],
+          [t("products.glance.sold"), quantity(totals.sold)],
+          [t("products.glance.shipped"), quantity(totals.shipped)],
+        ]}
+      />
     </div>
   );
 }
@@ -87,70 +92,92 @@ export function Profitability({ product }: { product: ProductDetail }) {
   const share = useShare();
   const { totals } = product;
   const profit = useSeesCosts() ? totals.profit : null;
-  const groups: [string, SalesGroupRead][] = totals.wholesale
+  const groups: SalesGroup[] = totals.wholesale
     ? [
-        [t("products.profit.retail"), totals.retail],
-        [t("products.profit.wholesale"), totals.wholesale],
+        { label: t("products.profit.retail"), group: totals.retail },
+        { label: t("products.profit.wholesale"), group: totals.wholesale },
       ]
-    : [[t("products.profit.all"), totals.retail]];
+    : [{ label: t("products.profit.all"), group: totals.retail }];
+  const columns = useMemo((): AppColumnDef<SalesGroup>[] => {
+    /** A figure of what a group earned, marked while it is a loss. */
+    const earning = (group: SalesGroupRead, figure: ReactNode) => {
+      const earned = group.profit;
+      const loss = earned !== null && Number(earned.profit) < 0;
+      return (
+        <div
+          className={cn("text-right whitespace-nowrap tabular-nums", loss && "text-destructive")}
+        >
+          {figure}
+        </div>
+      );
+    };
+    return [
+      {
+        id: "group",
+        header: () => t("products.profit.group"),
+        cell: ({ row }) => row.original.label,
+      },
+      {
+        id: "sold",
+        header: () => <div className="text-right">{t("products.glance.sold")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right whitespace-nowrap tabular-nums">
+            {quantity(row.original.group.sold)}
+          </div>
+        ),
+      },
+      {
+        id: "revenue",
+        header: () => <div className="text-right">{t("products.profit.revenue")}</div>,
+        cell: ({ row }) => {
+          const earned = row.original.group.profit;
+          return (
+            <div className="text-right whitespace-nowrap tabular-nums">
+              {earned && money(earned.revenue)}
+            </div>
+          );
+        },
+      },
+      {
+        id: "profit",
+        header: () => <div className="text-right">{t("products.profit.profit")}</div>,
+        cell: ({ row }) => {
+          const earned = row.original.group.profit;
+          return earning(row.original.group, earned && money(earned.profit));
+        },
+      },
+      {
+        id: "share",
+        header: () => <div className="text-right">{t("products.profit.share")}</div>,
+        cell: ({ row }) => {
+          const earned = row.original.group.profit;
+          return earning(
+            row.original.group,
+            earned?.share == null ? (
+              <span className="text-muted-foreground">{t("products.pricing.unknown")}</span>
+            ) : (
+              share(earned.share)
+            )
+          );
+        },
+      },
+    ];
+  }, [t, quantity, money, share]);
   return (
     <div className="flex flex-col gap-3">
       {profit && <p className="text-sm text-muted-foreground">{t("products.profit.hint")}</p>}
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("products.profit.group")}</TableHead>
-            <TableHead className="text-right">{t("products.glance.sold")}</TableHead>
-            {profit && (
-              <>
-                <TableHead className="text-right">{t("products.profit.revenue")}</TableHead>
-                <TableHead className="text-right">{t("products.profit.profit")}</TableHead>
-                <TableHead className="text-right">{t("products.profit.share")}</TableHead>
-              </>
-            )}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {groups.map(([label, group]) => {
-            const earned = group.profit;
-            const loss = earned !== null && Number(earned.profit) < 0;
-            return (
-              <TableRow key={label}>
-                <TableCell>{label}</TableCell>
-                <TableCell className="text-right tabular-nums">{quantity(group.sold)}</TableCell>
-                {profit && (
-                  <>
-                    <TableCell className="text-right tabular-nums">
-                      {earned && money(earned.revenue)}
-                    </TableCell>
-                    <TableCell
-                      className={cn("text-right tabular-nums", loss && "text-destructive")}
-                    >
-                      {earned && money(earned.profit)}
-                    </TableCell>
-                    <TableCell
-                      className={cn("text-right tabular-nums", loss && "text-destructive")}
-                    >
-                      {earned?.share == null ? (
-                        <span className="text-muted-foreground">
-                          {t("products.pricing.unknown")}
-                        </span>
-                      ) : (
-                        share(earned.share)
-                      )}
-                    </TableCell>
-                  </>
-                )}
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+      <DataTable
+        columns={columns}
+        data={groups}
+        getRowId={(row) => row.label}
+        columnVisibility={{ revenue: !!profit, profit: !!profit, share: !!profit }}
+      />
       {profit && profit.uncosted > 0 && (
-        <p className="inline-flex items-center gap-2 text-sm">
+        // The kit's badge is a block, which a paragraph can't hold.
+        <div className="inline-flex items-center gap-2 text-sm">
           <Badge variant="warning">{t("products.profit.uncostedMark")}</Badge>
           {t("products.profit.uncosted", { count: profit.uncosted })}
-        </p>
+        </div>
       )}
       {profit && profit.left_out > 0 && (
         <p className="text-sm text-muted-foreground">
@@ -160,3 +187,6 @@ export function Profitability({ product }: { product: ProductDetail }) {
     </div>
   );
 }
+
+/** What one group of customers bought, under its name. */
+type SalesGroup = { label: string; group: SalesGroupRead };

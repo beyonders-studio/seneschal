@@ -225,23 +225,21 @@ describe("Hoard's pages", () => {
     await screen.findByText("Stock to reorder");
   });
 
-  it("/settings opens with a section for each setting", async () => {
-    await openSignedIn("/settings");
+  it("/settings opens at its first group, and each group holds its settings", async () => {
+    await openSignedIn("/settings", signedIn(), SETTINGS);
     await screen.findByRole("heading", { level: 1, name: "Settings" });
-    for (const section of [
-      "Currency",
-      "Units",
-      "Categories",
-      "Locations",
-      "Adjustment reasons",
-      "Hold reasons",
-      "Tasks",
-      "Stores",
-      "Auto-manufacture",
-      "Backups",
-      "Import",
-    ]) {
-      await screen.findByRole("heading", { level: 2, name: section });
+    await screen.findByRole("heading", { level: 2, name: "What Hoard is for" });
+    for (const [group, sections] of [
+      ["Money", ["Currency"]],
+      ["Catalogue", ["Units", "Categories"]],
+      ["Places and reasons", ["Locations", "Adjustment reasons", "Hold reasons"]],
+      ["Stores and tasks", ["Stores", "Auto-manufacture", "Tasks"]],
+      ["Backup and import", ["Backups", "Import"]],
+    ] as const) {
+      fireEvent.click(screen.getByRole("link", { name: group }));
+      for (const section of sections) {
+        await screen.findByRole("heading", { level: 2, name: section });
+      }
     }
   });
 });

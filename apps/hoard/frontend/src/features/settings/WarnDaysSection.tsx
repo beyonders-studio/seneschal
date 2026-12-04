@@ -25,8 +25,11 @@ export function WarnDaysSection() {
   const changes = useChangesSettings();
   if (!settings) return null;
   return (
-    <SettingsSection id="warnDays" title={t("settings.warnDays.title")}>
-      <p className="text-sm text-muted-foreground">{t("settings.warnDays.description")}</p>
+    <SettingsSection
+      id="warnDays"
+      title={t("settings.warnDays.title")}
+      description={t("settings.warnDays.description")}
+    >
       {changes ? (
         <WarnDaysForm key={settings.warn_days} current={settings.warn_days} />
       ) : (

@@ -1,7 +1,7 @@
 {
   "field": {
     "label": "Search Hoard",
-    "placeholder": "Search everything (Ctrl K)",
+    "placeholder": "Search (Ctrl K)",
     "suggestions": "Suggestions",
     "exact": "Exact code",
     "nothing": "No suggestions. Press Enter to search everything.",

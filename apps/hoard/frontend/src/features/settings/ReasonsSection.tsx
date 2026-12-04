@@ -16,7 +16,7 @@ import { SettingsSection } from "@/features/settings/SettingsSection";
 export function ReasonsSection() {
   const { t } = useTranslation("catalog");
   return (
-    <SettingsSection id="reasons" title={t("settings.reasons.title")}>
+    <SettingsSection id="reasons" title={t("settings.reasons.title")} tables>
       <NamedList
         words="reasons"
         items={useListSettingsReasons().data}

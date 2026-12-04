@@ -1,5 +1,7 @@
+import { keepPreviousData } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ScrollText } from "lucide-react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { RecipeRead } from "@/api/generated/hoard.schemas";
@@ -8,7 +10,8 @@ import { useMovementLabels } from "@/features/adjustments/labels";
 import { useQuantity } from "@/features/items/format";
 import { ItemList, useItemSearch } from "@/features/items/ItemList";
 import { useSettingsNames } from "@/features/settings/names";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
+import { DataTable } from "@/ui/data-table";
+import type { AppColumnDef } from "@/ui/lib/table";
 
 /** What a recipe makes, as a link to its page. */
 export function OutputLink({
@@ -44,52 +47,67 @@ export function OutputLink({
 export function RecipesPage() {
   const { t } = useTranslation("recipes");
   const search = useItemSearch();
-  const recipes = useListRecipes(search.params);
+  const recipes = useListRecipes(search.params, {
+    query: { placeholderData: keepPreviousData },
+  });
   const quantity = useQuantity();
   const { unit } = useSettingsNames();
+  const columns = useMemo<AppColumnDef<RecipeRead>[]>(
+    () => [
+      {
+        id: "output",
+        header: () => t("recipes.output"),
+        cell: ({ row }) => <OutputLink recipe={row.original} />,
+      },
+      {
+        id: "kind",
+        header: () => t("recipes.kind"),
+        cell: ({ row }) => t(`recipes.kinds.${row.original.output}`),
+      },
+      {
+        id: "batch",
+        header: () => <div className="text-right">{t("recipes.batch")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right whitespace-nowrap tabular-nums">
+            {row.original.output !== "bundle" &&
+              [
+                quantity(row.original.batch_quantity),
+                row.original.unit_id && unit(row.original.unit_id),
+              ]
+                .filter(Boolean)
+                .join(" ")}
+          </div>
+        ),
+      },
+      {
+        id: "lines",
+        header: () => <div className="text-right">{t("recipes.lines")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right tabular-nums">{row.original.lines.length}</div>
+        ),
+      },
+    ],
+    [t, quantity, unit]
+  );
 
   return (
     <ItemList
       search={search}
-      total={recipes.data?.total}
+      list={recipes}
+      searchLabel={t("recipes.search")}
       empty={{
         icon: <ScrollText />,
         title: t("recipes.emptyTitle"),
         description: t("recipes.emptyBody"),
       }}
-      failed={recipes.isError}
-      onRetry={() => void recipes.refetch()}
     >
-      {recipes.data?.items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("catalog:items.noMatch")}</p>
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("recipes.output")}</TableHead>
-              <TableHead>{t("recipes.kind")}</TableHead>
-              <TableHead className="text-end">{t("recipes.batch")}</TableHead>
-              <TableHead className="text-end">{t("recipes.lines")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {recipes.data?.items.map((recipe) => (
-              <TableRow key={recipe.id}>
-                <TableCell>
-                  <OutputLink recipe={recipe} />
-                </TableCell>
-                <TableCell>{t(`recipes.kinds.${recipe.output}`)}</TableCell>
-                <TableCell className="text-end tabular-nums">
-                  {recipe.output !== "bundle" &&
-                    [quantity(recipe.batch_quantity), recipe.unit_id && unit(recipe.unit_id)]
-                      .filter(Boolean)
-                      .join(" ")}
-                </TableCell>
-                <TableCell className="text-end tabular-nums">{recipe.lines.length}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      {(table) => (
+        <DataTable
+          columns={columns}
+          data={recipes.data?.items ?? []}
+          getRowId={(recipe) => String(recipe.id)}
+          {...table}
+        />
       )}
     </ItemList>
   );

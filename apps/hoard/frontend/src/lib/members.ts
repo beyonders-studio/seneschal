@@ -27,25 +27,32 @@ export function useMemberNames(
 ): (ref: string | null | undefined) => string {
   const { t } = useTranslation("connection");
   const wanted = [...new Set(refs.filter((ref): ref is string => !!ref))].sort();
-  const lookups = useQueries({
+  // Combined by the query itself, so the answer stays the same function until
+  // a lookup or the language changes, and a table naming members keeps its cells.
+  const combine = useCallback(
+    (lookups: { data?: MemberName[]; isError: boolean }[]) => {
+      const named = new Map<string, MemberName>();
+      for (const lookup of lookups)
+        for (const member of lookup.data ?? []) named.set(member.member_ref, member);
+      const failed = lookups.some((lookup) => lookup.isError);
+      return (ref: string | null | undefined) => {
+        if (!ref) return t("members.hoard");
+        const member = named.get(ref);
+        if (member) return member.name ?? t("members.former");
+        return failed ? t("members.unknown") : "";
+      };
+    },
+    [t]
+  );
+  return useQueries({
     queries: Array.from({ length: Math.ceil(wanted.length / PER_LOOKUP) }, (_, index) =>
       getListMemberNamesQueryOptions(
         { member_ref: wanted.slice(index * PER_LOOKUP, (index + 1) * PER_LOOKUP) },
         { query: { staleTime: NAMES_FRESH_MS } }
       )
     ),
+    combine,
   });
-  const named = new Map<string, MemberName>();
-  for (const lookup of lookups)
-    for (const member of lookup.data ?? []) named.set(member.member_ref, member);
-  const failed = lookups.some((lookup) => lookup.isError);
-
-  return (ref) => {
-    if (!ref) return t("members.hoard");
-    const member = named.get(ref);
-    if (member) return member.name ?? t("members.former");
-    return failed ? t("members.unknown") : "";
-  };
 }
 
 /** Finds the community's members by name, known by the references Hoard keeps. */

@@ -10,7 +10,14 @@ import {
   OwnDeclaration,
 } from "@/features/declarations/DeclarationsPanel";
 import { DocumentsSection } from "@/features/documents/DocumentsSection";
-import { builtin, type HoardKind, shapeSpecs, typeField, without } from "@/features/fields/records";
+import {
+  builtin,
+  type HoardKind,
+  shapeSpecs,
+  tabbed,
+  typeField,
+  without,
+} from "@/features/fields/records";
 import { isLow, useQuantity } from "@/features/items/format";
 import {
   AdjustmentsHistory,
@@ -150,6 +157,29 @@ const own = (id: Own, label: string) =>
     ({ item }) => <OwnDeclaration of="material" id={item.id} own={id} />
   );
 
+/** What changed a material's stock, each a field of its page, and all of
+ *  them as the tabs of its history. */
+const HISTORY = [
+  builtin<MaterialDetail>(
+    "runs",
+    "catalog:history.runs",
+    (material) => material.id,
+    ({ item }) => <RunsHistory itemId={item.id} />
+  ),
+  builtin<MaterialDetail>(
+    "adjustments",
+    "catalog:history.adjustments",
+    (material) => material.id,
+    ({ item }) => <AdjustmentsHistory itemId={item.id} />
+  ),
+  builtin<MaterialDetail>(
+    "stocktakes",
+    "catalog:history.stocktakes",
+    (material) => material.id,
+    ({ item }) => <StocktakesHistory itemId={item.id} />
+  ),
+];
+
 /** A material's page as the Ingredient shape draws it: everything a material
  *  has, which every shape knows. Its figures and facts lead, in rows; the
  *  main column holds its tables of stock and what changed it, and the side
@@ -181,9 +211,7 @@ const INGREDIENT = {
     }),
     at(3, field("stock")),
     at(3, field("lots")),
-    at(5, field("runs")),
-    at(5, field("adjustments")),
-    at(5, field("stocktakes")),
+    at(5, field("history")),
     at(7, { type: "byline" }),
   ],
   side: [
@@ -201,9 +229,14 @@ const INGREDIENT = {
   ],
 };
 
-/** What a material's page may show besides: its safety data sheets, which a
- *  Chemical shows first and the layout editor offers every shape. */
-const KNOWN = { ...INGREDIENT, side: [...INGREDIENT.side, at(6, field("sds"))] };
+/** What a material's page may show besides, which the layout editor offers
+ *  every shape: each part of its history on its own, and its safety data
+ *  sheets, which a Chemical shows first. */
+const KNOWN = {
+  ...INGREDIENT,
+  main: [...INGREDIENT.main, ...HISTORY.map(({ id }) => at(5, field(id)))],
+  side: [...INGREDIENT.side, at(6, field("sds"))],
+};
 
 /** What an ingredient declares, which a Packaging or a Chemical leaves out. */
 const DECLARED = [
@@ -239,14 +272,20 @@ export const MATERIALS: HoardKind<MaterialRead, MaterialDetail> = {
       requireable: false,
       value: (material) => material.name,
     },
-    builtin(
-      "thumbnail",
-      "catalog:items.thumbnail",
-      (material) => material.picture_id,
-      ({ item }) => (
-        <Thumbnail path={item.picture_id === null ? null : pictureUrl(item.id, item.picture_id)} />
-      )
-    ),
+    // A picture says what it is: its column is named to a screen reader only.
+    {
+      ...builtin(
+        "thumbnail",
+        "catalog:items.thumbnail",
+        (material) => material.picture_id,
+        ({ item }) => (
+          <Thumbnail
+            path={item.picture_id === null ? null : pictureUrl(item.id, item.picture_id)}
+          />
+        )
+      ),
+      plain: true,
+    },
     builtin(
       "status",
       "catalog:items.status",
@@ -350,24 +389,8 @@ export const MATERIALS: HoardKind<MaterialRead, MaterialDetail> = {
       (material) => material.id,
       ({ item }) => <UsedInTable usedIn={item.used_in} />
     ),
-    builtin(
-      "runs",
-      "catalog:history.runs",
-      (material) => material.id,
-      ({ item }) => <RunsHistory itemId={item.id} />
-    ),
-    builtin(
-      "adjustments",
-      "catalog:history.adjustments",
-      (material) => material.id,
-      ({ item }) => <AdjustmentsHistory itemId={item.id} />
-    ),
-    builtin(
-      "stocktakes",
-      "catalog:history.stocktakes",
-      (material) => material.id,
-      ({ item }) => <StocktakesHistory itemId={item.id} />
-    ),
+    ...HISTORY,
+    tabbed("history", "catalog:history.title", HISTORY),
     builtin(
       "declarations",
       "declarations:panel.title",

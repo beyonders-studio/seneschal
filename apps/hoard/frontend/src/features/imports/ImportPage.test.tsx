@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { ImportCheckRead } from "@/api/generated/hoard.schemas";
@@ -101,11 +101,79 @@ describe("Import from Stocksmith", () => {
     await screen.findByText(
       "“Ghost Leaf” isn't a material, base or product in the files or in Hoard."
     );
-    expect(screen.getByText("Recipes export, row 12:")).toBeTruthy();
+    expect(screen.getByText("Recipes export, row 12")).toBeTruthy();
     expect(
       screen.getByText("This isn't the file it was chosen as: it has no “SKU” column.")
     ).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Import" }).disabled).toBe(true);
+  });
+
+  it("names a problem once, with each row it was found in", async () => {
+    await openSignedIn("/settings/import/stocksmith", ADMIN, {
+      "POST /api/v1/imports/stocksmith/check": {
+        status: 200,
+        data: {
+          counts: [],
+          changes: [],
+          // A row named twice is listed once.
+          problems: [12, 14, 19, 14].map((row) => ({
+            code: "LINE_NAMES_NOTHING",
+            file: "recipes",
+            row,
+            name: "Ghost Leaf",
+          })),
+        },
+      },
+    });
+    await screen.findByRole("heading", { level: 2, name: "Import from Stocksmith" });
+    choose(0, "materials.csv");
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+
+    const named = await screen.findAllByText(
+      "“Ghost Leaf” isn't a material, base or product in the files or in Hoard."
+    );
+    expect(named).toHaveLength(1);
+    within(named[0]?.closest("tr") as HTMLElement).getByText("Recipes export, rows 12, 14, 19");
+  });
+
+  it("names each reason the import left rows out once, counting past twenty rows", async () => {
+    const refused = Array.from({ length: 23 }, (_, index) => ({
+      file: "materials",
+      row: index + 2,
+      field: null,
+      code: "CONTACT_ADD_REFUSED",
+    }));
+    await openSignedIn("/settings/import/stocksmith", ADMIN, {
+      "POST /api/v1/imports/stocksmith/check": { status: 200, data: CHECKED },
+      "POST /api/v1/imports/stocksmith": {
+        status: 202,
+        data: buildJob({ id: 5, kind: "import" }),
+      },
+      "GET /api/v1/jobs/5": {
+        status: 200,
+        data: buildJob({
+          id: 5,
+          kind: "import",
+          state: "done",
+          result: { created: { materials: 2 }, changed: {}, failed_rows: refused },
+        }),
+      },
+    });
+    await screen.findByRole("heading", { level: 2, name: "Import from Stocksmith" });
+    choose(0, "materials.csv");
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    const start = screen.getByRole<HTMLButtonElement>("button", { name: "Import" });
+    await waitFor(() => expect(start.disabled).toBe(false));
+    fireEvent.click(start);
+
+    const named = await screen.findAllByText(
+      "Initiative didn't let Hoard add the contact. Add it to the community's contacts in Initiative instead."
+    );
+    expect(named).toHaveLength(1);
+    const listed = Array.from({ length: 20 }, (_, index) => index + 2).join(", ");
+    within(named[0]?.closest("tr") as HTMLElement).getByText(
+      `Materials export, rows ${listed} and 3 more`
+    );
   });
 
   it("says why a check was refused", async () => {
@@ -172,8 +240,11 @@ describe("Import Hoard spreadsheets", () => {
     choose(2, "products.csv");
     fireEvent.click(screen.getByRole("button", { name: "Check" }));
 
-    await screen.findByText("Lavender, Low-stock limit: empty → 500");
-    expect(screen.getByText("Materials, row 4:")).toBeTruthy();
+    const change = (await screen.findByText("Lavender")).closest("tr") as HTMLElement;
+    within(change).getByText("Materials, row 4");
+    within(change).getByText("Low-stock limit");
+    within(change).getByText("empty");
+    within(change).getByText("500");
     expect(screen.getByRole("columnheader", { name: "Changed" })).toBeTruthy();
     const sent = asked.find((config) => config.url === "/api/v1/imports/spreadsheets/check")
       ?.data as FormData;
@@ -186,7 +257,7 @@ describe("Import Hoard spreadsheets", () => {
 
     await screen.findByText("Materials: 1 changed");
     expect(screen.getByText("Left out")).toBeTruthy();
-    expect(screen.getByText("Products, row 2:")).toBeTruthy();
+    expect(screen.getByText("Products, row 2")).toBeTruthy();
     expect(screen.getByText("The store couldn't be reached. Try again in a moment.")).toBeTruthy();
   });
 
@@ -214,6 +285,6 @@ describe("Import Hoard spreadsheets", () => {
     fireEvent.click(screen.getByRole("button", { name: "Check" }));
 
     await screen.findByText("“1,000” isn't a number. Write it without thousands separators.");
-    expect(screen.getByText("Materials, row 3, Low-stock limit:")).toBeTruthy();
+    expect(screen.getByText("Materials, row 3, Low-stock limit")).toBeTruthy();
   });
 });

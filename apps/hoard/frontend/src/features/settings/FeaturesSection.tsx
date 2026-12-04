@@ -36,8 +36,11 @@ export function FeaturesSection() {
   });
   if (!settings) return null;
   return (
-    <SettingsSection id="features" title={t("settings.features.title")}>
-      <p className="text-sm text-muted-foreground">{t("settings.features.description")}</p>
+    <SettingsSection
+      id="features"
+      title={t("settings.features.title")}
+      description={t("settings.features.description")}
+    >
       <div className="flex flex-col gap-3">
         {FEATURES.map((feature) => (
           <div key={feature} className="flex flex-col gap-1">

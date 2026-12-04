@@ -119,7 +119,7 @@ async function choose(name: string, option: string) {
 
 describe("StoresSection", () => {
   it("shows how a synced store stands and where its locations sell from", async () => {
-    await openSignedIn("/settings", signedIn({ page: "settings" }), answers(SYNCED));
+    await openSignedIn("/settings/connections", signedIn({ page: "settings" }), answers(SYNCED));
 
     const store = await screen.findByRole("article", { name: "Tea House" });
     within(store).getByText("Synced");
@@ -134,7 +134,7 @@ describe("StoresSection", () => {
 
   it("lets an admin read a synced store again, and remove its sync once confirmed", async () => {
     const asked = await openSignedIn(
-      "/settings",
+      "/settings/connections",
       admin,
       answers(SYNCED, { "POST /api/v1/stores/3/unsync": { status: 200, data: PENDING } })
     );
@@ -158,7 +158,7 @@ describe("StoresSection", () => {
 
   it("walks an admin through syncing a pending store, then queues it", async () => {
     const asked = await openSignedIn(
-      "/settings",
+      "/settings/connections",
       admin,
       answers(PENDING, {
         "GET /api/v1/stores/3/store-locations": {
@@ -271,7 +271,7 @@ describe("StoresSection", () => {
       },
     ];
     const asked = await openSignedIn(
-      "/settings",
+      "/settings/connections",
       admin,
       answers(
         { ...SYNCED, last_check_error: null },
@@ -311,7 +311,7 @@ describe("StoresSection", () => {
       mapped: { target: "property", property_id: 7, pairs: {} },
     };
     const asked = await openSignedIn(
-      "/settings",
+      "/settings/connections",
       admin,
       answers(
         { ...SYNCED, last_check_error: null },
@@ -363,7 +363,7 @@ describe("StoresSection", () => {
       total: 4800,
     });
     await openSignedIn(
-      "/settings",
+      "/settings/connections",
       admin,
       answers(
         { ...PENDING, state: "syncing", sync_job_id: 9 },
@@ -380,7 +380,7 @@ describe("StoresSection", () => {
   it("shows why a sync failed, and offers it again", async () => {
     const failed = buildJob({ id: 9, state: "failed", error: "STORE_UNREACHABLE" });
     await openSignedIn(
-      "/settings",
+      "/settings/connections",
       admin,
       answers(
         { ...PENDING, sync_job_id: 9 },

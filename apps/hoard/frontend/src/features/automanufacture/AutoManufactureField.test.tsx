@@ -32,15 +32,19 @@ const sent = (asked: { method?: string; url?: string; data?: string }[], url: st
 
 describe("AutoManufactureField", () => {
   it("lets an admin choose what store orders make", async () => {
-    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
-      ...SETTINGS,
-      "GET /api/v1/settings/reasons": { status: 200, data: [] },
-      "GET /api/v1/properties": { status: 200, data: [] },
-      "PUT /api/v1/settings": {
-        status: 200,
-        data: { currency: "USD", auto_manufacture: "always" },
-      },
-    });
+    const asked = await openSignedIn(
+      "/settings/connections",
+      signedIn({ page: "settings", admin: true }),
+      {
+        ...SETTINGS,
+        "GET /api/v1/settings/reasons": { status: 200, data: [] },
+        "GET /api/v1/properties": { status: 200, data: [] },
+        "PUT /api/v1/settings": {
+          status: 200,
+          data: { currency: "USD", auto_manufacture: "always" },
+        },
+      }
+    );
 
     await choose("Store orders", "Make only what is out of stock");
 
@@ -51,7 +55,7 @@ describe("AutoManufactureField", () => {
   });
 
   it("shows a member the organization's choice without a way to change it", async () => {
-    await openSignedIn("/settings", signedIn({ page: "settings" }), {
+    await openSignedIn("/settings/connections", signedIn({ page: "settings" }), {
       ...SETTINGS,
       "GET /api/v1/settings/reasons": { status: 200, data: [] },
     });

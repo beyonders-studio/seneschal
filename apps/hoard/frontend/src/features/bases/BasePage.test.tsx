@@ -222,7 +222,10 @@ describe("BasePage", () => {
     within(back).getByText("Back room");
     within(back).getByText("Nov 3, 2026");
     expect(await screen.findAllByRole("link", { name: "R-0004" })).toHaveLength(2);
+    // Each part of its history is a tab of its own.
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Adjustments" }));
     await screen.findByText("Nothing has moved its stock yet.");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Stocktakes" }));
     const counted = (await screen.findByRole("link", { name: "Nov 3, 2026" })).closest("tr");
     if (!counted) throw new Error("no stocktake");
     within(counted).getByText("10");

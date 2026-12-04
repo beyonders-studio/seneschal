@@ -1,7 +1,7 @@
 import { ScanButton, useScanTarget } from "@seneschal/app/scan";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { getListAdjustmentsQueryKey } from "@/api/generated/adjustments/adjustments";
@@ -15,6 +15,7 @@ import {
   useConfirmStocktakeRow,
   useReadStocktake,
 } from "@/api/generated/stocktakes/stocktakes";
+import { RecordColumns } from "@/components/RecordColumns";
 import { toast } from "@/components/Toaster";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { useStocktakeProgress } from "@/features/stocktakes/StocktakesPage";
@@ -24,9 +25,11 @@ import { useSession } from "@/session";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { DataTable } from "@/ui/data-table";
 import { Input } from "@/ui/input";
+import { ReadField } from "@/ui/layouts/editing";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { StatusMessage } from "@/ui/status-message";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 /** One stocktake, under Stock: its rows, each confirmed as it is counted, and
  *  its accuracy. */
@@ -49,7 +52,7 @@ function Stocktake({ stocktake }: { stocktake: StocktakeRead }) {
   const { t } = useTranslation("movements");
   const queries = useQueryClient();
   const { read_only } = useSession();
-  const { date, location, category, item } = useMovementLabels();
+  const { date, location, category } = useMovementLabels();
   const progress = useStocktakeProgress();
   const memberName = useMemberNames([stocktake.created_by]);
   // The row a scan found, whose count field takes the focus.
@@ -120,7 +123,6 @@ function Stocktake({ stocktake }: { stocktake: StocktakeRead }) {
             .filter(Boolean)
             .join(" · ")}
         </p>
-        {stocktake.notes && <p className="text-sm">{stocktake.notes}</p>}
         {stocktake.lot_count && (
           <p className="text-sm text-muted-foreground">
             {t(`stocktakes.lots.hints.${stocktake.lot_count}`)}
@@ -130,20 +132,6 @@ function Stocktake({ stocktake }: { stocktake: StocktakeRead }) {
           {t("hoard:common.createdBy", { name: memberName(stocktake.created_by) })}
         </p>
       </div>
-      {!read_only && (
-        <div className="flex flex-wrap justify-end gap-2">
-          <ScanButton
-            size="sm"
-            label={t("stocktakes.scan")}
-            onScan={(text) => void scanRow(text)}
-          />
-          {stocktake.lot_count === "full" && !stocktake.finished && (
-            <Button size="sm" variant="outline" onClick={() => setFinishing(true)}>
-              {t("stocktakes.finish")}
-            </Button>
-          )}
-        </div>
-      )}
       <ConfirmDialog
         open={finishing}
         onOpenChange={setFinishing}
@@ -152,58 +140,131 @@ function Stocktake({ stocktake }: { stocktake: StocktakeRead }) {
         confirmLabel={t("stocktakes.finish")}
         onConfirm={() => void finish()}
       />
-      {stocktake.rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("stocktakes.noRows")}</p>
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("stocktakes.item")}</TableHead>
-              <TableHead className="text-right">{t("stocktakes.expected")}</TableHead>
-              <TableHead>{t("stocktakes.countedLabel")}</TableHead>
-              <TableHead className="text-right">{t("stocktakes.variance")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {stocktake.rows.map((row) => (
-              <StocktakeRowLine
-                key={row.id}
-                stocktake={stocktake}
-                row={row}
-                focused={focused === row.id}
-                name={
-                  row.lot
-                    ? t("stocktakes.lotOf", { item: item(row.item), lot: row.lot.number })
-                    : stocktake.lot_count
-                      ? t("stocktakes.noLotOf", { item: item(row.item) })
-                      : item(row.item)
-                }
-              />
-            ))}
-          </TableBody>
-        </Table>
-      )}
+      <RecordColumns
+        main={
+          <div className="flex flex-col gap-2">
+            {!read_only && (
+              <div className="flex flex-wrap justify-end gap-2">
+                <ScanButton
+                  size="sm"
+                  label={t("stocktakes.scan")}
+                  onScan={(text) => void scanRow(text)}
+                />
+                {stocktake.lot_count === "full" && !stocktake.finished && (
+                  <Button size="sm" variant="outline" onClick={() => setFinishing(true)}>
+                    {t("stocktakes.finish")}
+                  </Button>
+                )}
+              </div>
+            )}
+            {stocktake.rows.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("stocktakes.noRows")}</p>
+            ) : (
+              <RowsTable stocktake={stocktake} focused={focused} />
+            )}
+          </div>
+        }
+        side={
+          stocktake.notes ? (
+            <ReadField label={t("hoard:common.notes")}>
+              <p className="text-sm whitespace-pre-wrap">{stocktake.notes}</p>
+            </ReadField>
+          ) : undefined
+        }
+      />
     </section>
   );
 }
 
-function StocktakeRowLine({
-  stocktake,
+/** A stocktake's row as its table shows it: the row, and its words. */
+type CountRow = {
+  row: StocktakeRowRead;
+  /** The item, with the lot it counts. */
+  name: string;
+  expected: string;
+  variance: string;
+  /** A scan found it: its count takes the focus. */
+  focused: boolean;
+};
+
+/** A stocktake's rows, each with what was expected, its count, confirmed as
+ *  it is typed, and how far the count is from what was expected. */
+function RowsTable({ stocktake, focused }: { stocktake: StocktakeRead; focused: number | null }) {
+  const { t } = useTranslation("movements");
+  const { item, quantity } = useMovementLabels();
+  const stocktakeId = stocktake.id;
+  const rows = stocktake.rows.map((row): CountRow => {
+    const variance =
+      row.counted !== null && row.expected !== null
+        ? Number(row.counted) - Number(row.expected)
+        : null;
+    return {
+      row,
+      name: row.lot
+        ? t("stocktakes.lotOf", { item: item(row.item), lot: row.lot.number })
+        : stocktake.lot_count
+          ? t("stocktakes.noLotOf", { item: item(row.item) })
+          : item(row.item),
+      expected: quantity(row.expected ?? row.on_hand),
+      variance:
+        variance === null
+          ? ""
+          : variance === 0
+            ? t("stocktakes.matched")
+            : quantity(String(variance)),
+      focused: focused === row.id,
+    };
+  });
+  // Built once for the stocktake, so that a count keeps its field, and the
+  // focus, while the stocktake is read again around it.
+  const columns = useMemo<AppColumnDef<CountRow>[]>(
+    () => [
+      { id: "item", header: () => t("stocktakes.item"), cell: ({ row }) => row.original.name },
+      {
+        id: "expected",
+        header: () => <div className="text-right">{t("stocktakes.expected")}</div>,
+        cell: ({ row }) => <div className="text-right tabular-nums">{row.original.expected}</div>,
+      },
+      {
+        id: "counted",
+        header: () => t("stocktakes.countedLabel"),
+        cell: ({ row }) => (
+          <CountField
+            stocktakeId={stocktakeId}
+            row={row.original.row}
+            name={row.original.name}
+            focused={row.original.focused}
+          />
+        ),
+      },
+      {
+        id: "variance",
+        header: () => <div className="text-right">{t("stocktakes.variance")}</div>,
+        cell: ({ row }) => <div className="text-right tabular-nums">{row.original.variance}</div>,
+      },
+    ],
+    [t, stocktakeId]
+  );
+  return <DataTable columns={columns} data={rows} getRowId={(row) => String(row.row.id)} />;
+}
+
+/** A row's count as it is typed, confirmed on its own. */
+function CountField({
+  stocktakeId,
   row,
   name,
   focused,
 }: {
-  stocktake: StocktakeRead;
+  stocktakeId: number;
   row: StocktakeRowRead;
   /** The item, with the lot it counts. */
   name: string;
-  /** A scan found it: its count takes the focus. */
+  /** A scan found it: it takes the focus. */
   focused: boolean;
 }) {
   const { t } = useTranslation("movements");
   const queries = useQueryClient();
   const { read_only } = useSession();
-  const { quantity } = useMovementLabels();
   const [counted, setCounted] = useState(row.counted ?? "");
   const confirm = useConfirmStocktakeRow();
   const field = useRef<HTMLInputElement>(null);
@@ -212,20 +273,16 @@ function StocktakeRowLine({
     field.current?.scrollIntoView?.({ block: "center" });
     field.current?.focus();
   }, [focused]);
-  const variance =
-    row.counted !== null && row.expected !== null
-      ? Number(row.counted) - Number(row.expected)
-      : null;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     try {
       const saved = await confirm.mutateAsync({
-        stocktakeId: stocktake.id,
+        stocktakeId,
         rowId: row.id,
         data: { counted },
       });
-      queries.setQueryData(getReadStocktakeQueryKey(stocktake.id), saved);
+      queries.setQueryData(getReadStocktakeQueryKey(stocktakeId), saved);
       void queries.invalidateQueries({ queryKey: getListStocktakesQueryKey() });
       void queries.invalidateQueries({ queryKey: getListAdjustmentsQueryKey() });
     } catch (error) {
@@ -234,41 +291,26 @@ function StocktakeRowLine({
   };
 
   return (
-    <TableRow>
-      <TableCell>{name}</TableCell>
-      <TableCell className="text-right tabular-nums">
-        {quantity(row.expected ?? row.on_hand)}
-      </TableCell>
-      <TableCell>
-        <form onSubmit={submit} className="flex items-center gap-2">
-          <Input
-            ref={field}
-            required
-            inputMode="decimal"
-            className="w-28"
-            aria-label={t("stocktakes.countedFor", { name })}
-            value={counted}
-            disabled={read_only}
-            onChange={(event) => setCounted(event.target.value)}
-          />
-          <Button
-            type="submit"
-            size="sm"
-            variant={row.counted === null ? "default" : "outline"}
-            disabled={read_only || confirm.isPending || counted === ""}
-          >
-            <Check aria-hidden />
-            {row.counted === null ? t("stocktakes.confirm") : t("stocktakes.recount")}
-          </Button>
-        </form>
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {variance === null
-          ? ""
-          : variance === 0
-            ? t("stocktakes.matched")
-            : quantity(String(variance))}
-      </TableCell>
-    </TableRow>
+    <form onSubmit={submit} className="flex items-center gap-2">
+      <Input
+        ref={field}
+        required
+        inputMode="decimal"
+        className="w-28"
+        aria-label={t("stocktakes.countedFor", { name })}
+        value={counted}
+        disabled={read_only}
+        onChange={(event) => setCounted(event.target.value)}
+      />
+      <Button
+        type="submit"
+        size="sm"
+        variant={row.counted === null ? "default" : "outline"}
+        disabled={read_only || confirm.isPending || counted === ""}
+      >
+        <Check aria-hidden />
+        {row.counted === null ? t("stocktakes.confirm") : t("stocktakes.recount")}
+      </Button>
+    </form>
   );
 }

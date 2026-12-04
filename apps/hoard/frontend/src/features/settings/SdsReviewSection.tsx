@@ -23,8 +23,7 @@ export function SdsReviewSection() {
   if (!settings) return null;
   const held = settings.sds_review_years ?? null;
   return (
-    <SettingsSection id="sdsReview" title={t("review.title")}>
-      <p className="text-sm text-muted-foreground">{t("review.description")}</p>
+    <SettingsSection id="sdsReview" title={t("review.title")} description={t("review.description")}>
       <SettingChoice
         label={t("review.label")}
         value={held === null ? NEVER : String(held)}

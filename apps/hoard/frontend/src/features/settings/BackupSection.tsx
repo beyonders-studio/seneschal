@@ -46,8 +46,7 @@ export function BackupSection() {
   const duration = (count: number) =>
     count % 12 === 0 ? t("backups.years", { count: count / 12 }) : t("backups.months", { count });
   return (
-    <SettingsSection id="backups" title={t("backups.title")}>
-      <p className="text-sm text-muted-foreground">{t("backups.description")}</p>
+    <SettingsSection id="backups" title={t("backups.title")} description={t("backups.description")}>
       {settings && (
         <>
           <ul className="flex flex-col gap-3">

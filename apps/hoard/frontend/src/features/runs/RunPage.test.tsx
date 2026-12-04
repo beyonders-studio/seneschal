@@ -55,6 +55,9 @@ const run = (overrides: Partial<RunRead> = {}): RunRead => ({
   ...overrides,
 });
 
+/** A fact of the run's, its label and its value. */
+const fact = (label: string) => screen.getByText(label).parentElement as HTMLElement;
+
 const ANSWERS = {
   ...SETTINGS,
   "GET /api/v1/members": { status: 200, data: [] },
@@ -96,7 +99,7 @@ describe("RunPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Complete" }));
 
     await screen.findByText("Assumed");
-    expect(screen.getByText("$8.00", { selector: "dd" })).toBeTruthy();
+    within(fact("Materials cost")).getByText("$8.00");
     screen.getByText("$2.00 / g");
     expect(screen.getByRole("button", { name: "Reopen" })).toBeTruthy();
     const completing = asked.find((request) => request.url?.endsWith("/complete"));
@@ -161,7 +164,7 @@ describe("RunPage, what it shows beside", () => {
     );
 
     await screen.findByRole("heading", { name: "Run R-0005" });
-    expect(screen.getByText("$45.00", { selector: "dd" })).toBeTruthy();
+    within(fact("Labour cost")).getByText("$45.00");
     screen.getByText("FL-1");
     expect(document.querySelector('img[src="/api/v1/items/3/picture/12"]')).toBeTruthy();
     await screen.findByText("$0.0555 / g");

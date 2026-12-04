@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { HandHeart, Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { KitRead, RecipeCost } from "@/api/generated/hoard.schemas";
@@ -12,8 +12,9 @@ import { useSeesCosts } from "@/lib/permissions";
 import { useSession } from "@/session";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
+import { DataTable } from "@/ui/data-table";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { StatusMessage } from "@/ui/status-message";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 /** What one of a kit costs in what it uses, marked incomplete while an
  *  item it uses never had a cost. */
@@ -35,45 +36,53 @@ export function KitCostShown({ cost }: { cost: RecipeCost }) {
 function KitsTable({ kits }: { kits: KitRead[] }) {
   const { t } = useTranslation("kits");
   const seesCosts = useSeesCosts();
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("kits.name")}</TableHead>
-          <TableHead>{t("kits.uses")}</TableHead>
-          {seesCosts && <TableHead className="text-right">{t("kits.cost")}</TableHead>}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {kits.map((kit) => (
-          <TableRow key={kit.id}>
-            <TableCell>
-              <span className="inline-flex flex-wrap items-center gap-2">
-                <Link
-                  to="/stock/kits/$kitId"
-                  params={{ kitId: String(kit.id) }}
-                  className="font-medium underline-offset-4 hover:underline"
-                >
-                  {kit.name}
-                </Link>
-                {kit.status === "archived" && <Badge variant="outline">{t("kits.archived")}</Badge>}
-              </span>
-            </TableCell>
-            <TableCell>
-              {kit.lines.length
-                ? t("kits.usesCount", { count: kit.lines.length })
-                : t("kits.usesNothing")}
-            </TableCell>
-            {seesCosts && (
-              <TableCell className="text-right tabular-nums">
-                {kit.cost && kit.lines.length > 0 && <KitCostShown cost={kit.cost} />}
-              </TableCell>
+  const columns = useMemo<AppColumnDef<KitRead>[]>(
+    () => [
+      {
+        id: "name",
+        header: () => t("kits.name"),
+        cell: ({ row }) => (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <Link
+              to="/stock/kits/$kitId"
+              params={{ kitId: String(row.original.id) }}
+              className="font-medium underline-offset-4 hover:underline"
+            >
+              {row.original.name}
+            </Link>
+            {row.original.status === "archived" && (
+              <Badge variant="outline">{t("kits.archived")}</Badge>
             )}
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+          </span>
+        ),
+      },
+      {
+        id: "uses",
+        header: () => t("kits.uses"),
+        cell: ({ row }) =>
+          row.original.lines.length
+            ? t("kits.usesCount", { count: row.original.lines.length })
+            : t("kits.usesNothing"),
+      },
+      ...(seesCosts
+        ? [
+            {
+              id: "cost",
+              header: () => <div className="text-right">{t("kits.cost")}</div>,
+              cell: ({ row }) => (
+                <div className="text-right tabular-nums">
+                  {row.original.cost && row.original.lines.length > 0 && (
+                    <KitCostShown cost={row.original.cost} />
+                  )}
+                </div>
+              ),
+            } satisfies AppColumnDef<KitRead>,
+          ]
+        : []),
+    ],
+    [t, seesCosts]
   );
+  return <DataTable columns={columns} data={kits} getRowId={(kit) => String(kit.id)} />;
 }
 
 /** Stock › Kits: what is used up together doing each piece of work, what
@@ -110,7 +119,7 @@ export function KitsPage() {
   return (
     <section className="flex flex-col gap-4">
       {kits.data?.length || archived ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <IncludeArchived checked={archived} onCheckedChange={setArchived} />
           {add}
         </div>

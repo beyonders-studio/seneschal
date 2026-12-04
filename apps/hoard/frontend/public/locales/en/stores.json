@@ -75,6 +75,7 @@
   "listings": {
     "emptyTitle": "No listings yet",
     "emptyBody": "Once a store is connected, its products will be here, each with the product or variation it sells.",
+    "search": "Search listings",
     "show": "Show",
     "all": "All listings",
     "unlinked": "Not linked",

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -9,6 +9,7 @@ import {
   type JobRead,
   RecordKind,
   type StoreFieldChoiceWrite,
+  type StoreFieldDifferenceRead,
   type StoreFieldRead,
   type StoreFieldTargetRead,
   type StoreRead,
@@ -28,9 +29,10 @@ import { toast } from "@/components/Toaster";
 import { errorMessage } from "@/lib/errors";
 import { jobFinished, useJob } from "@/lib/jobs";
 import { Button } from "@/ui/button";
+import { DataTable } from "@/ui/data-table";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { StatusMessage } from "@/ui/status-message";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 /** What a store's field fills, as chosen: a derived field or a property (a
  *  new one for a null id), with an allergens field's values paired; null to
@@ -107,9 +109,9 @@ function chosen(value: string, before: FieldChoice, field: StoreFieldRead): Fiel
   };
 }
 
-/** One field: its name, type and how many hold it, beside what it fills,
- *  with each of an allergens field's values beside the allergen it means. */
-function FieldRow({
+/** What one field fills, with each of an allergens field's values beside
+ *  the allergen it means. */
+function FieldFills({
   field,
   choice,
   properties,
@@ -125,94 +127,82 @@ function FieldRow({
   const { t } = useTranslation(["stores", "declarations"]);
   const fitting = properties.filter((property) => property.type === field.property_type);
   return (
-    <TableRow>
-      <TableCell>
-        <div className="flex flex-col">
-          <span>{field.name}</span>
-          <span className="text-xs text-muted-foreground">
-            {[
-              field.handle,
-              t(`fields.owners.${field.owner}`),
-              field.type,
-              t("fields.count", { count: field.count }),
-            ].join(" · ")}
-          </span>
-        </div>
-      </TableCell>
-      <TableCell>
-        <div className="flex flex-col gap-2">
-          <Select
-            value={selected(choice)}
-            disabled={disabled}
-            onValueChange={(value) => onChange(chosen(value, choice, field))}
-          >
-            <SelectTrigger aria-label={field.name}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {field.allergens && (
-                <SelectItem value={FieldTarget.allergens}>{t("fields.allergens")}</SelectItem>
-              )}
-              {field.ingredients && (
-                <SelectItem value={FieldTarget.ingredients}>{t("fields.ingredients")}</SelectItem>
-              )}
-              {fitting.map((property) => (
-                <SelectItem key={property.id} value={`property:${property.id}`}>
-                  {t("fields.property", { name: property.name })}
-                </SelectItem>
-              ))}
-              {field.property_type && (
-                <SelectItem value={NEW}>
-                  {t("fields.newProperty", {
-                    name: field.name,
-                    type: t(`fields.types.${field.property_type}`),
-                  })}
-                </SelectItem>
-              )}
-              <SelectItem value={OUT}>{t("fields.out")}</SelectItem>
-            </SelectContent>
-          </Select>
-          {choice?.target === FieldTarget.allergens && field.entries.length > 0 && (
-            <div className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
-              <span className="col-span-2 text-xs text-muted-foreground">
-                {t("fields.pairHint")}
-              </span>
-              {field.entries.map((entry) => (
-                <Fragment key={entry.value}>
-                  <span className="text-sm break-words">{entry.name}</span>
-                  <Select
-                    value={choice.pairs[entry.value] ?? OUT}
-                    disabled={disabled}
-                    onValueChange={(allergen) =>
-                      onChange({
-                        ...choice,
-                        pairs: {
-                          ...choice.pairs,
-                          [entry.value]: allergen === OUT ? null : (allergen as Allergen),
-                        },
-                      })
-                    }
-                  >
-                    <SelectTrigger aria-label={t("fields.pair", { value: entry.name })}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Object.values(Allergen).map((allergen) => (
-                        <SelectItem key={allergen} value={allergen}>
-                          {t(`declarations:allergens.${allergen}`)}
-                        </SelectItem>
-                      ))}
-                      <SelectItem value={OUT}>{t("fields.notAllergen")}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Fragment>
-              ))}
-            </div>
+    <div className="flex flex-col gap-2">
+      <Select
+        value={selected(choice)}
+        disabled={disabled}
+        onValueChange={(value) => onChange(chosen(value, choice, field))}
+      >
+        <SelectTrigger aria-label={field.name}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {field.allergens && (
+            <SelectItem value={FieldTarget.allergens}>{t("fields.allergens")}</SelectItem>
           )}
+          {field.ingredients && (
+            <SelectItem value={FieldTarget.ingredients}>{t("fields.ingredients")}</SelectItem>
+          )}
+          {fitting.map((property) => (
+            <SelectItem key={property.id} value={`property:${property.id}`}>
+              {t("fields.property", { name: property.name })}
+            </SelectItem>
+          ))}
+          {field.property_type && (
+            <SelectItem value={NEW}>
+              {t("fields.newProperty", {
+                name: field.name,
+                type: t(`fields.types.${field.property_type}`),
+              })}
+            </SelectItem>
+          )}
+          <SelectItem value={OUT}>{t("fields.out")}</SelectItem>
+        </SelectContent>
+      </Select>
+      {choice?.target === FieldTarget.allergens && field.entries.length > 0 && (
+        <div className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
+          <span className="col-span-2 text-xs text-muted-foreground">{t("fields.pairHint")}</span>
+          {field.entries.map((entry) => (
+            <Fragment key={entry.value}>
+              <span className="text-sm break-words">{entry.name}</span>
+              <Select
+                value={choice.pairs[entry.value] ?? OUT}
+                disabled={disabled}
+                onValueChange={(allergen) =>
+                  onChange({
+                    ...choice,
+                    pairs: {
+                      ...choice.pairs,
+                      [entry.value]: allergen === OUT ? null : (allergen as Allergen),
+                    },
+                  })
+                }
+              >
+                <SelectTrigger aria-label={t("fields.pair", { value: entry.name })}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.values(Allergen).map((allergen) => (
+                    <SelectItem key={allergen} value={allergen}>
+                      {t(`declarations:allergens.${allergen}`)}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={OUT}>{t("fields.notAllergen")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </Fragment>
+          ))}
         </div>
-      </TableCell>
-    </TableRow>
+      )}
+    </div>
   );
+}
+
+/** A field's row: the field, and what it fills, drawn by its table's owner. */
+interface FieldTableRow {
+  key: string;
+  field: StoreFieldRead;
+  fills: ReactNode;
 }
 
 /** The store's fields, beside what each fills. */
@@ -230,31 +220,51 @@ function FieldTable({
   onChange: (field: StoreFieldRead, choice: FieldChoice) => void;
 }) {
   const { t } = useTranslation("stores");
+  const columns = useMemo<AppColumnDef<FieldTableRow>[]>(
+    () => [
+      {
+        id: "field",
+        header: () => t("fields.storeField"),
+        cell: ({ row }) => {
+          const { field } = row.original;
+          return (
+            <div className="flex flex-col">
+              <span>{field.name}</span>
+              <span className="text-xs text-muted-foreground">
+                {[
+                  field.handle,
+                  t(`fields.owners.${field.owner}`),
+                  field.type,
+                  t("fields.count", { count: field.count }),
+                ].join(" · ")}
+              </span>
+            </div>
+          );
+        },
+      },
+      { id: "fills", header: () => t("fields.fills"), cell: ({ row }) => row.original.fills },
+    ],
+    [t]
+  );
   if (found.length === 0) {
     return <p className="text-sm text-muted-foreground">{t("fields.none")}</p>;
   }
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("fields.storeField")}</TableHead>
-          <TableHead>{t("fields.fills")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {found.map((field) => (
-          <FieldRow
-            key={fieldKey(field)}
-            field={field}
-            choice={choices[fieldKey(field)] ?? null}
-            properties={properties}
-            disabled={disabled}
-            onChange={(choice) => onChange(field, choice)}
-          />
-        ))}
-      </TableBody>
-    </Table>
-  );
+  // Each row carries its choice, drawn here, so a choice keeps its place in
+  // the table as it changes.
+  const rows = found.map((field) => ({
+    key: fieldKey(field),
+    field,
+    fills: (
+      <FieldFills
+        field={field}
+        choice={choices[fieldKey(field)] ?? null}
+        properties={properties}
+        disabled={disabled}
+        onChange={(choice) => onChange(field, choice)}
+      />
+    ),
+  }));
+  return <DataTable columns={columns} data={rows} getRowId={(row) => row.key} />;
 }
 
 /** The store's fields and its product properties, read; or why they couldn't be. */
@@ -393,35 +403,40 @@ export function DifferingFields({ store, changes }: { store: StoreRead; changes:
       onError: (error) => toast.error(errorMessage(error, t, "fields.sendFailed")),
     },
   });
+  const channel = t(`channels.${store.channel}`);
+  const columns = useMemo<AppColumnDef<StoreFieldDifferenceRead>[]>(() => {
+    const listed = (values: string[]) => values.join(", ") || t("fields.nothing");
+    return [
+      {
+        id: "product",
+        header: () => t("fields.product"),
+        cell: ({ row }) => row.original.product_name ?? row.original.owner_id,
+      },
+      { id: "field", header: () => t("fields.storeField"), cell: ({ row }) => row.original.field },
+      {
+        id: "hoard",
+        header: () => t("fields.inHoard"),
+        cell: ({ row }) => listed(row.original.hoard),
+      },
+      {
+        id: "store",
+        header: () => t("fields.inStore", { channel }),
+        cell: ({ row }) => listed(row.original.store),
+      },
+    ];
+  }, [t, channel]);
   const rows = differing.data ?? [];
   if (rows.length === 0 && sending === null) return null;
-  const channel = t(`channels.${store.channel}`);
-  const listed = (values: string[]) => values.join(", ") || t("fields.nothing");
   return (
-    <section aria-label={t("fields.differing")} className="flex flex-col gap-2">
+    <section aria-label={t("fields.differing")} className="flex min-w-0 flex-col gap-2">
       <h4 className="text-sm font-medium">{t("fields.differing")}</h4>
       <p className="text-sm text-muted-foreground">{t("fields.differingHint", { channel })}</p>
       {rows.length > 0 && (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("fields.product")}</TableHead>
-              <TableHead>{t("fields.storeField")}</TableHead>
-              <TableHead>{t("fields.inHoard")}</TableHead>
-              <TableHead>{t("fields.inStore", { channel })}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((row) => (
-              <TableRow key={`${row.mapping_id}:${row.owner_id}`}>
-                <TableCell>{row.product_name ?? row.owner_id}</TableCell>
-                <TableCell>{row.field}</TableCell>
-                <TableCell>{listed(row.hoard)}</TableCell>
-                <TableCell>{listed(row.store)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <DataTable
+          columns={columns}
+          data={rows}
+          getRowId={(row) => `${row.mapping_id}:${row.owner_id}`}
+        />
       )}
       {changes && rows.length > 0 && (
         <div>

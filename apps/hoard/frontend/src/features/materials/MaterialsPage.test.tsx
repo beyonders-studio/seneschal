@@ -98,8 +98,8 @@ describe("MaterialsPage", () => {
     within(oolong).getByText("Archived");
     const listed = asked.filter((request) => request.url === "/api/v1/materials");
     expect(listed.map((request) => request.params)).toEqual([
-      { offset: 0, limit: 50 },
-      { offset: 0, limit: 50, archived: true },
+      { offset: 0, limit: 20 },
+      { offset: 0, limit: 20, archived: true },
     ]);
   });
 
@@ -225,7 +225,7 @@ describe("MaterialsPage", () => {
 
     await waitFor(() =>
       expect(asked.filter((request) => request.url === "/api/v1/materials").at(-1)?.params).toEqual(
-        { type_id: 33, offset: 0, limit: 50 }
+        { type_id: 33, offset: 0, limit: 20 }
       )
     );
   });

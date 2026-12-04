@@ -32,6 +32,7 @@ import { useListSettingsTypes } from "@/api/generated/settings/settings";
 import { toast } from "@/components/Toaster";
 import { useInitiativeFiles } from "@/features/documents/files";
 import { FACT_ROWS } from "@/features/items/ItemHeader";
+import type { PagedTable } from "@/features/items/ItemList";
 import { useSettingsNames } from "@/features/settings/names";
 import { errorMessage } from "@/lib/errors";
 import { useIsAdmin, useSeesCosts } from "@/lib/permissions";
@@ -76,6 +77,7 @@ import type { AppColumnDef } from "@/ui/lib/table";
 import { cn } from "@/ui/lib/utils";
 import type { Member, MemberId } from "@/ui/member-picker";
 import { listedValue, type PropertyDefinition } from "@/ui/properties/propertyHelpers";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 
 /** Where the words of Hoard's fields are. */
 const NAMESPACES = ["fields", "catalog", "hoard", "layouts", "recipes", "declarations"] as const;
@@ -182,6 +184,44 @@ export const builtin = <I,>(
   value,
   render: ({ item }) => <Show item={item} />,
 });
+
+/** What a field shown inside another opens: nothing of its own. */
+const NO_HREF = () => "";
+
+/** `parts`, fields of a record's own, as the kit's tabs, one shown at a time
+ *  and each drawn only once it is opened. */
+export function FieldTabs<I>({ parts, item }: { parts: readonly FieldDef<I>[]; item: I }) {
+  const env = useLayoutEnv<I>(NO_HREF);
+  return (
+    <Tabs defaultValue={parts[0]?.id}>
+      <TabsList>
+        {parts.map((part) => (
+          <TabsTrigger key={part.id} value={part.id}>
+            {env.t(part.label)}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {parts.map((part) => {
+        const Draw = fieldRenderer(part);
+        return (
+          <TabsContent key={part.id} value={part.id} className="mt-3">
+            <Draw value={part.value(item)} item={item} field={part} variant="detail" env={env} />
+          </TabsContent>
+        );
+      })}
+    </Tabs>
+  );
+}
+
+/** A field of a record's page that shows `parts`, each a field of its own
+ *  too, as tabs: what is long and read a kind at a time, as its history. */
+export const tabbed = <I,>(id: string, label: string, parts: readonly FieldDef<I>[]): FieldDef<I> =>
+  builtin(
+    id,
+    label,
+    () => true,
+    ({ item }) => <FieldTabs parts={parts} item={item} />
+  );
 
 /** A kind's fields by id: its own, its properties, then any `added`. */
 const fieldMap = <I extends HoardRecord>(
@@ -324,26 +364,45 @@ const treeRegions = (tree: LayoutNode): StoredRegions => ({
 });
 
 /** The kit's table of a kind's records: each record, its `columns` in
- *  order. While the table is laid out, each column is marked for the editor. */
+ *  order. A field drawn as its value alone (`plain`, as a picture is) names
+ *  its column to a screen reader only, and takes none while no record shown
+ *  holds it. While the table is laid out, each column is marked for the
+ *  editor. With `paged`, the table is a list the server pages, and searches
+ *  in the table's own search box. */
 function Rows<I extends HoardRecord>({
   items,
   columns,
   fields,
   env,
   laidOut = false,
+  paged,
 }: {
   items: I[];
   columns: string[];
   fields: ReadonlyMap<string, FieldDef<I>>;
   env: LayoutEnv<I>;
   laidOut?: boolean;
+  paged?: PagedTable;
 }) {
   const shown = useMemo(
     () =>
       columns.flatMap((id): AppColumnDef<I>[] => {
         const field = fields.get(id);
         if (!field) return [];
-        if (!laidOut) return [fieldColumn(field, env)];
+        if (field.plain && !laidOut && items.every((item) => isEmptyValue(field.value(item))))
+          return [];
+        const label = field.source === "builtin" ? env.t(field.label) : field.label;
+        if (!laidOut) {
+          const column = fieldColumn(field, env);
+          return field.plain
+            ? [
+                {
+                  ...column,
+                  header: () => <span className="sr-only">{label}</span>,
+                } as AppColumnDef<I>,
+              ]
+            : [column];
+        }
         const mark = (children: ReactNode) => (
           <div className="contents" data-layout-node={`column:${field.id}`}>
             <div>{children}</div>
@@ -362,37 +421,39 @@ function Rows<I extends HoardRecord>({
               />
             ),
         });
-        const label = field.source === "builtin" ? env.t(field.label) : field.label;
         return [{ ...column, header: () => mark(label) } as AppColumnDef<I>];
       }),
-    [columns, fields, env, laidOut]
+    [columns, fields, env, laidOut, items]
   );
-  return <DataTable columns={shown} data={items} getRowId={(item) => String(item.id)} />;
+  return <DataTable columns={shown} data={items} getRowId={(item) => String(item.id)} {...paged} />;
 }
 
-/** A kind's records in its table, its columns as its layout says. */
+/** A kind's records in its table, its columns as its layout says. With
+ *  `paged`, the table is a list the server pages. */
 export function RecordTable<R extends HoardRecord, I extends R>({
   of,
   items,
+  paged,
 }: {
   of: HoardKind<R, I>;
   items: R[];
+  paged?: PagedTable;
 }) {
   const definitions = useListProperties({ kind: of.kind });
   const env = useLayoutEnv(of.href);
   const { table } = useStoredLayouts(of.kind);
-  const definition = table?.definition ?? {};
   const seesCosts = useSeesCosts();
-  const fields = withDisplays(fieldMap(of.fields, definitions.data ?? []), definition.displays);
-  const shape = { card: { type: "card" }, columns: of.columns, columnFields: new Set<string>() };
-  return (
-    <Rows
-      items={items}
-      columns={columnsOf(definition, fields, shape).filter((id) => seesCosts || !of.costs?.has(id))}
-      fields={fields}
-      env={env}
-    />
-  );
+  // Made once per change, so the table keeps its columns between renders.
+  const { fields, columns } = useMemo(() => {
+    const definition = table?.definition ?? {};
+    const fields = withDisplays(fieldMap(of.fields, definitions.data ?? []), definition.displays);
+    const shape = { card: { type: "card" }, columns: of.columns, columnFields: new Set<string>() };
+    const columns = columnsOf(definition, fields, shape).filter(
+      (id) => seesCosts || !of.costs?.has(id)
+    );
+    return { fields, columns };
+  }, [of, definitions.data, table, seesCosts]);
+  return <Rows items={items} columns={columns} fields={fields} env={env} paged={paged} />;
 }
 
 /** The fields of Hoard's pages that hold a table, a list or a passage: in a
@@ -412,6 +473,7 @@ const WIDE: ReadonlySet<string> = new Set([
   "usage",
   "used_in",
   "declarations",
+  "history",
   "runs",
   "orders",
   "purchases",

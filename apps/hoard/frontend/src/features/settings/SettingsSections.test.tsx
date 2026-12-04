@@ -103,41 +103,52 @@ const sent = (asked: { method?: string; url?: string; data?: string }[], method:
 
 describe("Settings", () => {
   it("shows a member the settings without a way to change them", async () => {
-    await openSignedIn("/settings", signedIn({ page: "settings" }), SETTINGS);
+    await openSignedIn("/settings/catalogue", signedIn({ page: "settings" }), SETTINGS);
 
     await screen.findByText("kilogram");
     screen.getByText("Jar");
-    screen.getByText("Main location");
-    screen.getByText("Back room");
-    screen.getByText("Tea");
-    screen.getByText("Spilled");
-    screen.getByText("Personal use");
-    screen.getByText("Curing");
-    screen.getByText("Mould");
-    screen.getByText("Euro (EUR)");
-    await screen.findByText("Corner shop");
-    expect(screen.queryByRole("combobox", { name: "Contact for Back room" })).toBeNull();
-    // A consignee's location is marked, and the mark isn't changed here.
-    within(screen.getByText("Gift shop").closest("tr") as HTMLElement).getByText("Consignee");
-    expect(screen.queryByRole("switch")).toBeNull();
+    await screen.findByText("Tea");
     expect(screen.getByRole("combobox", { name: "Which lot of Tea goes first" })).toHaveProperty(
       "disabled",
       true
     );
     expect(screen.queryByRole("button", { name: "Add unit" })).toBeNull();
-    expect(screen.queryByLabelText("Currency code")).toBeNull();
     expect(screen.queryByRole("button", { name: /kg/ })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Properties" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("link", { name: "Places and reasons" }));
+    await screen.findByText("Main location");
+    screen.getByText("Back room");
+    await screen.findByText("Spilled");
+    screen.getByText("Personal use");
+    await screen.findByText("Curing");
+    screen.getByText("Mould");
+    await screen.findByText("Corner shop");
+    expect(screen.queryByRole("combobox", { name: "Contact for Back room" })).toBeNull();
+    // A consignee's location is marked, and the mark isn't changed here.
+    within(screen.getByText("Gift shop").closest("tr") as HTMLElement).getByText("Consignee");
+    expect(screen.queryByRole("switch")).toBeNull();
+
+    fireEvent.click(screen.getByRole("link", { name: "Money" }));
+    await screen.findByText("Euro (EUR)");
+    expect(screen.queryByLabelText("Currency code")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Labour rate" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Overhead" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Purchase tax" })).toBeNull();
   });
 
   it("shows the labour rate to a member who sees costs", async () => {
-    await openSignedIn("/settings", signedIn({ page: "settings", permissions: ["use", "costs"] }), {
-      ...SETTINGS,
-      "GET /api/v1/settings": { status: 200, data: { currency: "EUR", labour_rate: "20.000000" } },
-    });
+    await openSignedIn(
+      "/settings/money",
+      signedIn({ page: "settings", permissions: ["use", "costs"] }),
+      {
+        ...SETTINGS,
+        "GET /api/v1/settings": {
+          status: 200,
+          data: { currency: "EUR", labour_rate: "20.000000" },
+        },
+      }
+    );
 
     await screen.findByText("€20.00");
     expect(screen.queryByLabelText("Per hour")).toBeNull();
@@ -150,7 +161,7 @@ describe("Settings", () => {
       "PUT /api/v1/settings": { status: 200, data: { currency: "EUR", labour_rate: "22.5" } },
     };
     const asked = await openSignedIn(
-      "/settings",
+      "/settings/money",
       signedIn({ page: "settings", admin: true, permissions: ["use", "costs"] }),
       rated
     );
@@ -174,7 +185,7 @@ describe("Settings", () => {
 
   it("shows the overhead to an admin who sees costs", async () => {
     await openSignedIn(
-      "/settings",
+      "/settings/money",
       signedIn({ page: "settings", admin: true, permissions: ["use", "costs"] }),
       {
         ...SETTINGS,
@@ -183,16 +194,21 @@ describe("Settings", () => {
     );
 
     await waitFor(() => expect(screen.getByLabelText("Percent")).toHaveProperty("value", "12.5"));
+    expect(screen.getByLabelText("Currency code")).toHaveProperty("value", "EUR");
   });
 
   it("shows a member who sees costs whether purchase tax counts in cost", async () => {
-    await openSignedIn("/settings", signedIn({ page: "settings", permissions: ["use", "costs"] }), {
-      ...SETTINGS,
-      "GET /api/v1/settings": {
-        status: 200,
-        data: { currency: "EUR", purchase_tax_in_cost: true },
-      },
-    });
+    await openSignedIn(
+      "/settings/money",
+      signedIn({ page: "settings", permissions: ["use", "costs"] }),
+      {
+        ...SETTINGS,
+        "GET /api/v1/settings": {
+          status: 200,
+          data: { currency: "EUR", purchase_tax_in_cost: true },
+        },
+      }
+    );
 
     const counted = await screen.findByRole("switch", { name: "Purchase tax counts in cost" });
     expect(counted.getAttribute("aria-checked")).toBe("true");
@@ -201,7 +217,7 @@ describe("Settings", () => {
 
   it("lets an admin who sees costs count purchase tax in cost", async () => {
     const asked = await openSignedIn(
-      "/settings",
+      "/settings/money",
       signedIn({ page: "settings", admin: true, permissions: ["use", "costs"] }),
       {
         ...SETTINGS,
@@ -228,15 +244,25 @@ describe("Settings", () => {
   });
 
   it("lets an admin keep each kind's types and name a category's default type", async () => {
-    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
-      ...SETTINGS,
-      "POST /api/v1/settings/types": {
-        status: 201,
-        data: { id: 33, kind: "material", name: "Labels", shape: "ingredient", is_default: false },
-      },
-      "PATCH /api/v1/settings/types/31": { status: 200, data: {} },
-      "PATCH /api/v1/settings/categories/2": { status: 200, data: {} },
-    });
+    const asked = await openSignedIn(
+      "/settings/catalogue",
+      signedIn({ page: "settings", admin: true }),
+      {
+        ...SETTINGS,
+        "POST /api/v1/settings/types": {
+          status: 201,
+          data: {
+            id: 33,
+            kind: "material",
+            name: "Labels",
+            shape: "ingredient",
+            is_default: false,
+          },
+        },
+        "PATCH /api/v1/settings/types/31": { status: 200, data: {} },
+        "PATCH /api/v1/settings/categories/2": { status: 200, data: {} },
+      }
+    );
 
     // Each kind's default type is named in the reader's words, and stays.
     await screen.findByRole("button", { name: "Actions for Made" });
@@ -279,10 +305,14 @@ describe("Settings", () => {
   });
 
   it("lets an admin add to them", async () => {
-    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
-      ...SETTINGS,
-      "POST /api/v1/settings/units": { status: 201, data: { id: 6, name: "box" } },
-    });
+    const asked = await openSignedIn(
+      "/settings/catalogue",
+      signedIn({ page: "settings", admin: true }),
+      {
+        ...SETTINGS,
+        "POST /api/v1/settings/units": { status: 201, data: { id: 6, name: "box" } },
+      }
+    );
 
     fireEvent.click(await screen.findByRole("button", { name: "Add unit" }));
     fireEvent.change(await screen.findByLabelText("Unit"), { target: { value: " box " } });
@@ -293,11 +323,10 @@ describe("Settings", () => {
       (request) => request.url === "/api/v1/settings/units" && request.method === "post"
     );
     expect(JSON.parse(added?.data)).toEqual({ name: "box" });
-    expect(screen.getByLabelText("Currency code")).toHaveProperty("value", "EUR");
   });
 
   it("keeps the dialog open with the reason a name was refused", async () => {
-    await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
+    await openSignedIn("/settings/catalogue", signedIn({ page: "settings", admin: true }), {
       ...SETTINGS,
       "POST /api/v1/settings/units": { status: 409, data: { detail: "NAME_TAKEN" } },
     });
@@ -310,10 +339,14 @@ describe("Settings", () => {
   });
 
   it("lets an admin add an option to a select", async () => {
-    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
-      ...SETTINGS,
-      "PATCH /api/v1/properties/8": { status: 200, data: {} },
-    });
+    const asked = await openSignedIn(
+      "/settings/catalogue",
+      signedIn({ page: "settings", admin: true }),
+      {
+        ...SETTINGS,
+        "PATCH /api/v1/properties/8": { status: 200, data: {} },
+      }
+    );
 
     const properties = await screen.findByRole("region", { name: "Properties" });
     within(properties).getByRole("heading", { name: "Lots" });
@@ -334,10 +367,14 @@ describe("Settings", () => {
   });
 
   it("asks an admin before deleting a property", async () => {
-    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
-      ...SETTINGS,
-      "DELETE /api/v1/properties/8": { status: 204 },
-    });
+    const asked = await openSignedIn(
+      "/settings/catalogue",
+      signedIn({ page: "settings", admin: true }),
+      {
+        ...SETTINGS,
+        "DELETE /api/v1/properties/8": { status: 204 },
+      }
+    );
 
     await choose("Grade", "Delete");
     fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
@@ -346,13 +383,17 @@ describe("Settings", () => {
   });
 
   it("lets an admin pick which lot of a category goes first", async () => {
-    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
-      ...SETTINGS,
-      "PATCH /api/v1/settings/categories/2": {
-        status: 200,
-        data: { id: 2, kind: "material", name: "Tea", picking: "first_in" },
-      },
-    });
+    const asked = await openSignedIn(
+      "/settings/catalogue",
+      signedIn({ page: "settings", admin: true }),
+      {
+        ...SETTINGS,
+        "PATCH /api/v1/settings/categories/2": {
+          status: 200,
+          data: { id: 2, kind: "material", name: "Tea", picking: "first_in" },
+        },
+      }
+    );
 
     fireEvent.keyDown(
       await screen.findByRole("combobox", { name: "Which lot of Tea goes first" }),
@@ -368,10 +409,14 @@ describe("Settings", () => {
   });
 
   it("lets an admin set how many days ahead lots are flagged as expiring soon", async () => {
-    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
-      ...SETTINGS,
-      "PUT /api/v1/settings": { status: 200, data: { currency: "EUR", warn_days: 45 } },
-    });
+    const asked = await openSignedIn(
+      "/settings/general",
+      signedIn({ page: "settings", admin: true }),
+      {
+        ...SETTINGS,
+        "PUT /api/v1/settings": { status: 200, data: { currency: "EUR", warn_days: 45 } },
+      }
+    );
     const days = () => screen.getByLabelText("Days ahead");
     await waitFor(() => expect(days()).toHaveProperty("value", "30"));
     fireEvent.change(days(), { target: { value: "45" } });
@@ -388,13 +433,17 @@ describe("Settings", () => {
   });
 
   it("lets an admin pick when a category's lots are flagged as expiring soon", async () => {
-    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
-      ...SETTINGS,
-      "PATCH /api/v1/settings/categories/2": {
-        status: 200,
-        data: { id: 2, kind: "material", name: "Tea", warn_days: 60 },
-      },
-    });
+    const asked = await openSignedIn(
+      "/settings/catalogue",
+      signedIn({ page: "settings", admin: true }),
+      {
+        ...SETTINGS,
+        "PATCH /api/v1/settings/categories/2": {
+          status: 200,
+          data: { id: 2, kind: "material", name: "Tea", warn_days: 60 },
+        },
+      }
+    );
 
     const choice = await screen.findByRole("combobox", {
       name: "When Tea's lots are flagged as expiring soon",
@@ -411,13 +460,17 @@ describe("Settings", () => {
   });
 
   it("lets an admin turn off what this business doesn't do", async () => {
-    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
-      ...SETTINGS,
-      "PUT /api/v1/settings": {
-        status: 200,
-        data: { currency: "EUR", warn_days: 30, making: false, selling: true },
-      },
-    });
+    const asked = await openSignedIn(
+      "/settings/general",
+      signedIn({ page: "settings", admin: true }),
+      {
+        ...SETTINGS,
+        "PUT /api/v1/settings": {
+          status: 200,
+          data: { currency: "EUR", warn_days: 30, making: false, selling: true },
+        },
+      }
+    );
 
     const making = await screen.findByRole("switch", { name: "Making things" });
     expect(making.getAttribute("aria-checked")).toBe("true");
@@ -432,7 +485,7 @@ describe("Settings", () => {
   });
 
   it("hides the settings of making and selling where they are off", async () => {
-    await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
+    await openSignedIn("/settings/catalogue", signedIn({ page: "settings", admin: true }), {
       ...SETTINGS,
       "GET /api/v1/settings": {
         status: 200,
@@ -444,17 +497,25 @@ describe("Settings", () => {
     await waitFor(() =>
       expect(screen.queryByRole("heading", { name: "Product categories" })).toBeNull()
     );
+
+    // Without stores, their group holds only the tasks.
+    fireEvent.click(screen.getByRole("link", { name: "Tasks" }));
+    await screen.findByRole("heading", { name: "Tasks" });
     expect(screen.queryByRole("heading", { name: "Stores" })).toBeNull();
   });
 
   it("lets an admin say a category's materials need a safety data sheet", async () => {
-    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
-      ...SETTINGS,
-      "PATCH /api/v1/settings/categories/2": {
-        status: 200,
-        data: { id: 2, kind: "material", name: "Tea", needs_sds: true },
-      },
-    });
+    const asked = await openSignedIn(
+      "/settings/catalogue",
+      signedIn({ page: "settings", admin: true }),
+      {
+        ...SETTINGS,
+        "PATCH /api/v1/settings/categories/2": {
+          status: 200,
+          data: { id: 2, kind: "material", name: "Tea", needs_sds: true },
+        },
+      }
+    );
 
     fireEvent.keyDown(
       await screen.findByRole("combobox", {
@@ -472,10 +533,14 @@ describe("Settings", () => {
   });
 
   it("lets an admin flag safety data sheets due for review", async () => {
-    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
-      ...SETTINGS,
-      "PUT /api/v1/settings": { status: 200, data: { currency: "EUR", sds_review_years: 3 } },
-    });
+    const asked = await openSignedIn(
+      "/settings/general",
+      signedIn({ page: "settings", admin: true }),
+      {
+        ...SETTINGS,
+        "PUT /api/v1/settings": { status: 200, data: { currency: "EUR", sds_review_years: 3 } },
+      }
+    );
 
     const review = await screen.findByRole("combobox", {
       name: "Flag a safety data sheet as due for review",
@@ -493,13 +558,17 @@ describe("Settings", () => {
   });
 
   it("lets an admin pick the contact holding a location's address", async () => {
-    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
-      ...SETTINGS,
-      "PATCH /api/v1/settings/locations/4": {
-        status: 200,
-        data: { id: 4, name: "Back room", main: false, contact_id: 12 },
-      },
-    });
+    const asked = await openSignedIn(
+      "/settings/places",
+      signedIn({ page: "settings", admin: true }),
+      {
+        ...SETTINGS,
+        "PATCH /api/v1/settings/locations/4": {
+          status: 200,
+          data: { id: 4, name: "Back room", main: false, contact_id: 12 },
+        },
+      }
+    );
 
     fireEvent.click(await screen.findByRole("combobox", { name: "Contact for Back room" }));
     fireEvent.click(await screen.findByRole("option", { name: "Storehouse" }));
@@ -512,13 +581,17 @@ describe("Settings", () => {
   });
 
   it("lets an admin mark a location with a contact a consignee's", async () => {
-    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
-      ...SETTINGS,
-      "PATCH /api/v1/settings/locations/6": {
-        status: 200,
-        data: { id: 6, name: "Gift shop", main: false, contact_id: 12, consignee: false },
-      },
-    });
+    const asked = await openSignedIn(
+      "/settings/places",
+      signedIn({ page: "settings", admin: true }),
+      {
+        ...SETTINGS,
+        "PATCH /api/v1/settings/locations/6": {
+          status: 200,
+          data: { id: 6, name: "Gift shop", main: false, contact_id: 12, consignee: false },
+        },
+      }
+    );
 
     // A location naming no contact can't be one yet, and the main location never is.
     expect(

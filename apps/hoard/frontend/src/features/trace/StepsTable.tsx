@@ -1,11 +1,13 @@
 import { Link } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { TraceLotRef, TraceStepRead } from "@/api/generated/hoard.schemas";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { useQuantity } from "@/features/items/format";
 import { Badge } from "@/ui/badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
+import { DataTable } from "@/ui/data-table";
+import type { AppColumnDef } from "@/ui/lib/table";
 
 const LINK = "underline-offset-4 hover:underline";
 
@@ -78,6 +80,11 @@ export function MayHaveBadge() {
   return <Badge variant="outline">{t("steps.mayHave")}</Badge>;
 }
 
+/** A step's key among a trace's steps: what it is, the lots it moved from
+ *  and to, its item and quantity, and how far along the trace it is. */
+const stepKey = (step: TraceStepRead) =>
+  `${step.kind}-${step.record_id}-${step.from_lot?.id}-${step.lot?.id}-${step.item.id}-${step.quantity}-${step.level}`;
+
 /** Steps of a trace, one a row: when, which record, what moved and from
  *  which lot, how much, and with whom. */
 export function StepsTable({ steps, empty }: { steps: TraceStepRead[]; empty?: string }) {
@@ -85,40 +92,46 @@ export function StepsTable({ steps, empty }: { steps: TraceStepRead[]; empty?: s
   const labels = useMovementLabels();
   const quantity = useQuantity();
   const party = useStepParty();
-  if (steps.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("hoard:common.date")}</TableHead>
-          <TableHead>{t("steps.record")}</TableHead>
-          <TableHead>{t("steps.item")}</TableHead>
-          <TableHead>{t("steps.lot")}</TableHead>
-          <TableHead className="text-end">{t("steps.quantity")}</TableHead>
-          <TableHead>{t("steps.party")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {steps.map((step) => (
-          <TableRow
-            key={`${step.kind}-${step.record_id}-${step.from_lot?.id}-${step.lot?.id}-${step.item.id}-${step.quantity}-${step.level}`}
-          >
-            <TableCell>{labels.date(step.dated_on)}</TableCell>
-            <TableCell>
-              <span className="inline-flex flex-wrap items-center gap-2">
-                <StepRecord step={step} />
-                {step.assumed && <MayHaveBadge />}
-              </span>
-            </TableCell>
-            <TableCell>{labels.item(step.item)}</TableCell>
-            <TableCell>
-              <LotLink lot={step.lot ?? step.from_lot} />
-            </TableCell>
-            <TableCell className="text-end tabular-nums">{quantity(step.quantity)}</TableCell>
-            <TableCell>{party(step)}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+  const columns = useMemo(
+    (): AppColumnDef<TraceStepRead>[] => [
+      {
+        id: "date",
+        header: () => t("hoard:common.date"),
+        cell: ({ row }) => labels.date(row.original.dated_on),
+      },
+      {
+        id: "record",
+        header: () => t("steps.record"),
+        cell: ({ row }) => (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <StepRecord step={row.original} />
+            {row.original.assumed && <MayHaveBadge />}
+          </span>
+        ),
+      },
+      {
+        id: "item",
+        header: () => t("steps.item"),
+        cell: ({ row }) => labels.item(row.original.item),
+      },
+      {
+        id: "lot",
+        header: () => t("steps.lot"),
+        cell: ({ row }) => <LotLink lot={row.original.lot ?? row.original.from_lot} />,
+      },
+      {
+        id: "quantity",
+        header: () => <div className="text-right">{t("steps.quantity")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right whitespace-nowrap tabular-nums">
+            {quantity(row.original.quantity)}
+          </div>
+        ),
+      },
+      { id: "party", header: () => t("steps.party"), cell: ({ row }) => party(row.original) },
+    ],
+    [t, labels, quantity, party]
   );
+  if (steps.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
+  return <DataTable columns={columns} data={steps} getRowId={stepKey} />;
 }

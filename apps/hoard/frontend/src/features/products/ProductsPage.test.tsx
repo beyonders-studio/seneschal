@@ -49,8 +49,8 @@ describe("ProductsPage", () => {
     await screen.findByRole("link", { name: "Chai" });
     const listed = asked.filter((request) => request.url === "/api/v1/products");
     expect(listed.map((request) => request.params)).toEqual([
-      { offset: 0, limit: 50 },
-      { offset: 0, limit: 50, archived: true },
+      { offset: 0, limit: 20 },
+      { offset: 0, limit: 20, archived: true },
     ]);
   });
 });

@@ -16,7 +16,7 @@ import { SettingsSection } from "@/features/settings/SettingsSection";
 export function HoldReasonsSection() {
   const { t } = useTranslation("holds");
   return (
-    <SettingsSection id="hold-reasons" title={t("reasons.title")}>
+    <SettingsSection id="hold-reasons" title={t("reasons.title")} tables>
       <NamedList
         words="holdReasons"
         items={useListHoldReasons().data}

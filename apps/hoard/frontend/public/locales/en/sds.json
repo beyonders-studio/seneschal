@@ -19,7 +19,7 @@
     "missingCount_one": "{{count}} material needs a safety data sheet.",
     "missingCount_other": "{{count}} materials need a safety data sheet.",
     "print": "Print",
-    "empty": "No material needs a safety data sheet yet. Say which do in Settings › Categories, or on a material.",
+    "empty": "No material needs a safety data sheet yet. Say which do in Settings › Catalogue, or on a material.",
     "archived": "No longer used",
     "material": "Material",
     "category": "Category",

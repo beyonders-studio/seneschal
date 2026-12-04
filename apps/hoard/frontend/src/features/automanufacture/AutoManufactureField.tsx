@@ -121,8 +121,11 @@ function OrganizationChoice() {
     onError: (error) => toast.error(errorMessage(error, t, "autoManufacture.saveFailed")),
   });
   return (
-    <SettingsSection id="auto-manufacture" title={t("autoManufacture.title")}>
-      <p className="text-sm text-muted-foreground">{t("autoManufacture.description")}</p>
+    <SettingsSection
+      id="auto-manufacture"
+      title={t("autoManufacture.title")}
+      description={t("autoManufacture.description")}
+    >
       {current && (
         <Choice
           label={t("autoManufacture.storeOrders")}

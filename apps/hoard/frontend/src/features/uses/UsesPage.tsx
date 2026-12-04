@@ -1,22 +1,21 @@
+import { keepPreviousData } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ClipboardCheck, Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { UseKitRead, UseSummary } from "@/api/generated/hoard.schemas";
 import { useListKits } from "@/api/generated/kits/kits";
 import { useListUses } from "@/api/generated/uses/uses";
 import { useMovementLabels } from "@/features/adjustments/labels";
+import { type PagedTable, pagedTable, usePaging } from "@/features/items/ItemList";
 import { UseDialog } from "@/features/uses/UseDialog";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/session";
 import { Button } from "@/ui/button";
-import { PaginationBar } from "@/ui/pagination-bar";
+import { DataTable } from "@/ui/data-table";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { StatusMessage } from "@/ui/status-message";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
-
-/** How many uses a page lists. */
-const PAGE_SIZE = 50;
 
 /** What a use did, such as "2 × Brazilian wax, 1 × Brow wax". */
 export function useDoneSummary(): (kits: UseKitRead[]) => string {
@@ -28,44 +27,47 @@ export function useDoneSummary(): (kits: UseKitRead[]) => string {
 }
 
 /** Uses, each opening its page: its day, where, what it used, who used it,
- *  and how many lines it drew. */
-export function UsesTable({ uses }: { uses: UseSummary[] }) {
+ *  and how many lines it drew. With `paged`, a list the server pages. */
+export function UsesTable({ uses, paged }: { uses: UseSummary[]; paged?: PagedTable }) {
   const { t } = useTranslation("kits");
   const { date, location } = useMovementLabels();
   const done = useDoneSummary();
   const memberName = useMemberNames(uses.map((use) => use.member_ref));
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("uses.date")}</TableHead>
-          <TableHead>{t("uses.location")}</TableHead>
-          <TableHead>{t("uses.done")}</TableHead>
-          <TableHead>{t("uses.member")}</TableHead>
-          <TableHead className="text-right">{t("uses.drawn")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {uses.map((use) => (
-          <TableRow key={use.id}>
-            <TableCell>
-              <Link
-                to="/stock/uses/$useId"
-                params={{ useId: String(use.id) }}
-                className="font-medium underline-offset-4 hover:underline"
-              >
-                {date(use.dated_on)}
-              </Link>
-            </TableCell>
-            <TableCell>{location(use.location_id)}</TableCell>
-            <TableCell>{done(use.kits)}</TableCell>
-            <TableCell>{use.member_ref ? memberName(use.member_ref) : ""}</TableCell>
-            <TableCell className="text-right tabular-nums">{use.drawn}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+  const columns = useMemo<AppColumnDef<UseSummary>[]>(
+    () => [
+      {
+        id: "date",
+        header: () => t("uses.date"),
+        cell: ({ row }) => (
+          <Link
+            to="/stock/uses/$useId"
+            params={{ useId: String(row.original.id) }}
+            className="font-medium underline-offset-4 hover:underline"
+          >
+            {date(row.original.dated_on)}
+          </Link>
+        ),
+      },
+      {
+        id: "location",
+        header: () => t("uses.location"),
+        cell: ({ row }) => location(row.original.location_id),
+      },
+      { id: "done", header: () => t("uses.done"), cell: ({ row }) => done(row.original.kits) },
+      {
+        id: "member",
+        header: () => t("uses.member"),
+        cell: ({ row }) => (row.original.member_ref ? memberName(row.original.member_ref) : ""),
+      },
+      {
+        id: "drawn",
+        header: () => <div className="text-right">{t("uses.drawn")}</div>,
+        cell: ({ row }) => <div className="text-right tabular-nums">{row.original.drawn}</div>,
+      },
+    ],
+    [t, date, location, done, memberName]
   );
+  return <DataTable columns={columns} data={uses} getRowId={(use) => String(use.id)} {...paged} />;
 }
 
 /** Stock › Kits done: every use, the latest first, and recording one. */
@@ -73,9 +75,9 @@ export function UsesPage() {
   const { t } = useTranslation("kits");
   const navigate = useNavigate();
   const { read_only } = useSession();
-  const [page, setPage] = useState(1);
+  const paging = usePaging();
   const [recording, setRecording] = useState(false);
-  const uses = useListUses({ offset: (page - 1) * PAGE_SIZE, limit: PAGE_SIZE });
+  const uses = useListUses({ ...paging.params }, { query: { placeholderData: keepPreviousData } });
   const kits = useListKits();
 
   const record = (
@@ -99,18 +101,7 @@ export function UsesPage() {
     );
   else
     body = (
-      <>
-        <UsesTable uses={uses.data.items} />
-        {uses.data.total > PAGE_SIZE && (
-          <PaginationBar
-            page={page}
-            pageSize={PAGE_SIZE}
-            totalCount={uses.data.total}
-            hasNext={page * PAGE_SIZE < uses.data.total}
-            onPageChange={setPage}
-          />
-        )}
-      </>
+      <UsesTable uses={uses.data.items} paged={pagedTable({ paging, total: uses.data.total })} />
     );
 
   return (

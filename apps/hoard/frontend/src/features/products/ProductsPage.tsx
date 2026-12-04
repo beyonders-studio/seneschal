@@ -1,3 +1,4 @@
+import { keepPreviousData } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Package } from "lucide-react";
 import { useState } from "react";
@@ -15,7 +16,10 @@ export function ProductsPage() {
   const navigate = useNavigate();
   const search = useItemSearch();
   const [archived, setArchived] = useState(false);
-  const products = useListProducts({ ...search.params, ...(archived && { archived }) });
+  const products = useListProducts(
+    { ...search.params, ...(archived && { archived }) },
+    { query: { placeholderData: keepPreviousData } }
+  );
   const [adding, setAdding] = useState(false);
 
   return (
@@ -23,7 +27,8 @@ export function ProductsPage() {
       <ItemList
         search={search}
         typed="product"
-        total={products.data?.total}
+        list={products}
+        searchLabel={t("products.search")}
         addLabel={t("products.add")}
         onAdd={() => setAdding(true)}
         empty={{
@@ -31,15 +36,10 @@ export function ProductsPage() {
           title: t("products.emptyTitle"),
           description: t("products.emptyBody"),
         }}
-        failed={products.isError}
-        onRetry={() => void products.refetch()}
         more={<LayoutsButton of={PRODUCTS} rows={products.data?.items ?? []} />}
         archived={{ shown: archived, onShownChange: setArchived }}
       >
-        <RecordTable of={PRODUCTS} items={products.data?.items ?? []} />
-        {products.data?.items.length === 0 && (
-          <p className="text-sm text-muted-foreground">{t("items.noMatch")}</p>
-        )}
+        {(table) => <RecordTable of={PRODUCTS} items={products.data?.items ?? []} paged={table} />}
       </ItemList>
       <ProductDialog
         open={adding}

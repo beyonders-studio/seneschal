@@ -71,7 +71,6 @@
   "adjustments": {
     "emptyTitle": "No adjustments yet",
     "emptyBody": "Every change to your stock will be here: what changed, when, and why.",
-    "noneMatch": "No adjustment matches.",
     "add": "Adjust stock",
     "addTitle": "Adjust stock",
     "editTitle": "Edit adjustment",

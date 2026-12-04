@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { numberFormat } from "@/ui/lib/intl";
@@ -13,9 +14,11 @@ export const QUANTITY_SHOWN: Intl.NumberFormatOptions = {
 
 /** Formats a quantity, an exact decimal as the API sends it, in the reader's language. */
 export function useQuantity(): (amount: string) => string {
-  const { i18n } = useTranslation();
-  const format = numberFormat(i18n.resolvedLanguage, QUANTITY_SHOWN);
-  return (amount) => format.format(amount as Intl.StringNumericLiteral);
+  const locale = useTranslation().i18n.resolvedLanguage;
+  return useMemo(() => {
+    const format = numberFormat(locale, QUANTITY_SHOWN);
+    return (amount) => format.format(amount as Intl.StringNumericLiteral);
+  }, [locale]);
 }
 
 /** Whether `onHand` is at or below a low-stock limit, when there is one. */
@@ -27,17 +30,18 @@ export const orNull = (text: string): string | null => text.trim() || null;
 
 /** Formats a ratio, or anything read beside one, to two places at most. */
 export function useRatio(): (amount: string) => string {
-  const { i18n } = useTranslation();
-  const format = numberFormat(i18n.resolvedLanguage, { maximumFractionDigits: 2 });
-  return (amount) => format.format(amount as Intl.StringNumericLiteral);
+  const locale = useTranslation().i18n.resolvedLanguage;
+  return useMemo(() => {
+    const format = numberFormat(locale, { maximumFractionDigits: 2 });
+    return (amount) => format.format(amount as Intl.StringNumericLiteral);
+  }, [locale]);
 }
 
 /** Formats a share the API sends as a percentage, such as "60.00", as one. */
 export function useShare(): (percent: string) => string {
-  const { i18n } = useTranslation();
-  const format = numberFormat(i18n.resolvedLanguage, {
-    style: "percent",
-    maximumFractionDigits: 2,
-  });
-  return (percent) => format.format(Number(percent) / 100);
+  const locale = useTranslation().i18n.resolvedLanguage;
+  return useMemo(() => {
+    const format = numberFormat(locale, { style: "percent", maximumFractionDigits: 2 });
+    return (percent) => format.format(Number(percent) / 100);
+  }, [locale]);
 }

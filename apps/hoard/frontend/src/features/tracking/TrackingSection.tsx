@@ -38,8 +38,11 @@ export function TrackingSection() {
       )
     : null;
   return (
-    <SettingsSection id="tracking" title={t("section.title")}>
-      <p className="text-sm text-muted-foreground">{t("section.description")}</p>
+    <SettingsSection
+      id="tracking"
+      title={t("section.title")}
+      description={t("section.description")}
+    >
       {tracking && (
         <>
           <p className="text-sm">

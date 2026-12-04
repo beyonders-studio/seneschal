@@ -1,3 +1,4 @@
+import { keepPreviousData } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { CookingPot } from "lucide-react";
 import { useState } from "react";
@@ -15,7 +16,10 @@ export function BasesPage() {
   const navigate = useNavigate();
   const search = useItemSearch();
   const [archived, setArchived] = useState(false);
-  const bases = useListBases({ ...search.params, ...(archived && { archived }) });
+  const bases = useListBases(
+    { ...search.params, ...(archived && { archived }) },
+    { query: { placeholderData: keepPreviousData } }
+  );
   const [adding, setAdding] = useState(false);
 
   return (
@@ -23,7 +27,8 @@ export function BasesPage() {
       <ItemList
         search={search}
         typed="base"
-        total={bases.data?.total}
+        list={bases}
+        searchLabel={t("bases.search")}
         addLabel={t("bases.add")}
         onAdd={() => setAdding(true)}
         empty={{
@@ -31,15 +36,10 @@ export function BasesPage() {
           title: t("bases.emptyTitle"),
           description: t("bases.emptyBody"),
         }}
-        failed={bases.isError}
-        onRetry={() => void bases.refetch()}
         more={<LayoutsButton of={BASES} rows={bases.data?.items ?? []} />}
         archived={{ shown: archived, onShownChange: setArchived }}
       >
-        <RecordTable of={BASES} items={bases.data?.items ?? []} />
-        {bases.data?.items.length === 0 && (
-          <p className="text-sm text-muted-foreground">{t("items.noMatch")}</p>
-        )}
+        {(table) => <RecordTable of={BASES} items={bases.data?.items ?? []} paged={table} />}
       </ItemList>
       <BaseDialog
         open={adding}

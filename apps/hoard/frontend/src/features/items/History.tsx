@@ -1,36 +1,35 @@
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useListAdjustments } from "@/api/generated/adjustments/adjustments";
+import type { StocktakeListed } from "@/api/generated/hoard.schemas";
 import { useListOrders } from "@/api/generated/orders/orders";
 import { useListPurchases } from "@/api/generated/purchases/purchases";
 import { useListRuns } from "@/api/generated/runs/runs";
 import { useListStocktakes } from "@/api/generated/stocktakes/stocktakes";
 import { AdjustmentsTable } from "@/features/adjustments/AdjustmentsPage";
 import { useMovementLabels } from "@/features/adjustments/labels";
+import { type PagedTable, type Paging, pagedTable, usePaging } from "@/features/items/ItemList";
 import { OrdersTable } from "@/features/orders/OrdersPage";
 import { PurchasesTable } from "@/features/purchases/PurchasesPage";
 import { RunsTable } from "@/features/runs/RunsPage";
-import { PaginationBar } from "@/ui/pagination-bar";
+import { DataTable } from "@/ui/data-table";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { StatusMessage } from "@/ui/status-message";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
-/** How many records a part of an item's history lists a page. */
+/** How many records a part of an item's history lists a page at first. */
 const PAGE_SIZE = 10;
 
-/** The page of a part of an item's history being read, and what asks for it. */
-function useHistoryPage() {
-  const [page, setPage] = useState(1);
-  return { page, setPage, params: { offset: (page - 1) * PAGE_SIZE, limit: PAGE_SIZE } };
-}
+/** The page of a part of an item's history being read. */
+const useHistoryPage = () => usePaging("history", PAGE_SIZE);
 
-/** One page of a part of an item's history, a note when it holds nothing,
- *  and the way to its other pages. */
+/** One page of a part of an item's history in the kit's table, which
+ *  `children` draws with the table's paging, or a note when it holds
+ *  nothing. */
 function HistoryPage<T>({
   list,
   page,
-  onPageChange,
   empty,
   children,
 }: {
@@ -39,28 +38,15 @@ function HistoryPage<T>({
     isError: boolean;
     refetch: () => unknown;
   };
-  page: number;
-  onPageChange: (page: number) => void;
+  page: Paging;
   empty: string;
-  children: (items: T[]) => ReactNode;
+  children: (items: T[], paged: PagedTable) => ReactNode;
 }) {
   if (list.isError) return <StatusMessage onRetry={() => void list.refetch()} />;
   if (!list.data) return null;
-  if (list.data.total === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
-  return (
-    <div className="flex flex-col gap-2">
-      {children(list.data.items)}
-      {list.data.total > PAGE_SIZE && (
-        <PaginationBar
-          page={page}
-          pageSize={PAGE_SIZE}
-          totalCount={list.data.total}
-          hasNext={page * PAGE_SIZE < list.data.total}
-          onPageChange={onPageChange}
-        />
-      )}
-    </div>
-  );
+  const { items, total } = list.data;
+  if (total === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
+  return children(items, pagedTable({ paging: page, total }));
 }
 
 /** When a stocktake last counted an item, at any location. */
@@ -78,13 +64,13 @@ function RunsOf({
   title?: string;
   empty: string;
 }) {
-  const { page, setPage, params } = useHistoryPage();
-  const runs = useListRuns({ ...params, ...filter });
+  const page = useHistoryPage();
+  const runs = useListRuns({ ...page.params, ...filter });
   return (
     <div className="flex flex-col gap-2">
       {title && <h4 className="text-sm font-semibold">{title}</h4>}
-      <HistoryPage list={runs} page={page} onPageChange={setPage} empty={empty}>
-        {(items) => <RunsTable runs={items} />}
+      <HistoryPage list={runs} page={page} empty={empty}>
+        {(items, paged) => <RunsTable runs={items} paged={paged} />}
       </HistoryPage>
     </div>
   );
@@ -114,16 +100,11 @@ export function RunsHistory({ itemId, made = false }: { itemId: number; made?: b
 /** An item's movements, the latest first. */
 export function AdjustmentsHistory({ itemId }: { itemId: number }) {
   const { t } = useTranslation("catalog");
-  const { page, setPage, params } = useHistoryPage();
-  const adjustments = useListAdjustments({ ...params, item_id: itemId });
+  const page = useHistoryPage();
+  const adjustments = useListAdjustments({ ...page.params, item_id: itemId });
   return (
-    <HistoryPage
-      list={adjustments}
-      page={page}
-      onPageChange={setPage}
-      empty={t("history.noAdjustments")}
-    >
-      {(items) => <AdjustmentsTable adjustments={items} />}
+    <HistoryPage list={adjustments} page={page} empty={t("history.noAdjustments")}>
+      {(items, paged) => <AdjustmentsTable adjustments={items} paged={paged} />}
     </HistoryPage>
   );
 }
@@ -131,11 +112,11 @@ export function AdjustmentsHistory({ itemId }: { itemId: number }) {
 /** The orders selling an item, a bundle's part included, the latest first. */
 export function OrdersHistory({ itemId }: { itemId: number }) {
   const { t } = useTranslation("catalog");
-  const { page, setPage, params } = useHistoryPage();
-  const orders = useListOrders({ ...params, item_id: itemId });
+  const page = useHistoryPage();
+  const orders = useListOrders({ ...page.params, item_id: itemId });
   return (
-    <HistoryPage list={orders} page={page} onPageChange={setPage} empty={t("history.noOrders")}>
-      {(items) => <OrdersTable orders={items} />}
+    <HistoryPage list={orders} page={page} empty={t("history.noOrders")}>
+      {(items, paged) => <OrdersTable orders={items} paged={paged} />}
     </HistoryPage>
   );
 }
@@ -143,16 +124,11 @@ export function OrdersHistory({ itemId }: { itemId: number }) {
 /** The purchases buying an item, the latest first. */
 export function PurchasesHistory({ itemId }: { itemId: number }) {
   const { t } = useTranslation("catalog");
-  const { page, setPage, params } = useHistoryPage();
-  const purchases = useListPurchases({ ...params, item_id: itemId });
+  const page = useHistoryPage();
+  const purchases = useListPurchases({ ...page.params, item_id: itemId });
   return (
-    <HistoryPage
-      list={purchases}
-      page={page}
-      onPageChange={setPage}
-      empty={t("history.noPurchases")}
-    >
-      {(items) => <PurchasesTable purchases={items} />}
+    <HistoryPage list={purchases} page={page} empty={t("history.noPurchases")}>
+      {(items, paged) => <PurchasesTable purchases={items} paged={paged} />}
     </HistoryPage>
   );
 }
@@ -162,50 +138,60 @@ export function PurchasesHistory({ itemId }: { itemId: number }) {
 export function StocktakesHistory({ itemId }: { itemId: number }) {
   const { t } = useTranslation("catalog");
   const { date, location, quantity } = useMovementLabels();
-  const { page, setPage, params } = useHistoryPage();
-  const stocktakes = useListStocktakes({ ...params, item_id: itemId });
+  const page = useHistoryPage();
+  const stocktakes = useListStocktakes({ ...page.params, item_id: itemId });
+  const columns = useMemo(
+    (): AppColumnDef<StocktakeListed>[] => [
+      {
+        id: "date",
+        header: () => t("hoard:common.date"),
+        cell: ({ row }) => (
+          <Link
+            to="/stock/stocktakes/$stocktakeId"
+            params={{ stocktakeId: String(row.original.id) }}
+            className="font-medium underline-offset-4 hover:underline"
+          >
+            {date(row.original.dated_on)}
+          </Link>
+        ),
+      },
+      {
+        id: "location",
+        header: () => t("hoard:common.location"),
+        cell: ({ row }) => location(row.original.location_id),
+      },
+      {
+        id: "expected",
+        header: () => <div className="text-right">{t("history.expected")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right whitespace-nowrap tabular-nums">
+            {row.original.count?.expected && quantity(row.original.count.expected)}
+          </div>
+        ),
+      },
+      {
+        id: "counted",
+        header: () => <div className="text-right">{t("history.counted")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right whitespace-nowrap tabular-nums">
+            {row.original.count?.counted
+              ? quantity(row.original.count.counted)
+              : t("history.notCounted")}
+          </div>
+        ),
+      },
+    ],
+    [t, date, location, quantity]
+  );
   return (
-    <HistoryPage
-      list={stocktakes}
-      page={page}
-      onPageChange={setPage}
-      empty={t("history.noStocktakes")}
-    >
-      {(items) => (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("hoard:common.date")}</TableHead>
-              <TableHead>{t("hoard:common.location")}</TableHead>
-              <TableHead className="text-right">{t("history.expected")}</TableHead>
-              <TableHead className="text-right">{t("history.counted")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((stocktake) => (
-              <TableRow key={stocktake.id}>
-                <TableCell>
-                  <Link
-                    to="/stock/stocktakes/$stocktakeId"
-                    params={{ stocktakeId: String(stocktake.id) }}
-                    className="font-medium underline-offset-4 hover:underline"
-                  >
-                    {date(stocktake.dated_on)}
-                  </Link>
-                </TableCell>
-                <TableCell>{location(stocktake.location_id)}</TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {stocktake.count?.expected && quantity(stocktake.count.expected)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {stocktake.count?.counted
-                    ? quantity(stocktake.count.counted)
-                    : t("history.notCounted")}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+    <HistoryPage list={stocktakes} page={page} empty={t("history.noStocktakes")}>
+      {(items, paged) => (
+        <DataTable
+          columns={columns}
+          data={items}
+          getRowId={(stocktake) => String(stocktake.id)}
+          {...paged}
+        />
       )}
     </HistoryPage>
   );

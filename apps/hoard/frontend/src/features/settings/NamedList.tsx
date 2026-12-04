@@ -1,6 +1,13 @@
 import { type QueryKey, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import {
+  createContext,
+  type FormEvent,
+  type ReactNode,
+  useContext,
+  useMemo,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { toast } from "@/components/Toaster";
@@ -9,6 +16,7 @@ import { useIsAdmin } from "@/lib/permissions";
 import { useSession } from "@/session";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { DataTable } from "@/ui/data-table";
 import {
   Dialog,
   DialogBody,
@@ -20,12 +28,43 @@ import {
 import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
+import type { AppColumn, AppColumnDef, AppRow } from "@/ui/lib/table";
 import { RowActionsMenu } from "@/ui/row-actions-menu";
-import { Table, TableBody, TableCell, TableRow } from "@/ui/table";
 
 interface Named {
   id: number;
   name: string | null;
+}
+
+/** A column a list shows of each item beside its name. */
+export interface NamedColumn<T> {
+  id: string;
+  header: string;
+  cell: (item: T) => ReactNode;
+}
+
+/** How a list draws each item's cells, which its cells read here: drawn by
+ *  the same components on every render, a control in a cell keeps its focus
+ *  when the list is read again. */
+interface Drawn<T> {
+  nameOf: (item: T) => string;
+  columns: NamedColumn<T>[];
+  actions: (item: T) => ReactNode;
+}
+
+const DrawnContext = createContext<Drawn<Named> | null>(null);
+
+function NameCell<T extends Named>({ row }: { row: AppRow<T> }) {
+  return useContext(DrawnContext)?.nameOf(row.original);
+}
+
+function ColumnCell<T extends Named>({ row, column }: { row: AppRow<T>; column: AppColumn<T> }) {
+  const drawn = useContext(DrawnContext);
+  return drawn?.columns.find((each) => each.id === column.id)?.cell(row.original);
+}
+
+function ActionsCell<T extends Named>({ row }: { row: AppRow<T> }) {
+  return useContext(DrawnContext)?.actions(row.original);
 }
 
 /** Whether the reader may change Hoard's settings: an admin, while Hoard may change. */
@@ -38,7 +77,8 @@ export function useChangesSettings(): boolean {
 /**
  * A list of named settings, such as units, that an admin adds to, renames
  * and removes; everyone else reads it. Its words are `settings.<words>.*` in
- * the catalog namespace: `add`, `empty` and `name`.
+ * the catalog namespace: `add`, `empty` and `name`, which heads the column
+ * of names.
  */
 export function NamedList<T extends Named>({
   words,
@@ -50,7 +90,7 @@ export function NamedList<T extends Named>({
   remove,
   removable = () => true,
   fixed = () => false,
-  detail,
+  columns = [],
 }: {
   words: string;
   items: T[] | undefined;
@@ -64,7 +104,7 @@ export function NamedList<T extends Named>({
   /** Whether an item is neither renamed nor removed. */
   fixed?: (item: T) => boolean;
   /** What else a row shows of its item, beside its name. */
-  detail?: (item: T) => ReactNode;
+  columns?: NamedColumn<T>[];
 }) {
   const { t } = useTranslation("catalog");
   const changes = useChangesSettings();
@@ -83,45 +123,58 @@ export function NamedList<T extends Named>({
     });
   };
 
+  const columnKey = columns.map((column) => `${column.id}:${column.header}`).join("|");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the columns are drawn again only when their headers change
+  const table = useMemo<AppColumnDef<T>[]>(
+    () => [
+      { id: "name", header: () => t(`settings.${words}.name`), cell: NameCell },
+      ...columns.map(
+        (column): AppColumnDef<T> => ({
+          id: column.id,
+          header: () => column.header,
+          cell: ColumnCell,
+        })
+      ),
+      { id: "actions", header: () => null, cell: ActionsCell },
+    ],
+    [t, words, columnKey]
+  );
+  const drawn: Drawn<T> = {
+    nameOf,
+    columns,
+    actions: (item) => (
+      <RowActionsMenu subject={nameOf(item)}>
+        {changes && !fixed(item) && (
+          <DropdownMenuItem onSelect={() => setNaming(item)}>
+            {t("settings.rename")}
+          </DropdownMenuItem>
+        )}
+        {changes && !fixed(item) && removable(item) && (
+          <DropdownMenuItem className="text-destructive" onSelect={() => setRemoving(item)}>
+            {t("hoard:common.delete")}
+          </DropdownMenuItem>
+        )}
+      </RowActionsMenu>
+    ),
+  };
+
   return (
-    <div className="flex flex-col items-start gap-2">
+    <div className="flex flex-col gap-2">
       {items?.length === 0 && (
         <p className="text-sm text-muted-foreground">{t(`settings.${words}.empty`)}</p>
       )}
       {!!items?.length && (
-        <Table>
-          <TableBody>
-            {items.map((item) => (
-              <TableRow key={item.id}>
-                <TableCell>{nameOf(item)}</TableCell>
-                {detail && <TableCell className="text-right">{detail(item)}</TableCell>}
-                <TableCell className="w-12">
-                  <RowActionsMenu subject={nameOf(item)}>
-                    {changes && !fixed(item) && (
-                      <DropdownMenuItem onSelect={() => setNaming(item)}>
-                        {t("settings.rename")}
-                      </DropdownMenuItem>
-                    )}
-                    {changes && !fixed(item) && removable(item) && (
-                      <DropdownMenuItem
-                        className="text-destructive"
-                        onSelect={() => setRemoving(item)}
-                      >
-                        {t("hoard:common.delete")}
-                      </DropdownMenuItem>
-                    )}
-                  </RowActionsMenu>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <DrawnContext value={drawn as unknown as Drawn<Named>}>
+          <DataTable columns={table} data={items} getRowId={(item) => String(item.id)} />
+        </DrawnContext>
       )}
       {changes && (
-        <Button variant="outline" size="sm" onClick={() => setNaming("new")}>
-          <Plus aria-hidden />
-          {t(`settings.${words}.add`)}
-        </Button>
+        <div>
+          <Button variant="outline" size="sm" onClick={() => setNaming("new")}>
+            <Plus aria-hidden />
+            {t(`settings.${words}.add`)}
+          </Button>
+        </div>
       )}
       <Dialog open={naming !== null} onOpenChange={(open) => !open && setNaming(null)}>
         <DialogContent>

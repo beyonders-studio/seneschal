@@ -1,3 +1,4 @@
+import { keepPreviousData } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Wheat } from "lucide-react";
 import { useState } from "react";
@@ -15,7 +16,10 @@ export function MaterialsPage() {
   const navigate = useNavigate();
   const search = useItemSearch();
   const [archived, setArchived] = useState(false);
-  const materials = useListMaterials({ ...search.params, ...(archived && { archived }) });
+  const materials = useListMaterials(
+    { ...search.params, ...(archived && { archived }) },
+    { query: { placeholderData: keepPreviousData } }
+  );
   const [adding, setAdding] = useState(false);
 
   return (
@@ -23,7 +27,8 @@ export function MaterialsPage() {
       <ItemList
         search={search}
         typed="material"
-        total={materials.data?.total}
+        list={materials}
+        searchLabel={t("materials.search")}
         addLabel={t("materials.add")}
         onAdd={() => setAdding(true)}
         empty={{
@@ -31,14 +36,11 @@ export function MaterialsPage() {
           title: t("materials.emptyTitle"),
           description: t("materials.emptyBody"),
         }}
-        failed={materials.isError}
-        onRetry={() => void materials.refetch()}
         more={<LayoutsButton of={MATERIALS} rows={materials.data?.items ?? []} />}
         archived={{ shown: archived, onShownChange: setArchived }}
       >
-        <RecordTable of={MATERIALS} items={materials.data?.items ?? []} />
-        {materials.data?.items.length === 0 && (
-          <p className="text-sm text-muted-foreground">{t("items.noMatch")}</p>
+        {(table) => (
+          <RecordTable of={MATERIALS} items={materials.data?.items ?? []} paged={table} />
         )}
       </ItemList>
       <MaterialDialog

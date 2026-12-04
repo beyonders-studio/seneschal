@@ -6,6 +6,7 @@
     "kind": "Kind",
     "batch": "One batch",
     "lines": "Lines",
+    "search": "Search {{recipes}}",
     "kinds": {
       "variation": "Product",
       "base": "{{Base}}",

@@ -2,7 +2,7 @@ import { ScanButton, useScanTarget } from "@seneschal/app/scan";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Ban, ExternalLink, Pencil, Plus, RotateCcw, Trash2, Truck } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { getListAdjustmentsQueryKey } from "@/api/generated/adjustments/adjustments";
@@ -10,6 +10,7 @@ import type {
   OrderLineRead,
   OrderLot,
   OrderRead,
+  OrderShipmentLineRead,
   OrderShipmentRead,
 } from "@/api/generated/hoard.schemas";
 import {
@@ -29,10 +30,12 @@ import {
   useUnshipShipment,
   useUpdateShipmentLine,
 } from "@/api/generated/shipments/shipments";
+import { RecordColumns } from "@/components/RecordColumns";
 import { toast } from "@/components/Toaster";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { useContactNames } from "@/features/contacts/ContactPicker";
 import { HoldFromOrder } from "@/features/holds/HoldFromOrder";
+import { ItemFacts } from "@/features/items/ItemHeader";
 import { OnHoldBadge } from "@/features/items/lots";
 import { type LineAction, LineDialog } from "@/features/orders/LineDialog";
 import { OrderDialog } from "@/features/orders/OrderDialog";
@@ -44,13 +47,13 @@ import { useMoney } from "@/lib/money";
 import { useSession } from "@/session";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/ui/card";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { DataTable } from "@/ui/data-table";
 import { DropdownMenuItem } from "@/ui/dropdown-menu";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { RowActionsMenu } from "@/ui/row-actions-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { StatusMessage } from "@/ui/status-message";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 /** The lot choice that leaves Hoard to assume one when the shipment ships. */
 const ASSUMED = "assumed";
@@ -103,7 +106,7 @@ function Order({ order }: { order: OrderRead }) {
   const navigate = useNavigate();
   const { read_only } = useSession();
   const money = useMoney();
-  const { date, location, item } = useMovementLabels();
+  const { date, location } = useMovementLabels();
   const orderFor = useOrderFor();
   const memberName = useMemberNames([order.created_by]);
   const saved = useSaved();
@@ -113,7 +116,6 @@ function Order({ order }: { order: OrderRead }) {
   const [lineAction, setLineAction] = useState<LineAction | null>(null);
   const [shipmentAction, setShipmentAction] = useState<ShipmentAction | null>(null);
   const remove = useDeleteOrder();
-  const removeLine = useDeleteOrderLine();
   const cancel = useCancelOrder();
   const reopen = useReopenOrder();
   const cancelled = order.status === "cancelled";
@@ -198,109 +200,70 @@ function Order({ order }: { order: OrderRead }) {
         </p>
       )}
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("lines.item")}</TableHead>
-            <TableHead className="text-right">{t("hoard:common.quantity")}</TableHead>
-            <TableHead className="text-right">{t("lines.price")}</TableHead>
-            <TableHead className="text-right">{t("lines.shipped")}</TableHead>
-            <TableHead>
-              <span className="sr-only">{t("lines.actions")}</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {order.lines.map((line) => (
-            <TableRow key={line.id}>
-              <TableCell className={line.bundle_line_id ? "pl-8" : undefined}>
-                {line.bundle_line_id ? t("lines.part", { item: item(line.item) }) : item(line.item)}
-              </TableCell>
-              <TableCell className="text-right">
-                <Sold line={line} />
-              </TableCell>
-              <TableCell className="text-right">
-                {line.bundle_line_id ? "" : money(line.price, { exact: true })}
-              </TableCell>
-              <TableCell className="text-right">
-                <Shipped
-                  line={line}
-                  bundle={order.lines.some((one) => one.bundle_line_id === line.id)}
-                />
-              </TableCell>
-              <TableCell className="text-right">
-                {editsLines && !line.bundle_line_id && (
-                  <RowActionsMenu subject={item(line.item)}>
-                    <DropdownMenuItem onSelect={() => setLineAction({ kind: "edit", line })}>
-                      {t("hoard:common.edit")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        void change(removeLine.mutateAsync({ orderId: order.id, lineId: line.id }))
-                      }
-                    >
-                      {t("hoard:common.remove")}
-                    </DropdownMenuItem>
-                  </RowActionsMenu>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {order.lines.length === 0 && (
-        <p className="text-sm text-muted-foreground">{t("lines.empty")}</p>
-      )}
-      {editsLines && (
-        <div>
-          <Button variant="outline" onClick={() => setLineAction({ kind: "add" })}>
-            <Plus aria-hidden />
-            {t("lines.add")}
-          </Button>
-        </div>
-      )}
-
-      <dl className="grid grid-cols-fill-40/4 gap-4 text-sm">
-        {(["discount", "shipping", "tax", "total", "refunded"] as const)
-          .filter((name) => name !== "refunded" || Number(order.refunded) > 0)
-          .map((name) => (
-            <div key={name}>
-              <dt className="text-muted-foreground">
-                {name === "total" ? t("hoard:common.total") : t(`order.${name}`)}
-              </dt>
-              <dd className="font-medium">{money(order[name])}</dd>
+      <RecordColumns
+        main={
+          <>
+            <div className="flex flex-col gap-2">
+              {order.lines.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("lines.empty")}</p>
+              ) : (
+                <LinesTable order={order} editsLines={editsLines} onAction={setLineAction} />
+              )}
+              {editsLines && (
+                <div>
+                  <Button variant="outline" onClick={() => setLineAction({ kind: "add" })}>
+                    <Plus aria-hidden />
+                    {t("lines.add")}
+                  </Button>
+                </div>
+              )}
             </div>
-          ))}
-      </dl>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-lg font-semibold tracking-tight">{t("shipments.title")}</h3>
-        {!managed && !cancelled && leftToShip(order).length > 0 && (
-          <Button
-            variant="outline"
-            disabled={read_only}
-            onClick={() => setShipmentAction({ kind: "add" })}
-          >
-            <Truck aria-hidden />
-            {t("shipments.add")}
-          </Button>
-        )}
-      </div>
-      {order.shipments.length === 0 && (
-        <p className="text-sm text-muted-foreground">{t("shipments.empty")}</p>
-      )}
-      {order.shipments.map((shipment, index) => (
-        <ShipmentCard
-          key={shipment.id}
-          shipment={shipment}
-          number={index + 1}
-          cancelled={cancelled}
-          managed={managed}
-          // A handheld scanner's scans go to the first shipment still to ship.
-          takesScans={shipment.id === order.shipments.find((each) => each.status === "pending")?.id}
-          onAction={setShipmentAction}
-        />
-      ))}
+            <section className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-lg font-semibold tracking-tight">{t("shipments.title")}</h3>
+                {!managed && !cancelled && leftToShip(order).length > 0 && (
+                  <Button
+                    variant="outline"
+                    disabled={read_only}
+                    onClick={() => setShipmentAction({ kind: "add" })}
+                  >
+                    <Truck aria-hidden />
+                    {t("shipments.add")}
+                  </Button>
+                )}
+              </div>
+              {order.shipments.length === 0 && (
+                <p className="text-sm text-muted-foreground">{t("shipments.empty")}</p>
+              )}
+              {order.shipments.map((shipment, index) => (
+                <Shipment
+                  key={shipment.id}
+                  shipment={shipment}
+                  number={index + 1}
+                  cancelled={cancelled}
+                  managed={managed}
+                  // A handheld scanner's scans go to the first shipment still to ship.
+                  takesScans={
+                    shipment.id === order.shipments.find((each) => each.status === "pending")?.id
+                  }
+                  onAction={setShipmentAction}
+                />
+              ))}
+            </section>
+          </>
+        }
+        side={
+          <ItemFacts
+            facts={(["discount", "shipping", "tax", "total", "refunded"] as const)
+              .filter((name) => name !== "refunded" || Number(order.refunded) > 0)
+              .map((name) => [
+                name === "total" ? t("hoard:common.total") : t(`order.${name}`),
+                money(order[name]),
+              ])}
+          />
+        }
+      />
 
       <OrderDialog open={editing} onOpenChange={setEditing} order={order} />
       <LineDialog
@@ -335,6 +298,120 @@ function Order({ order }: { order: OrderRead }) {
         }}
       />
     </section>
+  );
+}
+
+/** A line of an order as its table shows it: the line, its words, and
+ *  whether it is a bundle, whose parts ship in its place. */
+type LineRow = { line: OrderLineRead; item: string; price: string; bundle: boolean };
+
+/** What an order sells: each line's item, how many, at what price and how
+ *  much of it has shipped, a bundle's parts under it; and, while its lines
+ *  change here, editing or removing each. */
+function LinesTable({
+  order,
+  editsLines,
+  onAction,
+}: {
+  order: OrderRead;
+  editsLines: boolean;
+  onAction: (action: LineAction) => void;
+}) {
+  const { t } = useTranslation("orders");
+  const money = useMoney();
+  const { item } = useMovementLabels();
+  const orderId = order.id;
+  const rows = order.lines.map(
+    (line): LineRow => ({
+      line,
+      item: line.bundle_line_id ? t("lines.part", { item: item(line.item) }) : item(line.item),
+      price: line.bundle_line_id ? "" : money(line.price, { exact: true }),
+      bundle: order.lines.some((one) => one.bundle_line_id === line.id),
+    })
+  );
+  const columns = useMemo<AppColumnDef<LineRow>[]>(
+    () => [
+      {
+        id: "item",
+        header: () => t("lines.item"),
+        cell: ({ row }) => (
+          <div className={row.original.line.bundle_line_id ? "pl-6" : undefined}>
+            {row.original.item}
+          </div>
+        ),
+      },
+      {
+        id: "quantity",
+        header: () => <div className="text-right">{t("hoard:common.quantity")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right">
+            <Sold line={row.original.line} />
+          </div>
+        ),
+      },
+      {
+        id: "price",
+        header: () => <div className="text-right">{t("lines.price")}</div>,
+        cell: ({ row }) => <div className="text-right tabular-nums">{row.original.price}</div>,
+      },
+      {
+        id: "shipped",
+        header: () => <div className="text-right">{t("lines.shipped")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right">
+            <Shipped line={row.original.line} bundle={row.original.bundle} />
+          </div>
+        ),
+      },
+      {
+        id: "actions",
+        header: () => <span className="sr-only">{t("lines.actions")}</span>,
+        cell: ({ row }) =>
+          editsLines &&
+          !row.original.line.bundle_line_id && (
+            <div className="text-right">
+              <LineActions
+                orderId={orderId}
+                line={row.original.line}
+                subject={row.original.item}
+                onAction={onAction}
+              />
+            </div>
+          ),
+      },
+    ],
+    [t, editsLines, orderId, onAction]
+  );
+  return <DataTable columns={columns} data={rows} getRowId={(row) => String(row.line.id)} />;
+}
+
+/** Editing or removing an order's line. */
+function LineActions({
+  orderId,
+  line,
+  subject,
+  onAction,
+}: {
+  orderId: number;
+  line: OrderLineRead;
+  /** The line's item, as its menu is named. */
+  subject: string;
+  onAction: (action: LineAction) => void;
+}) {
+  const { t } = useTranslation("orders");
+  const change = useChange();
+  const removeLine = useDeleteOrderLine();
+  return (
+    <RowActionsMenu subject={subject}>
+      <DropdownMenuItem onSelect={() => onAction({ kind: "edit", line })}>
+        {t("hoard:common.edit")}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onSelect={() => void change(removeLine.mutateAsync({ orderId, lineId: line.id }))}
+      >
+        {t("hoard:common.remove")}
+      </DropdownMenuItem>
+    </RowActionsMenu>
   );
 }
 
@@ -409,7 +486,9 @@ function Shipped({ line, bundle }: { line: OrderLineRead; bundle: boolean }) {
   );
 }
 
-function ShipmentCard({
+/** One of an order's shipments: its number, state, day, place, carrier and
+ *  tracking, what can be done with it, and what it sends. */
+function Shipment({
   shipment,
   number,
   cancelled,
@@ -427,8 +506,8 @@ function ShipmentCard({
   onAction: (action: ShipmentAction) => void;
 }) {
   const { t } = useTranslation("orders");
-  const { read_only, admin } = useSession();
-  const { date, location, item, quantity } = useMovementLabels();
+  const { read_only } = useSession();
+  const { date, location, item } = useMovementLabels();
   const contactName = useContactNames();
   const scanOnto = useScanOntoShipment();
   /** Place the lot a scanned label names on its item's line, and say how it went. */
@@ -450,36 +529,23 @@ function ShipmentCard({
   const change = useChange();
   const unship = useUnshipShipment();
   const remove = useDeleteShipment();
-  const removeLine = useDeleteShipmentLine();
-  const updateLine = useUpdateShipmentLine();
-  const removeReturn = useDeleteShipmentReturn();
   const pending = shipment.status === "pending";
   const shipped = shipment.status === "shipped";
-  const lotName = (lot: OrderLot) =>
-    lot.on_hold
-      ? t("shipments.lotOnHold", { lot: lot.number })
-      : lot.expires_on
-        ? t("shipments.lotExpires", {
-            number: lot.number,
-            date: date(lot.expires_on),
-            balance: quantity(lot.balance),
-          })
-        : t("shipments.lotOption", { number: lot.number, balance: quantity(lot.balance) });
 
   useScanTarget(
     takesScans && pending && !cancelled && !read_only ? (text) => void scanLot(text) : null
   );
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
+    <section className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="space-y-1">
-          <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+          <h4 className="flex flex-wrap items-center gap-2 font-semibold">
             {t("shipments.cardTitle", { number })}
             <Badge variant={shipped ? "outline" : "secondary"}>
               {t(`shipments.status.${shipment.status}`)}
             </Badge>
-          </CardTitle>
+          </h4>
           <p className="text-sm text-muted-foreground">
             {[
               shipment.shipped_on ? date(shipment.shipped_on) : "",
@@ -535,147 +601,233 @@ function ShipmentCard({
             </RowActionsMenu>
           </div>
         )}
-      </CardHeader>
-      <CardContent>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("lines.item")}</TableHead>
-              <TableHead className="text-right">{t("hoard:common.quantity")}</TableHead>
-              <TableHead>{t("shipments.lot")}</TableHead>
-              <TableHead>{t("shipments.returned")}</TableHead>
-              <TableHead>
-                <span className="sr-only">{t("lines.actions")}</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shipment.lines.map((line) => (
-              <TableRow key={line.id}>
-                <TableCell>{item(line.item)}</TableCell>
-                <TableCell className="text-right">{quantity(line.quantity)}</TableCell>
-                <TableCell>
-                  {pending && !read_only ? (
-                    <div className="flex flex-col gap-1">
-                      <span className="inline-flex flex-wrap items-center gap-2">
-                        <Select
-                          // Where a scan is required, only an admin chooses by hand.
-                          disabled={line.lot_scan === "required" && !admin}
-                          value={line.lot ? String(line.lot.id) : ASSUMED}
-                          onValueChange={(next) =>
-                            void change(
-                              updateLine.mutateAsync({
-                                shipmentId: shipment.id,
-                                lineId: line.id,
-                                data: { lot_id: next === ASSUMED ? null : Number(next) },
-                              })
-                            )
-                          }
-                        >
-                          <SelectTrigger aria-label={t("shipments.lot")} className="min-w-48">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value={ASSUMED}>{t("shipments.assumeLot")}</SelectItem>
-                            {[
-                              ...line.lots,
-                              ...(line.lot && !line.lots.some((lot) => lot.id === line.lot?.id)
-                                ? [line.lot]
-                                : []),
-                            ].map((lot) => (
-                              <SelectItem key={lot.id} value={String(lot.id)}>
-                                {lotName(lot)}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        {line.lot_source === "scanned" && (
-                          <Badge variant="secondary">{t("shipments.scannedBadge")}</Badge>
-                        )}
-                      </span>
-                      {line.lot_scan === "required" &&
-                        line.lot_source !== "scanned" &&
-                        line.lot_source !== "admin" && (
-                          <p className="text-xs text-muted-foreground">
-                            {t("shipments.scanToChoose")}
-                          </p>
-                        )}
-                      {line.lot_scan === "warn" && line.lot_source === "chosen" && (
-                        <p className="text-xs text-warning-foreground">
-                          {t("shipments.chosenByHand")}
-                        </p>
-                      )}
-                    </div>
-                  ) : line.lot ? (
-                    <span className="inline-flex flex-wrap items-center gap-2">
-                      {line.lot.number}
-                      {line.assumed && <Badge variant="secondary">{t("shipments.assumed")}</Badge>}
-                      {line.lot.on_hold && <OnHoldBadge />}
-                    </span>
-                  ) : (
-                    <span className="text-muted-foreground">{t("shipments.noLot")}</span>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <ul className="space-y-1">
-                    {line.returns.map((back) => (
-                      <li key={back.id} className="flex flex-wrap items-center gap-2 text-sm">
-                        {t("shipments.returnedOn", {
-                          quantity: quantity(back.quantity),
-                          date: date(back.dated_on),
-                        })}
-                        {back.damaged && (
-                          <Badge variant="warning">{t("shipments.damagedBadge")}</Badge>
-                        )}
-                        {!read_only && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              void change(
-                                removeReturn.mutateAsync({
-                                  shipmentId: shipment.id,
-                                  returnId: back.id,
-                                })
-                              )
-                            }
-                          >
-                            {t("shipments.undoReturn")}
-                          </Button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </TableCell>
-                <TableCell className="text-right">
-                  {!read_only && shipped && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => onAction({ kind: "return", shipment, line })}
-                    >
-                      {t("shipments.return")}
-                    </Button>
-                  )}
-                  {!read_only && !managed && pending && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() =>
-                        void change(
-                          removeLine.mutateAsync({ shipmentId: shipment.id, lineId: line.id })
-                        )
-                      }
-                    >
-                      {t("hoard:common.remove")}
-                    </Button>
-                  )}
-                </TableCell>
-              </TableRow>
+      </div>
+      <ShipmentLinesTable shipment={shipment} managed={managed} onAction={onAction} />
+    </section>
+  );
+}
+
+/** A shipment's line as its table shows it: the line, and its words. */
+type ShipmentRow = { line: OrderShipmentLineRead; item: string; quantity: string };
+
+/** What a shipment sends: each line's item and how much, the lot it draws,
+ *  which is chosen until it ships, and what came back of it. */
+function ShipmentLinesTable({
+  shipment,
+  managed,
+  onAction,
+}: {
+  shipment: OrderShipmentRead;
+  managed: boolean;
+  onAction: (action: ShipmentAction) => void;
+}) {
+  const { t } = useTranslation("orders");
+  const { read_only } = useSession();
+  const { item, quantity } = useMovementLabels();
+  const rows = shipment.lines.map(
+    (line): ShipmentRow => ({ line, item: item(line.item), quantity: quantity(line.quantity) })
+  );
+  const columns = useMemo<AppColumnDef<ShipmentRow>[]>(() => {
+    const pending = shipment.status === "pending";
+    const shipped = shipment.status === "shipped";
+    return [
+      { id: "item", header: () => t("lines.item"), cell: ({ row }) => row.original.item },
+      {
+        id: "quantity",
+        header: () => <div className="text-right">{t("hoard:common.quantity")}</div>,
+        cell: ({ row }) => <div className="text-right tabular-nums">{row.original.quantity}</div>,
+      },
+      {
+        id: "lot",
+        header: () => t("shipments.lot"),
+        cell: ({ row }) =>
+          pending && !read_only ? (
+            <LotChoice shipmentId={shipment.id} line={row.original.line} />
+          ) : (
+            <LotShown line={row.original.line} />
+          ),
+      },
+      {
+        id: "returned",
+        header: () => t("shipments.returned"),
+        cell: ({ row }) => <Returns shipmentId={shipment.id} line={row.original.line} />,
+      },
+      {
+        id: "actions",
+        header: () => <span className="sr-only">{t("lines.actions")}</span>,
+        cell: ({ row }) => {
+          const { line } = row.original;
+          return (
+            <ShipmentLineActions
+              shipment={shipment}
+              line={line}
+              returns={!read_only && shipped}
+              removes={!read_only && !managed && pending}
+              onAction={onAction}
+            />
+          );
+        },
+      },
+    ];
+  }, [t, shipment, managed, read_only, onAction]);
+  return <DataTable columns={columns} data={rows} getRowId={(row) => String(row.line.id)} />;
+}
+
+/** The lot a shipment's line draws, chosen among those that hold its item
+ *  or left to the one that expires first; where a scan is required, only an
+ *  admin chooses by hand. */
+function LotChoice({ shipmentId, line }: { shipmentId: number; line: OrderShipmentLineRead }) {
+  const { t } = useTranslation("orders");
+  const { admin } = useSession();
+  const { date, quantity } = useMovementLabels();
+  const change = useChange();
+  const updateLine = useUpdateShipmentLine();
+  const lotName = (lot: OrderLot) =>
+    lot.on_hold
+      ? t("shipments.lotOnHold", { lot: lot.number })
+      : lot.expires_on
+        ? t("shipments.lotExpires", {
+            number: lot.number,
+            date: date(lot.expires_on),
+            balance: quantity(lot.balance),
+          })
+        : t("shipments.lotOption", { number: lot.number, balance: quantity(lot.balance) });
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="inline-flex flex-wrap items-center gap-2">
+        <Select
+          // Where a scan is required, only an admin chooses by hand.
+          disabled={line.lot_scan === "required" && !admin}
+          value={line.lot ? String(line.lot.id) : ASSUMED}
+          onValueChange={(next) =>
+            void change(
+              updateLine.mutateAsync({
+                shipmentId,
+                lineId: line.id,
+                data: { lot_id: next === ASSUMED ? null : Number(next) },
+              })
+            )
+          }
+        >
+          <SelectTrigger aria-label={t("shipments.lot")} className="min-w-48">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ASSUMED}>{t("shipments.assumeLot")}</SelectItem>
+            {[
+              ...line.lots,
+              ...(line.lot && !line.lots.some((lot) => lot.id === line.lot?.id) ? [line.lot] : []),
+            ].map((lot) => (
+              <SelectItem key={lot.id} value={String(lot.id)}>
+                {lotName(lot)}
+              </SelectItem>
             ))}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
+          </SelectContent>
+        </Select>
+        {line.lot_source === "scanned" && (
+          <Badge variant="secondary">{t("shipments.scannedBadge")}</Badge>
+        )}
+      </span>
+      {line.lot_scan === "required" &&
+        line.lot_source !== "scanned" &&
+        line.lot_source !== "admin" && (
+          <p className="text-xs text-muted-foreground">{t("shipments.scanToChoose")}</p>
+        )}
+      {line.lot_scan === "warn" && line.lot_source === "chosen" && (
+        <p className="text-xs text-warning-foreground">{t("shipments.chosenByHand")}</p>
+      )}
+    </div>
+  );
+}
+
+/** The lot a shipped line drew, and whether it was assumed or is on hold. */
+function LotShown({ line }: { line: OrderShipmentLineRead }) {
+  const { t } = useTranslation("orders");
+  if (!line.lot) return <span className="text-muted-foreground">{t("shipments.noLot")}</span>;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      {line.lot.number}
+      {line.assumed && <Badge variant="secondary">{t("shipments.assumed")}</Badge>}
+      {line.lot.on_hold && <OnHoldBadge />}
+    </span>
+  );
+}
+
+/** What came back of a shipment's line, each undone while Hoard may change. */
+function Returns({ shipmentId, line }: { shipmentId: number; line: OrderShipmentLineRead }) {
+  const { t } = useTranslation("orders");
+  const { read_only } = useSession();
+  const { date, quantity } = useMovementLabels();
+  const change = useChange();
+  const removeReturn = useDeleteShipmentReturn();
+  return (
+    <ul className="space-y-1">
+      {line.returns.map((back) => (
+        <li key={back.id} className="flex flex-wrap items-center gap-2 text-sm">
+          {t("shipments.returnedOn", {
+            quantity: quantity(back.quantity),
+            date: date(back.dated_on),
+          })}
+          {back.damaged && <Badge variant="warning">{t("shipments.damagedBadge")}</Badge>}
+          {!read_only && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() =>
+                void change(removeReturn.mutateAsync({ shipmentId, returnId: back.id }))
+              }
+            >
+              {t("shipments.undoReturn")}
+            </Button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Recording what came back of a shipped line, or taking a line off a
+ *  shipment still to ship. */
+function ShipmentLineActions({
+  shipment,
+  line,
+  returns,
+  removes,
+  onAction,
+}: {
+  shipment: OrderShipmentRead;
+  line: OrderShipmentLineRead;
+  /** Whether what came back of it can be recorded. */
+  returns: boolean;
+  /** Whether it can be taken off the shipment. */
+  removes: boolean;
+  onAction: (action: ShipmentAction) => void;
+}) {
+  const { t } = useTranslation("orders");
+  const change = useChange();
+  const removeLine = useDeleteShipmentLine();
+  return (
+    <div className="text-right">
+      {returns && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => onAction({ kind: "return", shipment, line })}
+        >
+          {t("shipments.return")}
+        </Button>
+      )}
+      {removes && (
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() =>
+            void change(removeLine.mutateAsync({ shipmentId: shipment.id, lineId: line.id }))
+          }
+        >
+          {t("hoard:common.remove")}
+        </Button>
+      )}
+    </div>
   );
 }

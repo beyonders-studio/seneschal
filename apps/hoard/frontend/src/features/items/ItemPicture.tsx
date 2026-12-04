@@ -10,7 +10,6 @@ import { errorMessage } from "@/lib/errors";
 import { useSession } from "@/session";
 import { Button } from "@/ui/button";
 import { FileDropArea } from "@/ui/file-drop";
-import { cn } from "@/ui/lib/utils";
 
 /** The pictures Hoard keeps (the backend's `IMAGE_TYPES`). */
 export const IMAGE_TYPES = ["image/gif", "image/jpeg", "image/png", "image/webp"];
@@ -27,15 +26,15 @@ export const pictureRefused = (file: File, t: TFunction): string | null => {
 const THUMB = "size-10 shrink-0 rounded-md border object-cover";
 
 /** A record's picture, small, as a list shows it beside its name: one Hoard
- *  keeps (`path`), else one a store shows (`src`), else an empty square so
- *  the rows line up. The name beside it says what it is, so it says nothing
- *  itself. */
+ *  keeps (`path`), else one a store shows (`src`), else nothing, so a record
+ *  without one takes no room. The name beside it says what it is, so it says
+ *  nothing itself. */
 export function Thumbnail({ path, src }: { path?: string | null; src?: string | null }) {
   if (path) return <FileImage path={path} alt="" loading="lazy" className={THUMB} />;
   if (src) {
     return <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" className={THUMB} />;
   }
-  return <div aria-hidden className={cn(THUMB, "bg-muted")} />;
+  return null;
 }
 
 /** Where a material's or a base's picture is read from. */
