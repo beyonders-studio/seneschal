@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { dialogOverlayClassName, dialogSurfaceClassName } from "@/ui/dialog";
 import { FieldContext } from "@/ui/field";
+import { usePortalContainer } from "@/ui/lib/portalContainer";
 import { cn } from "@/ui/lib/utils";
 
 // Radix draws a dialog's overlay only when it is modal, so the content can sit
@@ -46,12 +47,12 @@ const sheetVariants = cva(
   {
     variants: {
       side: {
-        top: "data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top inset-x-0 top-0 border-b",
+        top: "data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top inset-x-0 border-b",
         bottom:
           "data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom inset-x-0 bottom-0 border-t",
-        left: "data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left inset-y-0 left-0 h-full w-3/4 border-r sm:max-w-sm",
+        left: "data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left bottom-0 left-0 w-3/4 border-r sm:max-w-sm",
         right:
-          "data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right inset-y-0 right-0 h-full w-3/4 border-l sm:max-w-sm",
+          "data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right right-0 bottom-0 w-3/4 border-l sm:max-w-sm",
       },
     },
     defaultVariants: {
@@ -63,7 +64,7 @@ const sheetVariants = cva(
 interface SheetContentProps
   extends React.ComponentPropsWithoutRef<typeof SheetPrimitive.Content>,
     VariantProps<typeof sheetVariants> {
-  /** Where the sheet is drawn; the document body when not given. */
+  /** Where the sheet is drawn; the kit's portal container when not given. */
   container?: HTMLElement | null;
 }
 
@@ -73,8 +74,16 @@ const SheetContent = React.forwardRef<
 >(({ side = "right", container, className, children, ...props }, ref) => {
   const { t } = useTranslation("ui");
   const modal = React.useContext(SheetModalContext);
+  const fallback = usePortalContainer();
+  // A sheet's top edge: its overlay's top, which is already below a title bar
+  // the page draws, or with no overlay that bar's bottom (`top-app`).
+  const top = side === "bottom" ? null : modal ? "top-0" : "top-app";
   const content = (
-    <SheetPrimitive.Content ref={ref} className={cn(sheetVariants({ side }), className)} {...props}>
+    <SheetPrimitive.Content
+      ref={ref}
+      className={cn(sheetVariants({ side }), top, className)}
+      {...props}
+    >
       <SheetPrimitive.Close
         className="absolute right-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-secondary"
         style={
@@ -91,7 +100,7 @@ const SheetContent = React.forwardRef<
     </SheetPrimitive.Content>
   );
   return (
-    <SheetPortal container={container}>
+    <SheetPortal container={container ?? fallback}>
       {/* Inside its overlay, so it always paints above it (see DialogContent).
           A non-modal sheet has no overlay, and draws its own backdrop if any. */}
       {modal ? <SheetOverlay>{content}</SheetOverlay> : content}

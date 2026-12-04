@@ -1,3 +1,4 @@
+import { effect } from "@lexical/extension";
 import {
   CHECK_LIST,
   ELEMENT_TRANSFORMERS,
@@ -9,6 +10,7 @@ import {
 } from "@lexical/markdown";
 import { defineExtension, safeCast } from "lexical";
 
+import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import { createCalloutTransformer } from "@/ui/editor/transformers/markdown-callout-transformer";
 import { createColumnsTransformer } from "@/ui/editor/transformers/markdown-columns-transformer";
 import { EMOJI } from "@/ui/editor/transformers/markdown-emoji-transformer";
@@ -20,6 +22,7 @@ import { HR } from "@/ui/editor/transformers/markdown-hr-transformer";
 import { IMAGE } from "@/ui/editor/transformers/markdown-image-transformer";
 import { STATUS } from "@/ui/editor/transformers/markdown-status-transformer";
 import { createTableTransformer } from "@/ui/editor/transformers/markdown-table-transformer";
+import { TITLE } from "@/ui/editor/transformers/markdown-title-transformer";
 import { TWEET } from "@/ui/editor/transformers/markdown-tweet-transformer";
 
 /** The transformers a document's Markdown is read and written with: the
@@ -41,6 +44,7 @@ export function markdownTransformers(host: readonly Transformer[]): Transformer[
     TWEET,
     CHECK_LIST,
     STATUS,
+    TITLE,
     ...ELEMENT_TRANSFORMERS,
     ...MULTILINE_ELEMENT_TRANSFORMERS,
     ...TEXT_FORMAT_TRANSFORMERS,
@@ -56,10 +60,18 @@ export function markdownTransformers(host: readonly Transformer[]): Transformer[
  */
 export const MarkdownShortcutsExtension = defineExtension({
   name: "@initiative/markdown-shortcuts",
+  dependencies: [SuggestionsExtension],
   config: safeCast<{ transformers: Transformer[] }>({ transformers: [] }),
   mergeConfig: (config, overrides) => ({
     transformers: [...config.transformers, ...(overrides.transformers ?? [])],
   }),
   build: (_editor, { transformers }) => markdownTransformers(transformers),
-  register: (editor, _config, state) => registerMarkdownShortcuts(editor, state.getOutput()),
+  // A shortcut turns typed words into structure, which is edited, never
+  // suggested: none fires while suggesting.
+  register: (editor, _config, state) => {
+    const { mode } = state.getDependency(SuggestionsExtension).output;
+    return effect(() =>
+      mode.value === "suggesting" ? undefined : registerMarkdownShortcuts(editor, state.getOutput())
+    );
+  },
 });

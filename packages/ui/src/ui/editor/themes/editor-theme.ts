@@ -2,16 +2,24 @@ import type { EditorThemeClasses } from "lexical";
 
 import "./editor-theme.css";
 
+// The text styles take their fonts and colors from the file's theme. Outside
+// a file its variables are unset, so each falls back to the text around it.
+const HEADING_FONT = "[font-family:var(--theme-heading)]";
+const PRIMARY = "[color:var(--theme-primary)]";
+
 export const editorTheme: EditorThemeClasses = {
   ltr: "text-left",
   rtl: "text-right",
+  title: `${HEADING_FONT} ${PRIMARY} scroll-m-20 text-5xl font-bold tracking-tight md:text-6xl mt-6 first:mt-0`,
+  subtitle:
+    "[font-family:var(--theme-body)] [color:var(--theme-secondary)] text-xl leading-8 mt-2 first:mt-0",
   heading: {
-    h1: "scroll-m-20 text-4xl font-extrabold tracking-tight md:text-5xl mt-6 first:mt-0",
-    h2: "scroll-m-20 border-b pb-2 text-3xl font-semibold tracking-tight mt-6 first:mt-0",
-    h3: "scroll-m-20 text-2xl font-semibold tracking-tight mt-6 first:mt-0",
-    h4: "scroll-m-20 text-xl font-semibold tracking-tight mt-6 first:mt-0",
-    h5: "scroll-m-20 text-lg font-semibold tracking-tight mt-6 first:mt-0",
-    h6: "scroll-m-20 text-base font-semibold tracking-tight mt-6 first:mt-0",
+    h1: `${HEADING_FONT} ${PRIMARY} scroll-m-20 text-4xl font-extrabold tracking-tight md:text-5xl mt-6 first:mt-0`,
+    h2: `${HEADING_FONT} ${PRIMARY} scroll-m-20 border-b pb-2 text-3xl font-semibold tracking-tight mt-6 first:mt-0`,
+    h3: `${HEADING_FONT} scroll-m-20 text-2xl font-semibold tracking-tight mt-6 first:mt-0`,
+    h4: `${HEADING_FONT} scroll-m-20 text-xl font-semibold tracking-tight mt-6 first:mt-0`,
+    h5: `${HEADING_FONT} scroll-m-20 text-lg font-semibold tracking-tight mt-6 first:mt-0`,
+    h6: `${HEADING_FONT} scroll-m-20 text-base font-semibold tracking-tight mt-6 first:mt-0`,
   },
   paragraph: "leading-7 [&:not(:first-child)]:mt-6",
   quote: "mt-6 border-l-2 pl-6 italic",
@@ -93,15 +101,16 @@ export const editorTheme: EditorThemeClasses = {
   },
   characterLimit: "!bg-destructive/50",
   table: "EditorTheme__table w-full overflow-scroll border-collapse",
+  // A cell's text keeps its spacing at whatever size the cell sets.
   tableCell:
-    'EditorTheme__tableCell min-w-24 relative border px-4 py-2 text-left [&[align=center]]:text-center [&[align=right]]:text-right"',
+    "EditorTheme__tableCell min-w-24 relative border px-4 py-2 text-left [&[align=center]]:text-center [&[align=right]]:text-right [&>p]:leading-[1.75]",
   tableCellActionButton:
     "EditorTheme__tableCellActionButton bg-background block border-0 rounded-2xl w-5 h-5 text-foreground cursor-pointer",
   tableCellActionButtonContainer:
     "EditorTheme__tableCellActionButtonContainer block right-1 top-1.5 absolute z-10 w-5 h-5",
   tableCellEditing: "EditorTheme__tableCellEditing rounded-sm shadow-sm",
   tableCellHeader:
-    "EditorTheme__tableCellHeader bg-muted border px-4 py-2 text-left font-bold [&[align=center]]:text-center [&[align=right]]:text-right",
+    "EditorTheme__tableCellHeader bg-muted border px-4 py-2 text-left font-bold [&[align=center]]:text-center [&[align=right]]:text-right [&>p]:leading-[1.75]",
   tableCellPrimarySelected:
     "EditorTheme__tableCellPrimarySelected border border-primary border-solid block h-[calc(100%-2px)] w-[calc(100%-2px)] absolute -left-[1px] -top-[1px] z-10 ",
   tableCellResizer:
@@ -111,6 +120,7 @@ export const editorTheme: EditorThemeClasses = {
     "EditorTheme__tableCellSortedIndicator block opacity-50 bsolute bottom-0 left-0 w-full h-1 bg-muted",
   tableResizeRuler:
     "EditorTheme__tableCellResizeRuler block absolute w-[1px] h-full bg-primary top-0",
+  tableScrollableWrapper: "overflow-x-auto",
   tableRowStriping: "EditorTheme__tableRowStriping m-0 border-t p-0 even:bg-muted",
   tableSelected: "EditorTheme__tableSelected ring-2 ring-primary ring-offset-2",
   tableSelection: "EditorTheme__tableSelection bg-transparent",
