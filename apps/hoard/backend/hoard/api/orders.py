@@ -304,7 +304,11 @@ async def _choices(
     )
     rules = {item_id: await stock.picking(db, item_id) for item_id, _ in wanted}
     choices: dict[tuple[int, int], list[OrderLot]] = {}
-    for lot in sorted(found.all(), key=lambda lot: _PICKING[rules[lot.item_id]](lot)):
+    # By item first: each item's rule orders only its own lots, and two
+    # rules' keys don't compare.
+    for lot in sorted(
+        found.all(), key=lambda lot: (lot.item_id, *_PICKING[rules[lot.item_id]](lot))
+    ):
         if (lot.item_id, lot.location_id) in wanted:
             choices.setdefault((lot.item_id, lot.location_id), []).append(_lot(lot, set()))
     return choices

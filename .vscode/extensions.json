@@ -1,0 +1,4 @@
+{
+  // The "Hoard" launch debugs with debugpy.
+  "recommendations": ["ms-python.python", "ms-python.debugpy"]
+}

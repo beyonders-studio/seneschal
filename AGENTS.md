@@ -32,6 +32,15 @@ Each app has its own Docker image, database, plug-in manifest, `VERSION` and
   stamped Initiative revision's, and every package takes its versions).
 - `docker compose up -d db`: Postgres 17 for dev and tests, on port 5236.
 - Ports in dev: Hoard's backend on 8300, its Vite dev server on 5300.
+- **Hoard** in the editor's Run and Debug (`.vscode/launch.json`) runs Hoard
+  without Initiative: Docker (started when it isn't running), Postgres, the
+  repository's `.env` (made once), migrations and a fresh seed of a dev
+  organization, the pages, and the API under the debugger. The browser opens
+  on Stock, and the page's own sign-in lists the seeded people to sign in as
+  (an admin, a maker, a packer); **Switch place** lists them again. The seed
+  (`apps/hoard/backend/scripts/dev.py`) writes through Hoard's own API, and
+  `dev_test.py` runs it in CI, so a change the data no longer fits fails
+  there: change the seed with the API.
 
 ## Releasing an app
 

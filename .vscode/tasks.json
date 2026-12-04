@@ -1,0 +1,54 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // Everything Hoard's API needs before the "Hoard" launch starts it: the
+      // workspace in line with its lockfile, the repository's .env (made once,
+      // with a session key), Docker (started if it isn't running) and
+      // Postgres, Hoard's migrations, and a fresh seed of its dev organization
+      // (apps/hoard/backend/scripts/dev.py).
+      "label": "hoard:prepare",
+      "type": "shell",
+      "command": "uv sync && uv run --no-sync python apps/hoard/backend/scripts/dev.py prepare",
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "silent", "panel": "shared" },
+      "problemMatcher": []
+    },
+    {
+      // Hoard's pages on 5300, handing /api and /v1 to the API on 8300, and
+      // answering their sign-in with the seeded people to sign in as.
+      "label": "hoard:pages",
+      "type": "shell",
+      "command": "pnpm install && pnpm dev",
+      "options": { "cwd": "${workspaceFolder}/apps/hoard/frontend" },
+      "isBackground": true,
+      "presentation": { "reveal": "silent", "panel": "dedicated" },
+      "problemMatcher": {
+        "pattern": { "regexp": "^$" },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "VITE",
+          "endsPattern": "Local:\\s+http"
+        }
+      },
+      "dependsOn": ["hoard:prepare"]
+    },
+    {
+      // Stops the pages the launch started. The seeded data stays until the
+      // next launch seeds afresh, or dev.py clean removes it.
+      "label": "hoard:stop",
+      "type": "shell",
+      "command": "echo ${input:stopPages}",
+      "presentation": { "reveal": "never" },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "stopPages",
+      "type": "command",
+      "command": "workbench.action.tasks.terminate",
+      "args": "hoard:pages"
+    }
+  ]
+}
