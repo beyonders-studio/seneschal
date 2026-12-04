@@ -14,13 +14,20 @@ import pytest
 from sqlalchemy import update
 from sqlmodel import col, select
 
-from hoard import channels, push, sync
+from hoard import channels, push, store_sync, sync
 from hoard.channels import ConnectError, ConnectRefused, StoreOrder
 from hoard.channels.fake import FakeConnector
-from hoard.channels.hooks import _what_to_fix, webhook_address
-from hoard.records import Channel, Store, StoreNudge
+from hoard.channels.hooks import (
+    NOTHING_TO_SET_UP,
+    SETUP_CHANGED,
+    STORE_UNREAD,
+    _what_to_fix,
+    webhook_address,
+)
+from hoard.records import Channel, Location, Store, StoreNudge
 from seneschal_core import jobs
 from seneschal_core.db import Database
+from seneschal_core.jobs import Job
 from seneschal_core.testing import InitiativeStandIn
 
 ADDRESS = webhook_address(InitiativeStandIn.API_URL)
@@ -132,6 +139,64 @@ async def test_a_connection_the_store_refuses_is_refused_and_why_is_kept(
 )
 def test_a_refusal_tells_the_admin_what_to_fix(refused: ConnectRefused, told: str):
     assert _what_to_fix(refused) == told
+
+
+async def _setup(call, answers: Mapping[str, str] | None = None) -> dict[str, Any]:
+    body: dict[str, Any] = {"connection": "shopify", "values": TYPED}
+    if answers is not None:
+        body["answers"] = dict(answers)
+    answer = await call("setup", body)
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+async def test_a_pending_store_is_set_up_in_initiative_and_its_sync_queued(
+    call, store: FakeConnector, serving_database, organization_id
+):
+    store.shop_locations = {"loc-1": "Shop", "loc-2": "Warehouse"}
+    await call("after_connect", {"connection": "shopify", "values": TYPED})
+
+    [_, where, _] = (await _setup(call))["steps"]
+    answers = {question["key"]: question["value"] for question in where["questions"]}
+    queued = await _setup(call, answers)
+
+    assert queued == {}
+    async with serving_database.organization_session(organization_id) as db:
+        [job] = (await db.exec(select(Job).where(Job.kind == store_sync.STORE_SYNC_JOB))).all()
+        main = (await db.exec(select(Location).where(Location.main))).one()
+    assert job.started_by is None
+    assert job.args["locations"] == [
+        {"external_id": "loc-1", "location_id": main.id, "new": False},
+        {"external_id": "loc-2", "location_id": None, "new": True},
+    ]
+    # Syncing, the store has nothing left to set up.
+    assert await _setup(call) == {"steps": []}
+    assert await _setup(call, answers) == {"refuse": True, "message": {"en": NOTHING_TO_SET_UP}}
+
+
+async def test_a_store_not_connected_or_synced_has_nothing_to_set_up(
+    call, store: FakeConnector, serving_database, organization_id
+):
+    assert await _setup(call) == {"steps": []}
+
+    await call("after_connect", {"connection": "shopify", "values": TYPED})
+    await _synced(serving_database, organization_id)
+
+    assert await _setup(call) == {"steps": []}
+
+
+async def test_a_setup_says_why_the_store_could_not_be_read(call, store: FakeConnector):
+    await call("after_connect", {"connection": "shopify", "values": TYPED})
+    store.refuse = ConnectError.STORE_UNREACHABLE
+    why = "The store couldn't be reached. Try again in a moment."
+
+    asked = await _setup(call)
+
+    assert asked["steps"] == [{"title": {"en": STORE_UNREAD}, "text": {"en": why}}]
+    assert await _setup(call, {}) == {"refuse": True, "message": {"en": why}}
+    # Answers to what was asked before the store changed are not taken.
+    store.refuse = None
+    assert await _setup(call, {}) == {"refuse": True, "message": {"en": SETUP_CHANGED}}
 
 
 async def test_a_webhook_leaves_one_nudge_per_record_while_it_waits(

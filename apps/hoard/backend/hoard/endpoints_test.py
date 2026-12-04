@@ -3,11 +3,12 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from hoard import plugin_manifest
-from hoard.records import OrganizationSettings
+from hoard import plugin_manifest, store_sync
+from hoard.records import Channel, OrganizationSettings, Store
 from hoard.reports_test import _read
 from seneschal_core.db import WriteSession
 
@@ -55,6 +56,32 @@ async def test_the_valuation_endpoint_answers_the_total_and_its_currency(
 
     assert answer.status_code == 200
     assert answer.json()["result"] == {"total": "4.500000", "currency": "USD"}
+
+
+async def test_the_shopify_sync_summary_says_whether_and_since_when_it_synced(
+    client, initiative_stand_in, community_ref, db: WriteSession
+):
+    async def summary() -> dict[str, Any]:
+        answer = await _call(
+            client, initiative_stand_in, community_ref, plugin_manifest.SHOPIFY_SYNC
+        )
+        assert answer.status_code == 200, answer.text
+        return answer.json()["result"]
+
+    assert await summary() == {"synced": False, "syncing": False, "synced_at": None}
+
+    store = Store(organization_id=db.organization_id, channel=Channel.SHOPIFY, connected=True)
+    db.add(store)
+    await db.flush()
+    await store_sync.queue(db, store, "https://initiative.test/hooks", [], [], started_by=None)
+    await db.commit()
+    assert await summary() == {"synced": False, "syncing": True, "synced_at": None}
+
+    store.imported_at = datetime(2026, 12, 3, 9, 30, tzinfo=UTC)
+    db.add(store)
+    await db.commit()
+    assert (await summary())["synced"] is True
+    assert (await summary())["synced_at"] == "2026-12-03T09:30:00+00:00"
 
 
 async def test_an_unavailable_community_reads_nothing(client, initiative_stand_in, community_ref):

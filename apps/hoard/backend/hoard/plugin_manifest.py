@@ -15,6 +15,8 @@ publishing Hoard lists on its own.
 
 For sales channels it declares a connection per store it connects to, which
 Hoard checks at the store when an admin saves it (``hoard.channels.hooks``),
+then walks them through the store's sync in Initiative (``hoard.store_setup``),
+with a summary of whether it has synced,
 the store's webhooks, which Initiative checks under the connection's signing
 secret and routes by the store's address, and two schedules: ``reconcile``,
 for what a webhook missed, and ``upkeep``.
@@ -113,6 +115,9 @@ LINK_TASK = f"plugin.{PUBLIC_ID}.link-task"
 COMPLETE_RUN = f"plugin.{PUBLIC_ID}.complete-run"
 #: Receive every line of the purchase the action's task tracks.
 RECEIVE_PURCHASE = f"plugin.{PUBLIC_ID}.receive-purchase"
+#: Whether the Shopify store has synced, and since when: the summary
+#: Initiative draws under its connection.
+SHOPIFY_SYNC = f"plugin.{PUBLIC_ID}.shopify-sync"
 
 
 def event_id(name: events.EventName) -> str:
@@ -443,6 +448,19 @@ ENDPOINTS: list[dict[str, Any]] = [
             ("lines_received", "int", "Lines received"),
         ),
         "identity": {"kind": "purchase", "key": ["purchase_id"]},
+    },
+    {
+        "id": SHOPIFY_SYNC,
+        "direction": "read",
+        "label": {"en": "Shopify sync"},
+        "description": {"en": "Whether the Shopify store has synced, and since when"},
+        "actors": ["installation"],
+        "permission": "use",
+        "returns": _returns(
+            ("synced", "bool", "Synced"),
+            ("syncing", "bool", "Syncing"),
+            ("synced_at", "datetime", "Synced since"),
+        ),
     },
     *(
         {
@@ -855,6 +873,10 @@ CONNECTIONS: list[dict[str, Any]] = [
         "scope": "static",
         "label": {"en": "Shopify"},
         "after_connect": True,
+        # Once it is saved, Initiative walks the admin through the store's
+        # sync (``hoard.store_setup``), and shows the summary beneath it.
+        "setup": {"label": {"en": "Sync with Shopify"}},
+        "summary": SHOPIFY_SYNC,
         "fields": [
             {
                 "key": key,
@@ -908,7 +930,7 @@ WEBHOOKS: dict[str, Any] = {
 }
 
 #: The oldest plug-in API contract whose routes Hoard calls.
-MIN_PLUGIN_API = "11.1"
+MIN_PLUGIN_API = "11.4"
 
 #: What Initiative runs for each community: each store reconciled, and its
 #: subscriptions kept.

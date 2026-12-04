@@ -83,7 +83,7 @@ from hoard.records import (
     StoreLocation,
 )
 from hoard.stock import StockRefused
-from seneschal_core import organizations
+from seneschal_core import jobs, organizations
 from seneschal_core.api import ErrorCode
 from seneschal_core.db import WriteSession
 from seneschal_core.initiative_api import InitiativeRefused, InitiativeUnavailable
@@ -149,6 +149,27 @@ def job_args(
             for choice in choices
         ],
     }
+
+
+async def queue(
+    db: WriteSession,
+    store: Store,
+    address: str,
+    choices: Sequence[LocationChoice],
+    fields: Sequence[store_fields.FieldChoice],
+    *,
+    started_by: str | None,
+) -> Job:
+    """Queue the store's sync (:func:`job_args`), started by ``started_by``,
+    a member's reference, or None from Initiative's setup. A sync already
+    waiting or running is answered instead."""
+    return await jobs.enqueue(
+        db,
+        STORE_SYNC_JOB,
+        job_args(store, address, choices, fields),
+        started_by=started_by,
+        unique_key=str(store.id),
+    )
 
 
 def _now() -> datetime:

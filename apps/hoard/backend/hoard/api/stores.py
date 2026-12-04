@@ -70,7 +70,6 @@ from hoard.records import (
     Variation,
 )
 from hoard.store_fields import FieldChoice, StoreFieldRefused
-from seneschal_core import jobs
 from seneschal_core.api import (
     OrganizationSessionDep,
     Plugin,
@@ -564,13 +563,7 @@ async def sync_store(
                     status.HTTP_422_UNPROCESSABLE_CONTENT,
                     store_fields.StoreFieldError.STORE_FIELD_TARGET_INVALID,
                 )
-    job = await jobs.enqueue(
-        db,
-        store_sync.STORE_SYNC_JOB,
-        store_sync.job_args(store, address, choices, fields),
-        started_by=session.member_ref,
-        unique_key=str(store.id),
-    )
+    job = await store_sync.queue(db, store, address, choices, fields, started_by=session.member_ref)
     await db.commit()
     return JobRead.model_validate(job, from_attributes=True)
 
