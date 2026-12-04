@@ -26,11 +26,17 @@ registry, are :data:`ORGANIZATION_HOOKS`:
   deletes nothing;
 * ``entitlement``: billing's statement of the plan the community holds,
   ``{"statement": "<jws>"}``, kept once billing's signature verifies.
+
+A connection's ``setup`` hook is handed its ``answers`` (:attr:`HookCall.answers`,
+400 when they are not each a key and a value), and its answer is held to what
+Initiative takes (the SDK's ``setup_answer_problems``): one it would not take
+is logged and answered 500.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -55,11 +61,17 @@ MAX_BODY_BYTES = 64 * 1024
 MAX_WEBHOOK_BODY_BYTES = sdk_server.MAX_BODY_BYTES
 
 
+logger = logging.getLogger(__name__)
+
+
 @dataclass(frozen=True)
 class HookCall:
     plugin: Plugin
     claims: ContextClaims
     body: Mapping[str, Any]
+    #: On the ``setup`` hook: each question's key and the option chosen, or
+    #: None when Initiative asks what to set up.
+    answers: Mapping[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -170,6 +182,22 @@ async def write_session(call: EndpointCall | HookCall) -> AsyncIterator[WriteSes
         yield db
 
 
+def _setup_answers(body: Mapping[str, Any]) -> Mapping[str, str] | None:
+    """A ``setup`` call's answers, None when Initiative asks what to set up;
+    refused 400 unless it names its connection and each answer is a key and
+    a value."""
+    connection, answers = body.get("connection"), body.get("answers")
+    if not isinstance(connection, str) or not connection:
+        raise refuse(status.HTTP_400_BAD_REQUEST, ErrorCode.REQUEST_INVALID)
+    if answers is None:
+        return None
+    if not isinstance(answers, dict) or not all(
+        isinstance(value, str) for value in answers.values()
+    ):
+        raise refuse(status.HTTP_400_BAD_REQUEST, ErrorCode.REQUEST_INVALID)
+    return answers
+
+
 def platform_router(
     *,
     hooks: Mapping[str, HookHandler],
@@ -191,18 +219,30 @@ def platform_router(
             raise refuse(status.HTTP_401_UNAUTHORIZED, ErrorCode.INVALID_TOKEN) from None
         await _spend(plugin, claims)
         body = await _body(request, MAX_WEBHOOK_BODY_BYTES if name == "webhook" else MAX_BODY_BYTES)
+        answers = _setup_answers(body) if name == "setup" else None
         try:
-            answer = await handler(HookCall(plugin=plugin, claims=claims, body=body))
+            answer = await handler(
+                HookCall(plugin=plugin, claims=claims, body=body, answers=answers)
+            )
         except HookBodyInvalid:
             raise refuse(status.HTTP_400_BAD_REQUEST, ErrorCode.REQUEST_INVALID) from None
         except StatementRefused as refused:
             raise refuse(
                 status.HTTP_422_UNPROCESSABLE_CONTENT, ErrorCode.STATEMENT_REFUSED
             ) from refused
-        if answer is None:
-            return Response(status_code=status.HTTP_204_NO_CONTENT)
         if isinstance(answer, Response):
             return answer
+        if name == "setup":
+            problems = sdk_server.setup_answer_problems(answer, answered=answers is not None)
+            if problems:
+                logger.error(
+                    "setup for %s answered what Initiative does not take: %s",
+                    body.get("connection"),
+                    "; ".join(problems),
+                )
+                raise refuse(status.HTTP_500_INTERNAL_SERVER_ERROR, ErrorCode.HOOK_ANSWER_INVALID)
+        if answer is None:
+            return Response(status_code=status.HTTP_204_NO_CONTENT)
         return JSONResponse(dict(answer))
 
     @router.post("/v1/endpoints")

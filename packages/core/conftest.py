@@ -185,6 +185,34 @@ async def _answer(call: HookCall) -> dict[str, object]:
     return {"body": dict(call.body), "community_ref": call.claims.community_ref}
 
 
+async def _setup(call: HookCall) -> dict[str, object]:
+    """A connection's setup: one question, a size; a large one is refused.
+    Asked for ``broken``, an answer Initiative would not take."""
+    if call.body.get("broken"):
+        return {"steps": [{"title": {"en": "Size"}}]}
+    if call.answers is None:
+        options = [{"value": size, "label": {"en": size}} for size in ("small", "large")]
+        return {
+            "steps": [
+                {
+                    "title": {"en": "Size"},
+                    "questions": [
+                        {
+                            "key": "size",
+                            "label": {"en": "Size"},
+                            "options": options,
+                            "value": "small",
+                        }
+                    ],
+                }
+            ],
+            "submit": {"en": "Done"},
+        }
+    if call.answers.get("size") == "large":
+        return {"refuse": True, "message": {"en": "Too large"}}
+    return {}
+
+
 async def _received(call: HookCall) -> None:
     """A hook that answers nothing."""
 
@@ -267,6 +295,7 @@ def app(plugin: Plugin) -> FastAPI:
                 **ORGANIZATION_HOOKS,
                 **parts.hooks(WIDGET_PART),
                 "after_connect": _answer,
+                "setup": _setup,
                 "webhook": _received,
                 "accepted": _accepted,
             },
