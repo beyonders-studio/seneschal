@@ -6,7 +6,6 @@
     "status": "Status",
     "filter": "Show orders",
     "all": "All orders",
-    "noneMatch": "No orders match.",
     "customer": "Customer number"
   },
   "status": {

@@ -3,6 +3,7 @@
     "emptyTitle": "No materials yet",
     "emptyBody": "The materials you buy will be here: how much you hold of each, where it's kept and when to order more.",
     "add": "Add material",
+    "search": "Search materials",
     "edit": "Edit material",
     "trackingUnit": "Counted in",
     "purchaseUnit": "Bought in",
@@ -13,7 +14,7 @@
     "unitWeight": "What one weighs, in grams",
     "unitWeightHint": "Only for ingredient lists and fragrance allergens, which list by weight. Leave it blank if you don't know.",
     "unitWeightIs": "1 {{unit}} weighs {{weight}} g",
-    "purchaseUnitIs": "{{unit}} of {{conversion}} {{trackingUnit}}",
+    "purchaseUnitIs": "1 {{unit}} is {{conversion}} {{trackingUnit}}",
     "supplier": "Preferred supplier",
     "supplierCode": "Supplier's code",
     "inventoriable": "Keeps stock",
@@ -26,6 +27,7 @@
     "emptyTitle": "No {{bases}} yet",
     "emptyBody": "What you make from materials and use in other {{recipes}} will be here, such as a spice blend or a syrup.",
     "add": "Add {{base}}",
+    "search": "Search {{bases}}",
     "edit": "Edit {{base}}",
     "saveFailed": "Couldn't save the {{base}}.",
     "loadFailed": "Couldn't load the {{base}}."
@@ -34,6 +36,7 @@
     "emptyTitle": "No products yet",
     "emptyBody": "The products you sell will be here, with their variations, pictures and stock.",
     "add": "Add product",
+    "search": "Search products",
     "edit": "Edit product",
     "defaultPrice": "Default price",
     "usesDefaultPrice": "Default",
@@ -140,7 +143,8 @@
       "add": "Add unit",
       "empty": "No units of your own yet. Add the ones Hoard doesn't know, such as a jar or a bag.",
       "name": "Unit",
-      "standard": "Standard"
+      "standard": "Standard",
+      "shownAs": "Shown as"
     },
     "categories": {
       "title": "Categories",
@@ -172,7 +176,14 @@
       "warnOnceExpired": "Only once expired",
       "needsSds": "Whether {{name}}'s materials need a safety data sheet",
       "sdsNo": "No safety data sheet",
-      "sdsYes": "Needs a safety data sheet"
+      "sdsYes": "Needs a safety data sheet",
+      "columns": {
+        "picking": "Lot used first",
+        "lotScan": "Lot scanning",
+        "defaultType": "Default type",
+        "warnDays": "Expiring soon",
+        "needsSds": "Safety data sheet"
+      }
     },
     "types": {
       "title": "Types",
@@ -202,6 +213,7 @@
       },
       "default": "Default",
       "shape": "Page {{name}} starts from",
+      "shapeColumn": "Page it starts from",
       "shapes": {
         "ingredient": "Ingredient",
         "packaging": "Packaging",
@@ -217,6 +229,8 @@
       "add": "Add location",
       "empty": "No locations yet.",
       "name": "Location",
+      "description": "Each location's contact holds its address and phone. A consignee's location is a shop holding your stock to sell.",
+      "contactColumn": "Contact",
       "contact": "Contact for {{name}}",
       "consignee": "Consignee",
       "consigneeOf": "{{name}} is a consignee's"
@@ -340,7 +354,6 @@
     "balance": "Left",
     "averageCost": "Average cost",
     "low": "Low stock",
-    "noMatch": "Nothing matches that search.",
     "removeTitle": "Delete {{name}}?",
     "removeBody": "Its stock, lots and adjustments go with it.",
     "removeFailed": "Couldn't delete it.",
@@ -424,8 +437,8 @@
     "usedIn": {
       "title": "Used in",
       "recipe": "{{Recipe}} for",
-      "takes": "A batch takes",
-      "makes": "A batch makes",
+      "takes": "Takes",
+      "makes": "Makes",
       "none": "No {{recipe}} uses it yet."
     },
     "consigned": "Consigned",
@@ -465,6 +478,7 @@
     }
   },
   "history": {
+    "title": "History",
     "runs": "Production runs",
     "runsMade": "Made by",
     "runsUsed": "Used by",

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -18,9 +18,11 @@ import { toast } from "@/components/Toaster";
 import { NameForm, useChangesSettings } from "@/features/settings/NamedList";
 import { SettingsSection } from "@/features/settings/SettingsSection";
 import { errorMessage } from "@/lib/errors";
+import { useFeatures } from "@/lib/features";
 import { useIsAdmin } from "@/lib/permissions";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { DataTable } from "@/ui/data-table";
 import {
   Dialog,
   DialogBody,
@@ -31,23 +33,38 @@ import {
 } from "@/ui/dialog";
 import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { Input } from "@/ui/input";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { normalizeOptionList } from "@/ui/properties/propertyHelpers";
 import { iconForPropertyType } from "@/ui/properties/propertyTypeIcons";
 import { RowActionsMenu } from "@/ui/row-actions-menu";
-import { Table, TableBody, TableCell, TableRow } from "@/ui/table";
 
-/** The properties materials, products and lots have, each kind its own, which
- *  only an admin sees here. They are added on a record's page; here they are
- *  renamed, a select's options changed, or removed. */
+/** The kinds of record a business that doesn't make things, or doesn't sell
+ *  them, has no use for. */
+const MAKING: RecordKind[] = [RecordKind.base, RecordKind.run];
+const SELLING: RecordKind[] = [RecordKind.product];
+
+/** The properties each kind of record has, each kind its own and side by
+ *  side, which only an admin sees here. They are added on a record's page;
+ *  here they are renamed, a select's options changed, or removed. */
 export function PropertiesSection() {
   const { t } = useTranslation("fields");
+  const { making, selling } = useFeatures();
   if (!useIsAdmin()) return null;
+  const kinds = Object.values(RecordKind).filter(
+    (kind) => (making || !MAKING.includes(kind)) && (selling || !SELLING.includes(kind))
+  );
   return (
-    <SettingsSection id="properties" title={t("properties")}>
-      <p className="text-sm text-muted-foreground">{t("settings.help")}</p>
-      {Object.values(RecordKind).map((kind) => (
-        <KindProperties key={kind} kind={kind} />
-      ))}
+    <SettingsSection
+      id="properties"
+      title={t("properties")}
+      description={t("settings.help")}
+      tables
+    >
+      <div className="grid grid-cols-fill-80 gap-6">
+        {kinds.map((kind) => (
+          <KindProperties key={kind} kind={kind} />
+        ))}
+      </div>
     </SettingsSection>
   );
 }
@@ -65,54 +82,64 @@ function KindProperties({ kind }: { kind: RecordKind }) {
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: getListPropertiesQueryKey({ kind }) }),
   });
+  const columns = useMemo<AppColumnDef<HoardPropertyRead>[]>(
+    () => [
+      { id: "name", header: () => t("hoard:common.name"), cell: ({ row }) => row.original.name },
+      {
+        id: "type",
+        header: () => t("settings.type"),
+        cell: ({ row }) => {
+          const Icon = iconForPropertyType(row.original.type);
+          return (
+            <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+              <Icon className="size-3.5" aria-hidden />
+              {t(`properties:types.${row.original.type}`)}
+            </span>
+          );
+        },
+      },
+      {
+        id: "actions",
+        header: () => null,
+        cell: ({ row }) => (
+          <RowActionsMenu subject={row.original.name}>
+            {changes && (
+              <DropdownMenuItem onSelect={() => setRenaming(row.original)}>
+                {t("settings.rename")}
+              </DropdownMenuItem>
+            )}
+            {changes && row.original.options && (
+              <DropdownMenuItem onSelect={() => setChoosing(row.original)}>
+                {t("settings.options")}
+              </DropdownMenuItem>
+            )}
+            {changes && (
+              <DropdownMenuItem
+                className="text-destructive"
+                onSelect={() => setRemoving(row.original)}
+              >
+                {t("hoard:common.delete")}
+              </DropdownMenuItem>
+            )}
+          </RowActionsMenu>
+        ),
+      },
+    ],
+    [t, changes]
+  );
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-2">
       <h3 className="text-sm font-medium">{t(`settings.kinds.${kind}`)}</h3>
       {properties?.length === 0 && (
         <p className="text-sm text-muted-foreground">{t("settings.empty")}</p>
       )}
       {!!properties?.length && (
-        <Table>
-          <TableBody>
-            {properties.map((property) => {
-              const Icon = iconForPropertyType(property.type);
-              return (
-                <TableRow key={property.id}>
-                  <TableCell>{property.name}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Icon className="size-3.5" aria-hidden />
-                      {t(`properties:types.${property.type}`)}
-                    </span>
-                  </TableCell>
-                  <TableCell className="w-12">
-                    <RowActionsMenu subject={property.name}>
-                      {changes && (
-                        <DropdownMenuItem onSelect={() => setRenaming(property)}>
-                          {t("settings.rename")}
-                        </DropdownMenuItem>
-                      )}
-                      {changes && property.options && (
-                        <DropdownMenuItem onSelect={() => setChoosing(property)}>
-                          {t("settings.options")}
-                        </DropdownMenuItem>
-                      )}
-                      {changes && (
-                        <DropdownMenuItem
-                          className="text-destructive"
-                          onSelect={() => setRemoving(property)}
-                        >
-                          {t("hoard:common.delete")}
-                        </DropdownMenuItem>
-                      )}
-                    </RowActionsMenu>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+        <DataTable
+          columns={columns}
+          data={properties}
+          getRowId={(property) => String(property.id)}
+        />
       )}
       <Dialog open={renaming !== null} onOpenChange={(open) => !open && setRenaming(null)}>
         <DialogContent>

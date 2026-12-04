@@ -98,10 +98,10 @@ const PRODUCTION = {
   },
 };
 
-/** Waits for a page with tabs, and answers which tab is selected. */
+/** Waits for a page with sections, and answers which section is shown. */
 const selectedTab = async (page: string) => {
   await screen.findByRole("heading", { level: 1, name: page });
-  return screen.getByRole("tab", { selected: true }).textContent;
+  return screen.getByRole("link", { current: "page" }).textContent;
 };
 
 const stockTab = () => selectedTab("Stock");
@@ -115,7 +115,7 @@ describe("Hoard's pages", () => {
     ["/stock/adjustments", "Adjustments", "No adjustments yet"],
     ["/stock/stocktakes", "Stocktakes", "No stocktakes yet"],
     ["/stock/recall", "Recall", "Recall a lot"],
-  ])("%s opens under Stock, on its tab", async (path, tab, empty) => {
+  ])("%s opens under Stock, in its section", async (path, tab, empty) => {
     await openSignedIn(path, signedIn(), STOCK);
     expect(await stockTab()).toBe(tab);
     await screen.findByText(empty);
@@ -127,7 +127,7 @@ describe("Hoard's pages", () => {
     ["/stock/products/3", "Products", "Chai"],
     ["/stock/purchases/3", "Purchases", /^Purchase P-0003/],
     ["/stock/stocktakes/3", "Stocktakes", /^Stocktake of/],
-  ])("%s opens one record, under its tab", async (path, tab, heading) => {
+  ])("%s opens one record, under its section", async (path, tab, heading) => {
     await openSignedIn(path, signedIn(), STOCK);
     expect(await stockTab()).toBe(tab);
     await screen.findByRole("heading", { level: 2, name: heading });
@@ -153,15 +153,15 @@ describe("Hoard's pages", () => {
     within(heading.parentElement as HTMLElement).getByText("Expired");
   });
 
-  it("leaves out the tabs and pages a business has turned off", async () => {
+  it("leaves out the sections and pages a business has turned off", async () => {
     await openSignedIn("/stock", signedIn(), {
       ...STOCK,
       "GET /api/v1/settings": { status: 200, data: { making: false, selling: false } },
     });
     await screen.findByText("No materials yet");
-    await waitFor(() => expect(screen.queryByRole("tab", { name: "Bases" })).toBeNull());
-    expect(screen.queryByRole("tab", { name: "Products" })).toBeNull();
-    screen.getByRole("tab", { name: "Purchases" });
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Bases" })).toBeNull());
+    expect(screen.queryByRole("link", { name: "Products" })).toBeNull();
+    screen.getByRole("link", { name: "Purchases" });
   });
 
   it("Production says it isn't used where the business doesn't make things", async () => {
@@ -170,15 +170,15 @@ describe("Hoard's pages", () => {
       "GET /api/v1/settings": { status: 200, data: { making: false } },
     });
     await screen.findByText("Production isn't used here");
-    expect(screen.queryByRole("tab", { name: "Runs" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Runs" })).toBeNull();
   });
 
-  it("Stock opens on its materials, and its tabs move between records", async () => {
+  it("Stock opens on its materials, and its sections move between records", async () => {
     await openSignedIn("/stock", signedIn(), STOCK);
     expect(await stockTab()).toBe("Materials");
     await screen.findByText("No materials yet");
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Purchases" }));
+    fireEvent.click(screen.getByRole("link", { name: "Purchases" }));
     await screen.findByText("No purchases yet");
     expect(await stockTab()).toBe("Purchases");
   });
@@ -225,23 +225,21 @@ describe("Hoard's pages", () => {
     await screen.findByText("Stock to reorder");
   });
 
-  it("/settings opens with a section for each setting", async () => {
-    await openSignedIn("/settings");
+  it("/settings opens at its first group, and each group holds its settings", async () => {
+    await openSignedIn("/settings", signedIn(), SETTINGS);
     await screen.findByRole("heading", { level: 1, name: "Settings" });
-    for (const section of [
-      "Currency",
-      "Units",
-      "Categories",
-      "Locations",
-      "Adjustment reasons",
-      "Hold reasons",
-      "Tasks",
-      "Stores",
-      "Auto-manufacture",
-      "Backups",
-      "Import",
-    ]) {
-      await screen.findByRole("heading", { level: 2, name: section });
+    await screen.findByRole("heading", { level: 2, name: "What Hoard is for" });
+    for (const [group, sections] of [
+      ["Money", ["Currency"]],
+      ["Catalogue", ["Units", "Categories"]],
+      ["Places and reasons", ["Locations", "Adjustment reasons", "Hold reasons"]],
+      ["Stores and tasks", ["Stores", "Auto-manufacture", "Tasks"]],
+      ["Backup and import", ["Backups", "Import"]],
+    ] as const) {
+      fireEvent.click(screen.getByRole("link", { name: group }));
+      for (const section of sections) {
+        await screen.findByRole("heading", { level: 2, name: section });
+      }
     }
   });
 });

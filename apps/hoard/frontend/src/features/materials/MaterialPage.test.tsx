@@ -62,7 +62,7 @@ describe("MaterialPage", () => {
     within(stock).getByText("3 g");
     within(lots).getByText("L-42");
     screen.getByText("13 g");
-    screen.getByText("g of 250 g");
+    screen.getByText("1 g is 250 g");
     await screen.findByText(/Added by Ada/);
     expect(screen.queryByText("Average cost")).toBeNull();
   });
@@ -186,7 +186,7 @@ describe("MaterialPage", () => {
       },
     });
 
-    const onOrder = (await screen.findByText("253.592 g")).closest("span");
+    const onOrder = (await screen.findByText("253.59 g")).closest("span");
     if (!onOrder) throw new Error("no on order");
     within(onOrder).getByText("Overdue");
     const week = screen.getByText("The last week").closest("tr");

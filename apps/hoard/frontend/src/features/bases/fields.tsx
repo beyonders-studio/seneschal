@@ -4,7 +4,7 @@ import { getReadBaseQueryKey } from "@/api/generated/bases/bases";
 import type { BaseDetail, BaseRead } from "@/api/generated/hoard.schemas";
 import { AutoManufactureField } from "@/features/automanufacture/AutoManufactureField";
 import { DocumentsSection } from "@/features/documents/DocumentsSection";
-import { builtin, type HoardKind, shapeSpecs, typeField } from "@/features/fields/records";
+import { builtin, type HoardKind, shapeSpecs, tabbed, typeField } from "@/features/fields/records";
 import { CureDays } from "@/features/items/CureDaysField";
 import { isLow, useQuantity } from "@/features/items/format";
 import {
@@ -41,8 +41,13 @@ const OnHand = ({ item }: Shown) => {
 
 const LowStockLimit = ({ item }: Shown) => {
   const quantity = useQuantity();
+  const unit = useSettingsNames().unit(item.tracking_unit_id);
   return (
-    item.low_stock_limit && <span className="tabular-nums">{quantity(item.low_stock_limit)}</span>
+    item.low_stock_limit && (
+      <span className="tabular-nums">
+        {quantity(item.low_stock_limit)} {unit}
+      </span>
+    )
   );
 };
 
@@ -121,7 +126,33 @@ const Usage = ({ item }: { item: BaseDetail }) => (
 
 const field = (id: string) => ({ type: "field", props: { field: id } });
 
-/** A base's page, as the Base shape draws it. */
+/** What changed a base's stock, each a field of its page, and all of them
+ *  as the tabs of its history. */
+const HISTORY = [
+  builtin<BaseDetail>(
+    "runs",
+    "catalog:history.runs",
+    (base) => base.id,
+    ({ item }) => <RunsHistory itemId={item.id} made />
+  ),
+  builtin<BaseDetail>(
+    "adjustments",
+    "catalog:history.adjustments",
+    (base) => base.id,
+    ({ item }) => <AdjustmentsHistory itemId={item.id} />
+  ),
+  builtin<BaseDetail>(
+    "stocktakes",
+    "catalog:history.stocktakes",
+    (base) => base.id,
+    ({ item }) => <StocktakesHistory itemId={item.id} />
+  ),
+];
+
+/** A base's page, as the Base shape draws it: its figures and facts lead;
+ *  the main column holds its recipe and the tables of its stock and what
+ *  changed it, and the side what is short: its picture, notes, usage and
+ *  documents. On one column the two interleave by `order`. */
 const BASE = {
   header: [],
   main: [
@@ -131,6 +162,7 @@ const BASE = {
         "on_hand",
         "potential",
         "made",
+        "average_cost",
         "last_stocktake",
         "low_stock_limit",
         "warn_days",
@@ -141,27 +173,29 @@ const BASE = {
         "type",
         "tracking_unit",
         "cure_days",
-        "average_cost",
       ].map(field),
     }),
-    at(3, field("picture")),
-    at(4, field("notes")),
-    at(5, field("recipe")),
-    at(6, field("auto_manufacture")),
-    at(7, field("stock")),
-    at(8, field("lots")),
-    at(9, field("usage")),
-    at(10, field("used_in")),
-    at(11, field("runs")),
-    at(12, field("adjustments")),
-    at(13, field("stocktakes")),
-    at(14, field("documents")),
-    at(15, { type: "byline" }),
+    at(3, field("recipe")),
+    at(3, field("stock")),
+    at(3, field("lots")),
+    at(5, field("history")),
+    at(7, { type: "byline" }),
   ],
-  side: [at(2, { type: "section", children: [{ type: "properties" }] })],
+  side: [
+    at(2, field("picture")),
+    at(2, field("notes")),
+    at(2, field("auto_manufacture")),
+    at(4, field("usage")),
+    at(4, field("used_in")),
+    at(6, { type: "section", children: [{ type: "properties" }] }),
+    at(6, field("documents")),
+  ],
 };
 
-const SHAPES = shapeSpecs("base", BASE, { base: BASE });
+/** Each part of a base's history may be placed on its own, too. */
+const KNOWN = { ...BASE, main: [...BASE.main, ...HISTORY.map(({ id }) => at(5, field(id)))] };
+
+const SHAPES = shapeSpecs("base", KNOWN, { base: BASE });
 
 /** Bases, as their table lists them and a base's page shows one. */
 export const BASES: HoardKind<BaseRead, BaseDetail> = {
@@ -176,14 +210,20 @@ export const BASES: HoardKind<BaseRead, BaseDetail> = {
       requireable: false,
       value: (base) => base.name,
     },
-    builtin(
-      "thumbnail",
-      "catalog:items.thumbnail",
-      (base) => base.picture_id,
-      ({ item }) => (
-        <Thumbnail path={item.picture_id === null ? null : pictureUrl(item.id, item.picture_id)} />
-      )
-    ),
+    // A picture says what it is: its column is named to a screen reader only.
+    {
+      ...builtin(
+        "thumbnail",
+        "catalog:items.thumbnail",
+        (base) => base.picture_id,
+        ({ item }) => (
+          <Thumbnail
+            path={item.picture_id === null ? null : pictureUrl(item.id, item.picture_id)}
+          />
+        )
+      ),
+      plain: true,
+    },
     builtin(
       "status",
       "catalog:items.status",
@@ -274,24 +314,8 @@ export const BASES: HoardKind<BaseRead, BaseDetail> = {
       (base) => base.id,
       ({ item }) => <UsedInTable usedIn={item.used_in} />
     ),
-    builtin(
-      "runs",
-      "catalog:history.runs",
-      (base) => base.id,
-      ({ item }) => <RunsHistory itemId={item.id} made />
-    ),
-    builtin(
-      "adjustments",
-      "catalog:history.adjustments",
-      (base) => base.id,
-      ({ item }) => <AdjustmentsHistory itemId={item.id} />
-    ),
-    builtin(
-      "stocktakes",
-      "catalog:history.stocktakes",
-      (base) => base.id,
-      ({ item }) => <StocktakesHistory itemId={item.id} />
-    ),
+    ...HISTORY,
+    tabbed("history", "catalog:history.title", HISTORY),
     builtin(
       "documents",
       "documents:section.title",

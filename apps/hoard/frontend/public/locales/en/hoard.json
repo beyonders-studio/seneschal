@@ -6,6 +6,11 @@
   "stock": {
     "title": "Stock",
     "tabs": "Stock records",
+    "groups": {
+      "items": "Items",
+      "changes": "Stock in and out",
+      "safety": "Safety"
+    },
     "materials": "Materials",
     "bases": "{{Bases}}",
     "products": "Products",
@@ -33,7 +38,17 @@
     "title": "Reports"
   },
   "settings": {
-    "title": "Settings"
+    "title": "Settings",
+    "tabs": "Settings sections",
+    "groups": {
+      "general": "General",
+      "money": "Money",
+      "catalogue": "Catalogue",
+      "places": "Places and reasons",
+      "connections": "Stores and tasks",
+      "tasks": "Tasks",
+      "data": "Backup and import"
+    }
   },
   "common": {
     "add": "Add",

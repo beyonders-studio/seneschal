@@ -16,7 +16,6 @@ import { useLocationName } from "@/features/settings/names";
 import { SettingsSection } from "@/features/settings/SettingsSection";
 import { errorMessage } from "@/lib/errors";
 import { Badge } from "@/ui/badge";
-import { Label } from "@/ui/label";
 import { Switch } from "@/ui/switch";
 
 /** The places stock is kept: the main location, which stays, and the rest,
@@ -25,7 +24,12 @@ export function LocationsSection() {
   const { t } = useTranslation("catalog");
   const nameOf = useLocationName();
   return (
-    <SettingsSection id="locations" title={t("settings.locations.title")}>
+    <SettingsSection
+      id="locations"
+      title={t("settings.locations.title")}
+      description={t("settings.locations.description")}
+      tables
+    >
       <NamedList
         words="locations"
         items={useListSettingsLocations().data}
@@ -35,12 +39,19 @@ export function LocationsSection() {
         rename={(location, name) => updateSettingsLocation(location.id, { name })}
         remove={(location) => deleteSettingsLocation(location.id)}
         removable={(location) => !location.main}
-        detail={(location) => (
-          <span className="inline-flex flex-wrap items-center justify-end gap-3">
-            <LocationContact location={location} name={nameOf(location)} />
-            {!location.main && <LocationConsignee location={location} name={nameOf(location)} />}
-          </span>
-        )}
+        columns={[
+          {
+            id: "contact",
+            header: t("settings.locations.contactColumn"),
+            cell: (location) => <LocationContact location={location} name={nameOf(location)} />,
+          },
+          {
+            id: "consignee",
+            header: t("settings.locations.consignee"),
+            cell: (location) =>
+              !location.main && <LocationConsignee location={location} name={nameOf(location)} />,
+          },
+        ]}
       />
     </SettingsSection>
   );
@@ -65,6 +76,7 @@ function LocationContact({ location, name }: { location: SettingsLocationRead; n
     <ContactPicker
       of="locations"
       label={t("settings.locations.contact", { name })}
+      labelHidden
       value={location.contact_id}
       onChange={(contactId) => save.mutate(contactId)}
     />
@@ -88,19 +100,12 @@ function LocationConsignee({ location, name }: { location: SettingsLocationRead;
     return location.consignee ? (
       <Badge variant="outline">{t("settings.locations.consignee")}</Badge>
     ) : null;
-  const id = `consignee-${location.id}`;
   return (
-    <span className="inline-flex items-center gap-2">
-      <Switch
-        id={id}
-        checked={location.consignee}
-        disabled={location.contact_id === null || save.isPending}
-        onCheckedChange={(consignee) => save.mutate(consignee)}
-        aria-label={t("settings.locations.consigneeOf", { name })}
-      />
-      <Label htmlFor={id} className="text-sm font-normal">
-        {t("settings.locations.consignee")}
-      </Label>
-    </span>
+    <Switch
+      checked={location.consignee}
+      disabled={location.contact_id === null || save.isPending}
+      onCheckedChange={(consignee) => save.mutate(consignee)}
+      aria-label={t("settings.locations.consigneeOf", { name })}
+    />
   );
 }

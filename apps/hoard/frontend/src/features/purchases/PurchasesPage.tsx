@@ -1,88 +1,114 @@
+import { keepPreviousData } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Plus, ShoppingCart } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { PurchaseSummary } from "@/api/generated/hoard.schemas";
 import { useListPurchases } from "@/api/generated/purchases/purchases";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { useSupplierNames } from "@/features/contacts/SupplierPicker";
+import { type PagedTable, pagedTable, usePaging } from "@/features/items/ItemList";
 import { PurchaseDialog } from "@/features/purchases/PurchaseDialog";
 import { useMoney } from "@/lib/money";
 import { useSeesCosts } from "@/lib/permissions";
 import { useSession } from "@/session";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
-import { PaginationBar } from "@/ui/pagination-bar";
+import { DataTable } from "@/ui/data-table";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { StatusMessage } from "@/ui/status-message";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
-
-/** How many purchases a page lists. */
-export const PAGE_SIZE = 50;
 
 /** Purchases, each opening its page: its code, whether it is paid, its date,
  *  supplier and location, when it is expected and how much of it arrived,
- *  and to a member who sees costs, its total. */
-export function PurchasesTable({ purchases }: { purchases: PurchaseSummary[] }) {
-  const { t } = useTranslation("movements");
+ *  and to a member who sees costs, its total. With `paged`, a list the
+ *  server pages. */
+export function PurchasesTable({
+  purchases,
+  paged,
+}: {
+  purchases: PurchaseSummary[];
+  paged?: PagedTable;
+}) {
+  // The supplier's column is named in the words of contacts.
+  const { t } = useTranslation(["movements", "connection"]);
   const seesCosts = useSeesCosts();
   const money = useMoney();
   const { date, location } = useMovementLabels();
   const supplier = useSupplierNames();
+  const columns = useMemo<AppColumnDef<PurchaseSummary>[]>(
+    () => [
+      {
+        id: "code",
+        header: () => t("purchases.code"),
+        cell: ({ row }) => (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <Link
+              to="/stock/purchases/$purchaseId"
+              params={{ purchaseId: String(row.original.id) }}
+              className="font-medium whitespace-nowrap underline-offset-4 hover:underline"
+            >
+              {row.original.code}
+            </Link>
+            {row.original.paid && <Badge variant="secondary">{t("purchases.paid")}</Badge>}
+          </span>
+        ),
+      },
+      {
+        id: "date",
+        header: () => t("hoard:common.date"),
+        cell: ({ row }) => date(row.original.dated_on),
+      },
+      {
+        id: "supplier",
+        header: () => t("connection:suppliers.label"),
+        cell: ({ row }) => supplier(row.original.supplier_contact_id),
+      },
+      {
+        id: "location",
+        header: () => t("hoard:common.location"),
+        cell: ({ row }) => location(row.original.location_id),
+      },
+      {
+        id: "expected",
+        header: () => t("purchases.expected"),
+        cell: ({ row }) => (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            {row.original.expected_on && date(row.original.expected_on)}
+            {row.original.overdue && <Badge variant="warning">{t("purchases.overdue")}</Badge>}
+          </span>
+        ),
+      },
+      {
+        id: "received",
+        header: () => t("purchases.received"),
+        cell: ({ row }) =>
+          t("purchases.receivedOf", {
+            received: row.original.received,
+            lines: row.original.lines,
+          }),
+      },
+      ...(seesCosts
+        ? [
+            {
+              id: "total",
+              header: () => <div className="text-right">{t("hoard:common.total")}</div>,
+              cell: ({ row }) => (
+                <div className="text-right tabular-nums">{money(row.original.total ?? "0")}</div>
+              ),
+            } satisfies AppColumnDef<PurchaseSummary>,
+          ]
+        : []),
+    ],
+    [t, seesCosts, money, date, location, supplier]
+  );
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("purchases.code")}</TableHead>
-          <TableHead>{t("hoard:common.date")}</TableHead>
-          <TableHead>{t("connection:suppliers.label")}</TableHead>
-          <TableHead>{t("hoard:common.location")}</TableHead>
-          <TableHead>{t("purchases.expected")}</TableHead>
-          <TableHead>{t("purchases.received")}</TableHead>
-          {seesCosts && <TableHead className="text-right">{t("hoard:common.total")}</TableHead>}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {purchases.map((purchase) => (
-          <TableRow key={purchase.id}>
-            <TableCell>
-              <Link
-                to="/stock/purchases/$purchaseId"
-                params={{ purchaseId: String(purchase.id) }}
-                className="font-medium underline-offset-4 hover:underline"
-              >
-                {purchase.code}
-              </Link>
-              {purchase.paid && (
-                <Badge variant="secondary" className="ml-2">
-                  {t("purchases.paid")}
-                </Badge>
-              )}
-            </TableCell>
-            <TableCell>{date(purchase.dated_on)}</TableCell>
-            <TableCell>{supplier(purchase.supplier_contact_id)}</TableCell>
-            <TableCell>{location(purchase.location_id)}</TableCell>
-            <TableCell>
-              {purchase.expected_on && date(purchase.expected_on)}
-              {purchase.overdue && (
-                <Badge variant="warning" className="ml-2">
-                  {t("purchases.overdue")}
-                </Badge>
-              )}
-            </TableCell>
-            <TableCell>
-              {t("purchases.receivedOf", {
-                received: purchase.received,
-                lines: purchase.lines,
-              })}
-            </TableCell>
-            {seesCosts && (
-              <TableCell className="text-right">{money(purchase.total ?? "0")}</TableCell>
-            )}
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      columns={columns}
+      data={purchases}
+      getRowId={(purchase) => String(purchase.id)}
+      {...paged}
+    />
   );
 }
 
@@ -91,9 +117,12 @@ export function PurchasesPage() {
   const { t } = useTranslation("movements");
   const navigate = useNavigate();
   const { read_only } = useSession();
-  const [page, setPage] = useState(1);
+  const paging = usePaging();
   const [adding, setAdding] = useState(false);
-  const purchases = useListPurchases({ offset: (page - 1) * PAGE_SIZE, limit: PAGE_SIZE });
+  const purchases = useListPurchases(
+    { ...paging.params },
+    { query: { placeholderData: keepPreviousData } }
+  );
 
   const add = (
     <Button onClick={() => setAdding(true)} disabled={read_only}>
@@ -117,18 +146,10 @@ export function PurchasesPage() {
     );
   else
     body = (
-      <>
-        <PurchasesTable purchases={purchases.data.items} />
-        {purchases.data.total > PAGE_SIZE && (
-          <PaginationBar
-            page={page}
-            pageSize={PAGE_SIZE}
-            totalCount={purchases.data.total}
-            hasNext={page * PAGE_SIZE < purchases.data.total}
-            onPageChange={setPage}
-          />
-        )}
-      </>
+      <PurchasesTable
+        purchases={purchases.data.items}
+        paged={pagedTable({ paging, total: purchases.data.total })}
+      />
     );
 
   return (

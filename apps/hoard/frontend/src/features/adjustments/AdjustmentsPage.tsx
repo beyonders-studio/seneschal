@@ -1,7 +1,7 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpDown, Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -14,22 +14,21 @@ import { toast } from "@/components/Toaster";
 import { AdjustmentDialog } from "@/features/adjustments/AdjustmentDialog";
 import { ItemField } from "@/features/adjustments/fields";
 import { useMovementLabels } from "@/features/adjustments/labels";
+import { type PagedTable, pagedTable, usePaging } from "@/features/items/ItemList";
 import { errorMessage } from "@/lib/errors";
 import { useMemberNames } from "@/lib/members";
 import { useMoney } from "@/lib/money";
 import { useSeesCosts } from "@/lib/permissions";
 import { useSession } from "@/session";
 import { Button } from "@/ui/button";
+import { DataTable } from "@/ui/data-table";
 import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { Field } from "@/ui/field";
-import { PaginationBar } from "@/ui/pagination-bar";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { RowActionsMenu } from "@/ui/row-actions-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { StatusMessage } from "@/ui/status-message";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
-/** How many adjustments a page lists. */
-const PAGE_SIZE = 50;
 /** The kind filter's value for every kind. */
 const ALL_KINDS = "all";
 
@@ -38,27 +37,27 @@ const ALL_KINDS = "all";
 export function AdjustmentsPage() {
   const { t } = useTranslation("movements");
   const { read_only } = useSession();
-  const [page, setPage] = useState(1);
+  const paging = usePaging();
   const [kind, setKind] = useState<AdjustmentKind | null>(null);
   const [itemId, setItemId] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<AdjustmentRead | null>(null);
-  const adjustments = useListAdjustments({
-    offset: (page - 1) * PAGE_SIZE,
-    limit: PAGE_SIZE,
-    ...(kind ? { kind } : {}),
-    ...(itemId === null ? {} : { item_id: itemId }),
-  });
+  const adjustments = useListAdjustments(
+    {
+      ...paging.params,
+      ...(kind ? { kind } : {}),
+      ...(itemId === null ? {} : { item_id: itemId }),
+    },
+    { query: { placeholderData: keepPreviousData } }
+  );
   const filtered = kind !== null || itemId !== null;
 
   let body: ReactNode;
   if (adjustments.isError) body = <StatusMessage onRetry={() => void adjustments.refetch()} />;
   else if (!adjustments.data)
     body = <p className="text-muted-foreground">{t("hoard:common.loading")}</p>;
-  else if (adjustments.data.total === 0)
-    body = filtered ? (
-      <p className="text-sm text-muted-foreground">{t("adjustments.noneMatch")}</p>
-    ) : (
+  else if (adjustments.data.total === 0 && !filtered && !adjustments.isPlaceholderData)
+    body = (
       <StatusMessage
         icon={<ArrowUpDown />}
         title={t("adjustments.emptyTitle")}
@@ -67,29 +66,22 @@ export function AdjustmentsPage() {
     );
   else
     body = (
-      <>
-        <AdjustmentsTable adjustments={adjustments.data.items} onEdit={setEditing} />
-        {adjustments.data.total > PAGE_SIZE && (
-          <PaginationBar
-            page={page}
-            pageSize={PAGE_SIZE}
-            totalCount={adjustments.data.total}
-            hasNext={page * PAGE_SIZE < adjustments.data.total}
-            onPageChange={setPage}
-          />
-        )}
-      </>
+      <AdjustmentsTable
+        adjustments={adjustments.data.items}
+        onEdit={setEditing}
+        paged={pagedTable({ paging, total: adjustments.data.total })}
+      />
     );
 
   return (
     <section className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-4">
+      <div className="flex flex-wrap items-end justify-end gap-4">
         <Field label={t("adjustments.kind")} className="min-w-40">
           <Select
             value={kind ?? ALL_KINDS}
             onValueChange={(next) => {
               setKind(next === ALL_KINDS ? null : (next as AdjustmentKind));
-              setPage(1);
+              paging.setPage(1);
             }}
           >
             <SelectTrigger>
@@ -110,11 +102,11 @@ export function AdjustmentsPage() {
           value={itemId}
           onChange={(picked) => {
             setItemId(picked);
-            setPage(1);
+            paging.setPage(1);
           }}
           clearLabel={t("adjustments.allItems")}
         />
-        <Button className="ml-auto" onClick={() => setAdding(true)} disabled={read_only}>
+        <Button onClick={() => setAdding(true)} disabled={read_only}>
           <Plus aria-hidden />
           {t("adjustments.add")}
         </Button>
@@ -131,13 +123,16 @@ export function AdjustmentsPage() {
 }
 
 /** Adjustments, the latest first; with `onEdit`, those made by hand are
- *  changed and deleted here while Hoard may change. */
+ *  changed and deleted here while Hoard may change. With `paged`, a list the
+ *  server pages. */
 export function AdjustmentsTable({
   adjustments,
   onEdit,
+  paged,
 }: {
   adjustments: AdjustmentRead[];
   onEdit?: (adjustment: AdjustmentRead) => void;
+  paged?: PagedTable;
 }) {
   const { t } = useTranslation("movements");
   const queries = useQueryClient();
@@ -148,110 +143,157 @@ export function AdjustmentsTable({
   const memberName = useMemberNames(adjustments.map((adjustment) => adjustment.created_by));
   const remove = useDeleteAdjustment();
 
-  const cause = (adjustment: AdjustmentRead) => {
-    if (adjustment.purchase_id !== null)
-      return (
-        <Link
-          to="/stock/purchases/$purchaseId"
-          params={{ purchaseId: String(adjustment.purchase_id) }}
-          className="underline-offset-4 hover:underline"
-        >
-          {t("adjustments.kinds.purchase")}
-        </Link>
-      );
-    if (adjustment.stocktake_id !== null)
-      return (
-        <Link
-          to="/stock/stocktakes/$stocktakeId"
-          params={{ stocktakeId: String(adjustment.stocktake_id) }}
-          className="underline-offset-4 hover:underline"
-        >
-          {t("adjustments.kinds.stocktake")}
-        </Link>
-      );
-    const why = reason(adjustment.reason_id) || t(`adjustments.kinds.${adjustment.kind}`);
-    if (adjustment.order_id !== null)
-      return (
-        <Link
-          to="/orders/$orderId"
-          params={{ orderId: String(adjustment.order_id) }}
-          className="underline-offset-4 hover:underline"
-        >
-          {why}
-        </Link>
-      );
-    return why;
-  };
+  const cause = useCallback(
+    (adjustment: AdjustmentRead) => {
+      if (adjustment.purchase_id !== null)
+        return (
+          <Link
+            to="/stock/purchases/$purchaseId"
+            params={{ purchaseId: String(adjustment.purchase_id) }}
+            className="underline-offset-4 hover:underline"
+          >
+            {t("adjustments.kinds.purchase")}
+          </Link>
+        );
+      if (adjustment.stocktake_id !== null)
+        return (
+          <Link
+            to="/stock/stocktakes/$stocktakeId"
+            params={{ stocktakeId: String(adjustment.stocktake_id) }}
+            className="underline-offset-4 hover:underline"
+          >
+            {t("adjustments.kinds.stocktake")}
+          </Link>
+        );
+      const why = reason(adjustment.reason_id) || t(`adjustments.kinds.${adjustment.kind}`);
+      if (adjustment.order_id !== null)
+        return (
+          <Link
+            to="/orders/$orderId"
+            params={{ orderId: String(adjustment.order_id) }}
+            className="underline-offset-4 hover:underline"
+          >
+            {why}
+          </Link>
+        );
+      return why;
+    },
+    [t, reason]
+  );
 
-  const deleteAdjustment = async (adjustment: AdjustmentRead) => {
-    try {
-      await remove.mutateAsync({ adjustmentId: adjustment.id });
-      void queries.invalidateQueries({ queryKey: getListAdjustmentsQueryKey() });
-    } catch (error) {
-      toast.error(errorMessage(error, t, "adjustments.saveFailed"));
-    }
-  };
+  const deleteAdjustment = useCallback(
+    async (adjustment: AdjustmentRead) => {
+      try {
+        await remove.mutateAsync({ adjustmentId: adjustment.id });
+        void queries.invalidateQueries({ queryKey: getListAdjustmentsQueryKey() });
+      } catch (error) {
+        toast.error(errorMessage(error, t, "adjustments.saveFailed"));
+      }
+    },
+    [remove, queries, t]
+  );
 
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("hoard:common.date")}</TableHead>
-          <TableHead>{t("adjustments.item")}</TableHead>
-          <TableHead className="text-right">{t("adjustments.change")}</TableHead>
-          {seesCosts && <TableHead className="text-right">{t("hoard:common.unitCost")}</TableHead>}
-          <TableHead>{t("adjustments.why")}</TableHead>
-          <TableHead>{t("hoard:common.location")}</TableHead>
-          <TableHead>{t("adjustments.by")}</TableHead>
-          <TableHead>
-            <span className="sr-only">{t("adjustments.actions")}</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {adjustments.map((adjustment) => {
+  const columns = useMemo<AppColumnDef<AdjustmentRead>[]>(
+    () => [
+      {
+        id: "date",
+        header: () => t("hoard:common.date"),
+        cell: ({ row }) => date(row.original.dated_on),
+      },
+      {
+        id: "item",
+        header: () => t("adjustments.item"),
+        cell: ({ row }) => (
+          <>
+            {item(row.original.item)}
+            {row.original.notes && (
+              <p className="text-xs text-muted-foreground">{row.original.notes}</p>
+            )}
+          </>
+        ),
+      },
+      {
+        id: "change",
+        header: () => <div className="text-right">{t("adjustments.change")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right tabular-nums">
+            {row.original.change.startsWith("-")
+              ? quantity(row.original.change)
+              : t("adjustments.added", { quantity: quantity(row.original.change) })}
+          </div>
+        ),
+      },
+      ...(seesCosts
+        ? [
+            {
+              id: "unit_cost",
+              header: () => <div className="text-right">{t("hoard:common.unitCost")}</div>,
+              cell: ({ row }) => (
+                <div className="text-right tabular-nums">
+                  {money(row.original.unit_cost ?? "0", { exact: true })}
+                </div>
+              ),
+            } satisfies AppColumnDef<AdjustmentRead>,
+          ]
+        : []),
+      { id: "why", header: () => t("adjustments.why"), cell: ({ row }) => cause(row.original) },
+      {
+        id: "location",
+        header: () => t("hoard:common.location"),
+        cell: ({ row }) => location(row.original.location_id),
+      },
+      {
+        id: "by",
+        header: () => t("adjustments.by"),
+        cell: ({ row }) => memberName(row.original.created_by),
+      },
+      {
+        id: "actions",
+        header: () => <span className="sr-only">{t("adjustments.actions")}</span>,
+        cell: ({ row }) => {
+          const adjustment = row.original;
           // A damaged return's write-off is manual, but changes through its order.
           const editable =
             (adjustment.kind === "manual" || adjustment.kind === "starting") &&
             adjustment.order_id === null;
           return (
-            <TableRow key={adjustment.id}>
-              <TableCell>{date(adjustment.dated_on)}</TableCell>
-              <TableCell>
-                {item(adjustment.item)}
-                {adjustment.notes && (
-                  <p className="text-xs text-muted-foreground">{adjustment.notes}</p>
-                )}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {adjustment.change.startsWith("-")
-                  ? quantity(adjustment.change)
-                  : t("adjustments.added", { quantity: quantity(adjustment.change) })}
-              </TableCell>
-              {seesCosts && (
-                <TableCell className="text-right">
-                  {money(adjustment.unit_cost ?? "0", { exact: true })}
-                </TableCell>
+            <div className="text-right">
+              {editable && onEdit && !read_only && (
+                <RowActionsMenu subject={item(adjustment.item)}>
+                  <DropdownMenuItem onSelect={() => onEdit(adjustment)}>
+                    {t("hoard:common.edit")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void deleteAdjustment(adjustment)}>
+                    {t("hoard:common.delete")}
+                  </DropdownMenuItem>
+                </RowActionsMenu>
               )}
-              <TableCell>{cause(adjustment)}</TableCell>
-              <TableCell>{location(adjustment.location_id)}</TableCell>
-              <TableCell>{memberName(adjustment.created_by)}</TableCell>
-              <TableCell className="text-right">
-                {editable && onEdit && !read_only && (
-                  <RowActionsMenu subject={item(adjustment.item)}>
-                    <DropdownMenuItem onSelect={() => onEdit(adjustment)}>
-                      {t("hoard:common.edit")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => void deleteAdjustment(adjustment)}>
-                      {t("hoard:common.delete")}
-                    </DropdownMenuItem>
-                  </RowActionsMenu>
-                )}
-              </TableCell>
-            </TableRow>
+            </div>
           );
-        })}
-      </TableBody>
-    </Table>
+        },
+      },
+    ],
+    [
+      t,
+      seesCosts,
+      money,
+      date,
+      item,
+      location,
+      quantity,
+      memberName,
+      cause,
+      deleteAdjustment,
+      onEdit,
+      read_only,
+    ]
+  );
+  return (
+    <DataTable
+      columns={columns}
+      data={adjustments}
+      getRowId={(adjustment) => String(adjustment.id)}
+      {...paged}
+    />
   );
 }

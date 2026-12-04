@@ -1,5 +1,5 @@
 import { ArrowRightLeft, MapPin, Pencil } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ItemStockRead } from "@/api/generated/hoard.schemas";
@@ -11,21 +11,14 @@ import { useSettingsNames } from "@/features/settings/names";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/session";
 import { Button } from "@/ui/button";
+import { DataTable } from "@/ui/data-table";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { RelativeTime } from "@/ui/relative-time";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 /** A row of stock, and the variation it is of on a product's page. */
 type OfVariation<T> = T & { variation?: string };
 
-/** One part of an item's page: its heading, then what it holds. */
-export function ItemSection({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2">
-      <h3 className="text-base font-semibold">{title}</h3>
-      {children}
-    </section>
-  );
-}
+type StockRow = OfVariation<ItemStockRead>;
 
 /**
  * What is on hand at each location: of one item, or of each of a product's
@@ -41,7 +34,7 @@ export function StockTable({
   bins,
   moves,
 }: {
-  stock: OfVariation<ItemStockRead>[];
+  stock: StockRow[];
   unit?: string;
   bins?: { itemId: number; onChanged: () => void };
   moves?: { items: Movable[]; onChanged: () => void };
@@ -58,65 +51,88 @@ export function StockTable({
   const editsBins = bins !== undefined && !read_only;
   const movesStock =
     moves !== undefined && !read_only && stock.some((row) => Number(row.quantity) > 0);
-  const ofVariations = stock.some((row) => row.variation !== undefined);
-  const makes = stock.some((row) => row.could_make !== null);
-  const consigned = stock.some((row) => Number(row.consigned) > 0);
-  const withUnit = (amount: string) => [quantity(amount), unit].filter(Boolean).join(" ");
+  const columns = useMemo((): AppColumnDef<StockRow>[] => {
+    const withUnit = (amount: string) => [quantity(amount), unit].filter(Boolean).join(" ");
+    return [
+      {
+        id: "variation",
+        header: () => t("products.variation"),
+        cell: ({ row }) => row.original.variation,
+      },
+      {
+        id: "location",
+        header: () => t("hoard:common.location"),
+        cell: ({ row }) => location(row.original.location_id),
+      },
+      {
+        id: "bin",
+        header: () => t("items.bin.title"),
+        cell: ({ row }) => (
+          <span className="inline-flex items-center gap-1">
+            {binLabel(row.original.bin)}
+            {editsBins && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("items.bin.edit", { location: location(row.original.location_id) })}
+                onClick={() => setBinning(row.original)}
+              >
+                <Pencil aria-hidden />
+              </Button>
+            )}
+          </span>
+        ),
+      },
+      {
+        id: "on_hand",
+        header: () => <div className="text-right">{t("hoard:common.onHand")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right whitespace-nowrap tabular-nums">
+            {withUnit(row.original.quantity)}
+          </div>
+        ),
+      },
+      {
+        id: "consigned",
+        header: () => <div className="text-right">{t("items.consigned")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right whitespace-nowrap tabular-nums">
+            {Number(row.original.consigned) > 0 && withUnit(row.original.consigned)}
+          </div>
+        ),
+      },
+      {
+        id: "could_make",
+        header: () => <div className="text-right">{t("items.couldMake")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right whitespace-nowrap tabular-nums">
+            {row.original.could_make !== null && withUnit(row.original.could_make)}
+          </div>
+        ),
+      },
+      {
+        id: "last_stocktake",
+        header: () => t("items.lastStocktake"),
+        cell: ({ row }) => row.original.last_stocktake && date(row.original.last_stocktake),
+      },
+    ];
+  }, [t, quantity, unit, date, binLabel, location, editsBins]);
   return (
     <div className="flex flex-col gap-2">
       {stock.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("items.noStock")}</p>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              {ofVariations && <TableHead>{t("products.variation")}</TableHead>}
-              <TableHead>{t("hoard:common.location")}</TableHead>
-              {bins && <TableHead>{t("items.bin.title")}</TableHead>}
-              <TableHead className="text-right">{t("hoard:common.onHand")}</TableHead>
-              {consigned && <TableHead className="text-right">{t("items.consigned")}</TableHead>}
-              {makes && <TableHead className="text-right">{t("items.couldMake")}</TableHead>}
-              <TableHead>{t("items.lastStocktake")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {stock.map((row) => (
-              <TableRow key={`${row.variation}-${row.location_id}`}>
-                {ofVariations && <TableCell>{row.variation}</TableCell>}
-                <TableCell>{location(row.location_id)}</TableCell>
-                {bins && (
-                  <TableCell>
-                    <span className="inline-flex items-center gap-1">
-                      {binLabel(row.bin)}
-                      {editsBins && (
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t("items.bin.edit", { location: location(row.location_id) })}
-                          onClick={() => setBinning(row)}
-                        >
-                          <Pencil aria-hidden />
-                        </Button>
-                      )}
-                    </span>
-                  </TableCell>
-                )}
-                <TableCell className="text-right tabular-nums">{withUnit(row.quantity)}</TableCell>
-                {consigned && (
-                  <TableCell className="text-right tabular-nums">
-                    {Number(row.consigned) > 0 && withUnit(row.consigned)}
-                  </TableCell>
-                )}
-                {makes && (
-                  <TableCell className="text-right tabular-nums">
-                    {row.could_make !== null && withUnit(row.could_make)}
-                  </TableCell>
-                )}
-                <TableCell>{row.last_stocktake && date(row.last_stocktake)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <DataTable
+          columns={columns}
+          data={stock}
+          getRowId={(row) => `${row.variation}-${row.location_id}`}
+          columnVisibility={{
+            variation: stock.some((row) => row.variation !== undefined),
+            bin: bins !== undefined,
+            consigned: stock.some((row) => Number(row.consigned) > 0),
+            could_make: stock.some((row) => row.could_make !== null),
+          }}
+        />
       )}
       {(editsBins || movesStock) && (
         <div className="flex flex-wrap gap-2">

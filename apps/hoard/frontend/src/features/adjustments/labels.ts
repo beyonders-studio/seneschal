@@ -1,12 +1,11 @@
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { AdjustmentItem } from "@/api/generated/hoard.schemas";
 import { useListSettingsReasons } from "@/api/generated/settings/settings";
+import { QUANTITY_SHOWN } from "@/features/items/format";
 import { useReasonName, useSettingsNames } from "@/features/settings/names";
 import { dateTimeFormat, listFormat, numberFormat } from "@/ui/lib/intl";
-
-/** The most places a quantity is shown to: as many as Hoard keeps. */
-const QUANTITY_PLACES = 6;
 
 /**
  * How purchases, adjustments and stocktakes name what they hold, in the
@@ -17,37 +16,32 @@ export function useMovementLabels() {
   const { t, i18n } = useTranslation("movements");
   const locale = i18n.resolvedLanguage;
   const names = useSettingsNames();
-  const reasons = useListSettingsReasons().data ?? [];
+  const reasons = useListSettingsReasons().data;
   const reasonName = useReasonName();
+  const { location, category } = names;
 
-  const item = (named: Pick<AdjustmentItem, "name" | "attributes">) => {
-    const values = Object.values(named.attributes);
-    return values.length
-      ? t("item.variation", {
-          name: named.name,
-          attributes: listFormat(locale, { type: "unit" }).format(values),
-        })
-      : named.name;
-  };
-  const reason = (id: number | null | undefined) => {
-    const found = reasons.find((named) => named.id === id);
-    return found ? reasonName(found) : "";
-  };
-  const quantity = (amount: string) =>
-    numberFormat(locale, { maximumFractionDigits: QUANTITY_PLACES }).format(
-      amount as Intl.StringNumericLiteral
-    );
-  const date = (day: string) =>
-    dateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(`${day}T00:00:00`));
-
-  return {
-    item,
-    location: names.location,
-    reason,
-    category: names.category,
-    quantity,
-    date,
-  };
+  // The same answer until what it reads changes, so a table whose columns
+  // use it keeps its cells.
+  return useMemo(() => {
+    const item = (named: Pick<AdjustmentItem, "name" | "attributes">) => {
+      const values = Object.values(named.attributes);
+      return values.length
+        ? t("item.variation", {
+            name: named.name,
+            attributes: listFormat(locale, { type: "unit" }).format(values),
+          })
+        : named.name;
+    };
+    const reason = (id: number | null | undefined) => {
+      const found = reasons?.find((named) => named.id === id);
+      return found ? reasonName(found) : "";
+    };
+    const quantity = (amount: string) =>
+      numberFormat(locale, QUANTITY_SHOWN).format(amount as Intl.StringNumericLiteral);
+    const date = (day: string) =>
+      dateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(`${day}T00:00:00`));
+    return { item, location, reason, category, quantity, date };
+  }, [t, locale, reasons, reasonName, location, category]);
 }
 
 /** Today, as the API's dates are written. */

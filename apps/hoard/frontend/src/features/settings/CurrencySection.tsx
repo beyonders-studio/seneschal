@@ -26,8 +26,11 @@ export function CurrencySection() {
   const changes = useChangesSettings();
   const name = useCurrencyName();
   return (
-    <SettingsSection id="currency" title={t("settings.currency.title")}>
-      <p className="text-sm text-muted-foreground">{t("settings.currency.description")}</p>
+    <SettingsSection
+      id="currency"
+      title={t("settings.currency.title")}
+      description={t("settings.currency.description")}
+    >
       {currency &&
         (changes ? (
           <CurrencyForm key={currency} current={currency} />

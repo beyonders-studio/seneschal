@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Minus, Plus, Trash2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -27,6 +27,7 @@ import { useSettingsNames } from "@/features/settings/names";
 import { errorMessage } from "@/lib/errors";
 import { useSearchMembers } from "@/lib/members";
 import { Button } from "@/ui/button";
+import { DataTable } from "@/ui/data-table";
 import {
   Dialog,
   DialogBody,
@@ -38,10 +39,10 @@ import {
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
 import { formatDate } from "@/ui/lib/formatDate";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
 import { MemberPicker } from "@/ui/member-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 import { Textarea } from "@/ui/textarea";
 
 /** The lot choice that leaves Hoard to choose. */
@@ -192,6 +193,17 @@ function UseForm({ use, onSaved }: { use?: UseRead; onSaved: (saved: UseRead) =>
     setNextKey(nextKey + 1);
   };
   const name = (kitId: number) => kits.find((one) => one.id === kitId)?.name ?? "";
+  /** Name the lot an item draws, or leave it to Hoard (null). */
+  const nameLot = useCallback(
+    (itemId: number, lotId: number | null) =>
+      setLots((current) => {
+        const next = { ...current };
+        if (lotId === null) delete next[itemId];
+        else next[itemId] = lotId;
+        return next;
+      }),
+    []
+  );
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!empty) save.mutate();
@@ -330,19 +342,7 @@ function UseForm({ use, onSaved }: { use?: UseRead; onSaved: (saved: UseRead) =>
             ) : empty || !preview.data ? (
               <p className="text-sm text-muted-foreground">{t("record.drawsNothing")}</p>
             ) : (
-              <DrawsTable
-                lines={preview.data.lines}
-                kitName={name}
-                named={lots}
-                onName={(itemId, lotId) =>
-                  setLots((current) => {
-                    const next = { ...current };
-                    if (lotId === null) delete next[itemId];
-                    else next[itemId] = lotId;
-                    return next;
-                  })
-                }
-              />
+              <DrawsTable lines={preview.data.lines} kitName={name} named={lots} onName={nameLot} />
             )}
           </section>
         )}
@@ -365,6 +365,20 @@ function UseForm({ use, onSaved }: { use?: UseRead; onSaved: (saved: UseRead) =>
   );
 }
 
+/** A line a use would draw as its table shows it: the line, its words, and
+ *  whether its lot is chosen there. */
+type DrawRow = {
+  line: UsePreviewLine;
+  index: number;
+  item: string;
+  for: string;
+  quantity: string;
+  /** The first line of its item, which names the lot all of them draw. */
+  choosing: boolean;
+  /** The lot named for its item, if one is. */
+  named: number | undefined;
+};
+
 /** What a use would draw: each line's item, what it is for, how much, and
  *  its lot, which the first line of each item lets be named. */
 function DrawsTable({
@@ -381,6 +395,73 @@ function DrawsTable({
   const { t } = useTranslation("kits");
   const { item, quantity } = useMovementLabels();
   const { unit } = useSettingsNames();
+  const first = new Set<number>();
+  const rows = lines.map((line, index): DrawRow => {
+    const choosing = !first.has(line.item.id) && line.lots.length > 0;
+    first.add(line.item.id);
+    return {
+      line,
+      index,
+      item: item(line.item),
+      for: line.kit_id === null ? t("uses.lines.extra") : kitName(line.kit_id),
+      quantity: [quantity(line.quantity), unit(line.tracking_unit_id)].filter(Boolean).join(" "),
+      choosing,
+      named: named[line.item.id],
+    };
+  });
+  const columns = useMemo<AppColumnDef<DrawRow>[]>(
+    () => [
+      { id: "item", header: () => t("uses.lines.item"), cell: ({ row }) => row.original.item },
+      { id: "for", header: () => t("uses.lines.for"), cell: ({ row }) => row.original.for },
+      {
+        id: "quantity",
+        header: () => <div className="text-right">{t("uses.lines.quantity")}</div>,
+        cell: ({ row }) => <div className="text-right tabular-nums">{row.original.quantity}</div>,
+      },
+      {
+        id: "lot",
+        header: () => t("uses.lines.lot"),
+        cell: ({ row }) => {
+          const { line, choosing, named } = row.original;
+          return (
+            <span className="inline-flex flex-wrap items-center gap-2">
+              {choosing ? (
+                <LotChoice line={line} named={named} onName={onName} />
+              ) : (
+                <span className="text-sm">{line.lot?.number ?? t("record.noLot")}</span>
+              )}
+              {line.lot?.expiry && <ExpiryBadge expiry={line.lot.expiry} />}
+            </span>
+          );
+        },
+      },
+    ],
+    [t, onName]
+  );
+  return (
+    <DataTable
+      columns={columns}
+      data={rows}
+      // A preview's lines have no ids.
+      getRowId={(row) => String(row.index)}
+    />
+  );
+}
+
+/** The lot a line will draw, named among those of its item, or left for
+ *  Hoard to choose. */
+function LotChoice({
+  line,
+  named,
+  onName,
+}: {
+  line: UsePreviewLine;
+  /** The lot named for its item, if one is. */
+  named: number | undefined;
+  onName: (itemId: number, lotId: number | null) => void;
+}) {
+  const { t } = useTranslation("kits");
+  const { quantity } = useMovementLabels();
   const lotName = (lot: UseLot) =>
     lot.expires_on
       ? t("record.lotExpires", {
@@ -389,65 +470,25 @@ function DrawsTable({
           date: formatDate(lot.expires_on),
         })
       : t("record.lotOption", { number: lot.number, balance: quantity(lot.balance) });
-  const first = new Set<number>();
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("uses.lines.item")}</TableHead>
-          <TableHead>{t("uses.lines.for")}</TableHead>
-          <TableHead className="text-right">{t("uses.lines.quantity")}</TableHead>
-          <TableHead>{t("uses.lines.lot")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {lines.map((line, index) => {
-          const choosing = !first.has(line.item.id) && line.lots.length > 0;
-          first.add(line.item.id);
-          return (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a preview's lines have no ids.
-            <TableRow key={index}>
-              <TableCell>{item(line.item)}</TableCell>
-              <TableCell>
-                {line.kit_id === null ? t("uses.lines.extra") : kitName(line.kit_id)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {[quantity(line.quantity), unit(line.tracking_unit_id)].filter(Boolean).join(" ")}
-              </TableCell>
-              <TableCell>
-                <span className="inline-flex flex-wrap items-center gap-2">
-                  {choosing ? (
-                    <Select
-                      value={String(named[line.item.id] ?? ASSUMED)}
-                      onValueChange={(next) =>
-                        onName(line.item.id, next === ASSUMED ? null : Number(next))
-                      }
-                    >
-                      <SelectTrigger aria-label={t("uses.lines.lot")} className="min-w-48">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={ASSUMED}>
-                          {t("record.assumeLot")}
-                          {line.assumed && line.lot ? ` (${line.lot.number})` : ""}
-                        </SelectItem>
-                        {line.lots.map((lot) => (
-                          <SelectItem key={lot.id} value={String(lot.id)}>
-                            {lotName(lot)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <span className="text-sm">{line.lot?.number ?? t("record.noLot")}</span>
-                  )}
-                  {line.lot?.expiry && <ExpiryBadge expiry={line.lot.expiry} />}
-                </span>
-              </TableCell>
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
+    <Select
+      value={String(named ?? ASSUMED)}
+      onValueChange={(next) => onName(line.item.id, next === ASSUMED ? null : Number(next))}
+    >
+      <SelectTrigger aria-label={t("uses.lines.lot")} className="min-w-48">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ASSUMED}>
+          {t("record.assumeLot")}
+          {line.assumed && line.lot ? ` (${line.lot.number})` : ""}
+        </SelectItem>
+        {line.lots.map((lot) => (
+          <SelectItem key={lot.id} value={String(lot.id)}>
+            {lotName(lot)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

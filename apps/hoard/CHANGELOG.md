@@ -6,6 +6,17 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Each page lists its sections in a column beside it**, under the search box, in place of the row of tabs. Stock groups them under **Items**, **Stock in and out** and **Safety**. On a narrow screen they stand in a row above the page.
+- **A record's page uses the width.** Its details sit in rows, its tables in a wide column, and its short parts, such as its picture, allergens, notes and where it's used, in a column beside them. Its runs, purchases, adjustments and stocktakes are tabs under **History**.
+- **Every list and table looks and works like Initiative's.** The search box and the pages sit inside the table. A list shows 20 rows a page to begin with, and you can choose 10, 20, 50 or 100; Hoard remembers your choice on that device.
+- **Settings are in groups**: General, Money, Catalogue, Places and reasons, Stores and tasks, and Backup and import, each a short page of its own. A table of settings narrows to fit a small screen, its choices wrapping.
+- **The Stocksmith import lays its files side by side**, and what it will make beside what to fix first. A problem found on many rows is listed once, with its rows.
+- **Reports put the short ones side by side**, and every report is a table.
+- **Quantities are rounded for reading**, to two places, or to three figures for a small amount, so 253.588235 g reads 253.59 g. Hoard still keeps them exact.
+- **A purchase unit reads "1 oz is 28.35 g"**, rather than "oz of 28.35 g".
+
 ## [0.6.0] - 2026-12-03
 
 ### Added

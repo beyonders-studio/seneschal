@@ -271,13 +271,13 @@ describe("ProductPage", () => {
       await openSignedIn("/stock/products/7", signedIn(), figured);
 
       await screen.findByText("SKU CHAI-1");
-      const tile = (label: string) =>
-        screen.getByText(label, { selector: "dt" }).closest("div")?.textContent;
-      expect(tile("Consigned")).toBe("Consigned2");
-      expect(tile("Committed")).toBe("Committed3");
-      expect(tile("Sold")).toBe("Sold8");
-      expect(tile("Shipped")).toBe("Shipped5");
-      expect(tile("On order")).toBe("On order12");
+      const figure = (label: string) =>
+        screen.getByText(label, { selector: "p" }).closest("div")?.textContent;
+      expect(figure("Consigned")).toBe("Consigned2");
+      expect(figure("Committed")).toBe("Committed3");
+      expect(figure("Sold")).toBe("Sold8");
+      expect(figure("Shipped")).toBe("Shipped5");
+      expect(figure("On order")).toBe("On order12");
       // What sold to each group shows to everyone, and what it earned does not.
       const retail = screen.getByText("Retail").closest("tr");
       expect(retail?.textContent).toBe("Retail5");
@@ -350,7 +350,7 @@ describe("ProductPage", () => {
       });
 
       await screen.findByText("Committed");
-      expect(screen.getByText("Available", { selector: "dt" })).toBeTruthy();
+      expect(screen.getByText("Available", { selector: "p" })).toBeTruthy();
       expect(screen.queryByText("On order")).toBeNull();
       expect(screen.queryByText("Made")).toBeNull();
     });

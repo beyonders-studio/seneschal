@@ -1,14 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  JobState,
-  type StoreLocationRead,
-  type StoreRead,
-  StoreState,
-} from "@/api/generated/hoard.schemas";
+import { JobState, type StoreRead, StoreState } from "@/api/generated/hoard.schemas";
 import { useListSettingsLocations } from "@/api/generated/settings/settings";
 import {
   getListStoresQueryKey,
@@ -33,20 +28,29 @@ import { Alert, AlertDescription } from "@/ui/alert";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { DataTable } from "@/ui/data-table";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { RelativeTime } from "@/ui/relative-time";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
+import { Separator } from "@/ui/separator";
 
-/** The community's connected stores: how each connection stands, and where
- *  each store's locations take their stock from. */
+/** The community's connected stores, one under another: how each connection
+ *  stands, and where each store's locations take their stock from. */
 export function StoresSection() {
   const { t } = useTranslation("stores");
   const stores = useListStores();
   return (
-    <SettingsSection id="stores" title={t("section.title")}>
-      <p className="text-sm text-muted-foreground">{t("section.description")}</p>
+    <SettingsSection
+      id="stores"
+      title={t("section.title")}
+      description={t("section.description")}
+      tables
+    >
       {stores.data?.length === 0 && <p className="text-sm">{t("section.empty")}</p>}
-      {stores.data?.map((store) => (
-        <StoreCard key={store.id} store={store} />
+      {stores.data?.map((store, index) => (
+        <Fragment key={store.id}>
+          {index > 0 && <Separator />}
+          <StoreCard store={store} />
+        </Fragment>
       ))}
     </SettingsSection>
   );
@@ -92,11 +96,11 @@ function StoreCard({ store }: { store: StoreRead }) {
   ].filter(Boolean);
 
   return (
-    <article aria-label={name(store)} className="flex flex-col gap-3 rounded-md border p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <article aria-label={name(store)} className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-medium">{name(store)}</h3>
+            <h3 className="font-semibold">{name(store)}</h3>
             <Badge variant={store.connected && synced ? "secondary" : "outline"}>
               {store.connected ? t(`section.states.${store.state}`) : t("section.notConnected")}
             </Badge>
@@ -146,8 +150,10 @@ function StoreCard({ store }: { store: StoreRead }) {
       )}
       {synced && (
         <>
-          <StoreLocations store={store} changes={changes} />
-          <DifferingFields store={store} changes={changes} />
+          <div className="grid items-start gap-6 canvas-lg:grid-cols-2">
+            <StoreLocations store={store} changes={changes} />
+            <DifferingFields store={store} changes={changes} />
+          </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="ghost" size="sm" onClick={() => setShowingFields(!showingFields)}>
               {showingFields ? t("section.hideFields") : t("section.showFields")}
@@ -208,44 +214,56 @@ function StoreLocations({ store, changes }: { store: StoreRead; changes: boolean
     },
   });
   const options = locations.map((location) => ({ id: location.id, name: locationName(location) }));
-  const sellsFrom = (held: StoreLocationRead) =>
-    options.find((option) => option.id === held.location_id)?.name ?? t("section.nothing");
+  const columns = useMemo<AppColumnDef<LocationRow>[]>(
+    () => [
+      {
+        id: "store",
+        header: () => t("section.storeLocation"),
+        cell: ({ row }) => row.original.name,
+      },
+      {
+        id: "sellsFrom",
+        header: () => t("section.sellsFrom"),
+        cell: ({ row }) => row.original.sellsFrom,
+      },
+    ],
+    [t]
+  );
 
   if (store.locations.length === 0)
     return <p className="text-sm text-muted-foreground">{t("section.noLocations")}</p>;
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("section.storeLocation")}</TableHead>
-          <TableHead>{t("section.sellsFrom")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {store.locations.map((held) => (
-          <TableRow key={held.id}>
-            <TableCell>{held.name ?? held.external_id}</TableCell>
-            <TableCell>
-              {changes ? (
-                <IdSelect
-                  value={held.location_id}
-                  options={options}
-                  none={t("section.nothing")}
-                  onChange={(locationId) =>
-                    map.mutate({
-                      storeId: store.id,
-                      storeLocationId: held.id,
-                      data: { location_id: locationId },
-                    })
-                  }
-                />
-              ) : (
-                sellsFrom(held)
-              )}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
+  // Each row carries its choice, drawn here, so a choice keeps its place in
+  // the table as the store is read again.
+  const rows: LocationRow[] = store.locations.map((held) => {
+    const name = held.name ?? held.external_id;
+    return {
+      id: held.id,
+      name,
+      sellsFrom: changes ? (
+        <IdSelect
+          aria-label={name}
+          value={held.location_id}
+          options={options}
+          none={t("section.nothing")}
+          onChange={(locationId) =>
+            map.mutate({
+              storeId: store.id,
+              storeLocationId: held.id,
+              data: { location_id: locationId },
+            })
+          }
+        />
+      ) : (
+        (options.find((option) => option.id === held.location_id)?.name ?? t("section.nothing"))
+      ),
+    };
+  });
+  return <DataTable columns={columns} data={rows} getRowId={(row) => String(row.id)} />;
+}
+
+/** A store location's row: its name, and where it sells stock from. */
+interface LocationRow {
+  id: number;
+  name: string;
+  sellsFrom: ReactNode;
 }

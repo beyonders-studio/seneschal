@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -33,7 +34,7 @@ const WARN_DAYS = [0, 7, 14, 30, 60, 90, 180, 365];
  *  in it takes, and how many days before its items' lots expire they are
  *  flagged. */
 export function CategoriesSection() {
-  const { t } = useTranslation("catalog");
+  const { t } = useTranslation(["catalog", "holds"]);
   const categories = useListSettingsCategories().data;
   const { typesOf } = useSettingsNames();
   const settings = useReadSettings().data;
@@ -54,78 +55,102 @@ export function CategoriesSection() {
             : t("items.warnDaysValue", { count: days }),
       })),
   ];
-  const detail = (category: SettingsCategoryRead) => (
-    <div className="flex flex-wrap justify-end gap-2">
-      <SettingChoice
-        label={t("holds:picking.label", { name: category.name })}
-        value={category.picking}
-        choices={Object.values(Picking).map((rule) => ({
-          value: rule,
-          label: t(`holds:picking.rules.${rule}`),
-        }))}
-        save={(picking) => updateSettingsCategory(category.id, { picking })}
-        queryKey={queryKey}
-        failed={(error) => errorMessage(error, t, "holds:picking.failed")}
-      />
-      <SettingChoice
-        label={t("holds:lotScan.label", { name: category.name })}
-        value={category.lot_scan}
-        choices={Object.values(LotScan).map((rule) => ({
-          value: rule,
-          label: t(`holds:lotScan.rules.${rule}`),
-        }))}
-        save={(lot_scan) => updateSettingsCategory(category.id, { lot_scan })}
-        queryKey={queryKey}
-        failed={(error) => errorMessage(error, t, "holds:lotScan.failed")}
-      />
-      <SettingChoice
-        label={t("settings.categories.defaultType", { name: category.name })}
-        value={category.default_type_id === null ? NO_TYPE : String(category.default_type_id)}
-        choices={[
-          { value: NO_TYPE, label: t("settings.categories.noDefaultType") },
-          ...typesOf(category.kind).map((type) => ({ value: String(type.id), label: type.name })),
-        ]}
-        save={(chosen) =>
-          updateSettingsCategory(category.id, {
-            default_type_id: chosen === NO_TYPE ? null : Number(chosen),
-          })
-        }
-        queryKey={queryKey}
-        failed={(error) => errorMessage(error, t, "settings.saveFailed")}
-      />
-      <SettingChoice
-        label={t("settings.categories.warnDays", { name: category.name })}
-        value={category.warn_days === null ? OWN_DAYS : String(category.warn_days)}
-        choices={warnChoices(category.warn_days)}
-        save={(chosen) =>
-          updateSettingsCategory(category.id, {
-            warn_days: chosen === OWN_DAYS ? null : Number(chosen),
-          })
-        }
-        queryKey={queryKey}
-        failed={(error) => errorMessage(error, t, "settings.saveFailed")}
-      />
-      {category.kind === CategoryKind.material && (
-        <SettingChoice
-          label={t("settings.categories.needsSds", { name: category.name })}
-          value={category.needs_sds ? "yes" : "no"}
-          choices={[
-            { value: "no", label: t("settings.categories.sdsNo") },
-            { value: "yes", label: t("settings.categories.sdsYes") },
-          ]}
-          save={(chosen) => updateSettingsCategory(category.id, { needs_sds: chosen === "yes" })}
-          queryKey={queryKey}
-          failed={(error) => errorMessage(error, t, "settings.saveFailed")}
-        />
-      )}
-    </div>
+  const picking = (category: SettingsCategoryRead) => (
+    <SettingChoice
+      label={t("holds:picking.label", { name: category.name })}
+      value={category.picking}
+      choices={Object.values(Picking).map((rule) => ({
+        value: rule,
+        label: t(`holds:picking.rules.${rule}`),
+      }))}
+      save={(rule) => updateSettingsCategory(category.id, { picking: rule })}
+      queryKey={queryKey}
+      failed={(error) => errorMessage(error, t, "holds:picking.failed")}
+    />
   );
+  const lotScan = (category: SettingsCategoryRead) => (
+    <SettingChoice
+      label={t("holds:lotScan.label", { name: category.name })}
+      value={category.lot_scan}
+      choices={Object.values(LotScan).map((rule) => ({
+        value: rule,
+        label: t(`holds:lotScan.rules.${rule}`),
+      }))}
+      save={(rule) => updateSettingsCategory(category.id, { lot_scan: rule })}
+      queryKey={queryKey}
+      failed={(error) => errorMessage(error, t, "holds:lotScan.failed")}
+    />
+  );
+  const defaultType = (category: SettingsCategoryRead) => (
+    <SettingChoice
+      label={t("settings.categories.defaultType", { name: category.name })}
+      value={category.default_type_id === null ? NO_TYPE : String(category.default_type_id)}
+      choices={[
+        { value: NO_TYPE, label: t("settings.categories.noDefaultType") },
+        ...typesOf(category.kind).map((type) => ({ value: String(type.id), label: type.name })),
+      ]}
+      save={(chosen) =>
+        updateSettingsCategory(category.id, {
+          default_type_id: chosen === NO_TYPE ? null : Number(chosen),
+        })
+      }
+      queryKey={queryKey}
+      failed={(error) => errorMessage(error, t, "settings.saveFailed")}
+    />
+  );
+  const warnDays = (category: SettingsCategoryRead) => (
+    <SettingChoice
+      label={t("settings.categories.warnDays", { name: category.name })}
+      value={category.warn_days === null ? OWN_DAYS : String(category.warn_days)}
+      choices={warnChoices(category.warn_days)}
+      save={(chosen) =>
+        updateSettingsCategory(category.id, {
+          warn_days: chosen === OWN_DAYS ? null : Number(chosen),
+        })
+      }
+      queryKey={queryKey}
+      failed={(error) => errorMessage(error, t, "settings.saveFailed")}
+    />
+  );
+  const needsSds = (category: SettingsCategoryRead) => (
+    <SettingChoice
+      label={t("settings.categories.needsSds", { name: category.name })}
+      value={category.needs_sds ? "yes" : "no"}
+      choices={[
+        { value: "no", label: t("settings.categories.sdsNo") },
+        { value: "yes", label: t("settings.categories.sdsYes") },
+      ]}
+      save={(chosen) => updateSettingsCategory(category.id, { needs_sds: chosen === "yes" })}
+      queryKey={queryKey}
+      failed={(error) => errorMessage(error, t, "settings.saveFailed")}
+    />
+  );
+  const column = (id: string, cell: (category: SettingsCategoryRead) => ReactNode) => ({
+    id,
+    header: t(`settings.categories.columns.${id}`),
+    cell,
+  });
+  const columns = (kind: CategoryKind) => [
+    column("picking", picking),
+    column("lotScan", lotScan),
+    column("defaultType", defaultType),
+    column("warnDays", warnDays),
+    ...(kind === CategoryKind.material ? [column("needsSds", needsSds)] : []),
+  ];
   return (
-    <SettingsSection id="categories" title={t("settings.categories.title")}>
-      <p className="text-sm text-muted-foreground">{t("holds:picking.hint")}</p>
-      <p className="text-sm text-muted-foreground">{t("holds:lotScan.hint")}</p>
-      <p className="text-sm text-muted-foreground">{t("settings.categories.typeHint")}</p>
-      <p className="text-sm text-muted-foreground">{t("settings.categories.warnHint")}</p>
+    <SettingsSection
+      id="categories"
+      title={t("settings.categories.title")}
+      description={
+        <div className="flex flex-col gap-1">
+          <p>{t("holds:picking.hint")}</p>
+          <p>{t("holds:lotScan.hint")}</p>
+          <p>{t("settings.categories.typeHint")}</p>
+          <p>{t("settings.categories.warnHint")}</p>
+        </div>
+      }
+      tables
+    >
       {kinds.map((kind) => (
         <div key={kind} className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">{t(`settings.categories.${kind}`)}</h3>
@@ -136,7 +161,7 @@ export function CategoriesSection() {
             add={(name) => createSettingsCategory({ kind, name })}
             rename={(category, name) => updateSettingsCategory(category.id, { name })}
             remove={(category) => deleteSettingsCategory(category.id)}
-            detail={detail}
+            columns={columns(kind)}
           />
         </div>
       ))}

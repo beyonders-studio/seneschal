@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Printer } from "lucide-react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { SdsEntryRead } from "@/api/generated/hoard.schemas";
@@ -11,9 +12,10 @@ import { useSettingsNames } from "@/features/settings/names";
 import { errorMessage } from "@/lib/errors";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
+import { DataTable } from "@/ui/data-table";
 import { formatDate } from "@/ui/lib/formatDate";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { StatusMessage } from "@/ui/status-message";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 /**
  * The safety data sheet binder: every material that needs a sheet or has one,
@@ -71,64 +73,73 @@ function BinderTable({ entries }: { entries: SdsEntryRead[] }) {
   const { t } = useTranslation("sds");
   const names = useSettingsNames();
   const quantity = useQuantity();
+  const columns = useMemo<AppColumnDef<SdsEntryRead>[]>(
+    () => [
+      {
+        id: "material",
+        header: () => t("binder.material"),
+        cell: ({ row }) => (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <Link
+              to="/stock/materials/$materialId"
+              params={{ materialId: String(row.original.material_id) }}
+              className="font-medium underline-offset-4 hover:underline"
+            >
+              {row.original.name}
+            </Link>
+            {row.original.missing && <SdsMissingBadge />}
+            {row.original.old && <Badge variant="outline">{t("old")}</Badge>}
+          </span>
+        ),
+      },
+      {
+        id: "category",
+        header: () => t("binder.category"),
+        cell: ({ row }) => names.category(row.original.category_id),
+      },
+      {
+        id: "sheets",
+        header: () => t("binder.sheets"),
+        cell: ({ row }) =>
+          row.original.sheets.length === 0 ? (
+            <span className="text-muted-foreground">{t("binder.none")}</span>
+          ) : (
+            <ul className="flex flex-col gap-0.5">
+              {row.original.sheets.map((sheet) => (
+                <li key={sheet.id}>
+                  {sheet.name ?? t("binder.unnamed")}
+                  <span className="text-muted-foreground">
+                    {" · "}
+                    {sheet.revised_on
+                      ? t("revised", { date: formatDate(sheet.revised_on) })
+                      : t("undated")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ),
+      },
+      {
+        id: "on_hand",
+        header: () => <div className="text-right">{t("binder.onHand")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right whitespace-nowrap tabular-nums">
+            {[quantity(row.original.on_hand), names.unit(row.original.tracking_unit_id)]
+              .filter(Boolean)
+              .join(" ")}
+          </div>
+        ),
+      },
+      {
+        id: "stocked_at",
+        header: () => t("binder.stockedAt"),
+        cell: ({ row }) =>
+          row.original.stocked_at.map((id) => names.location(id)).join(", ") || "—",
+      },
+    ],
+    [t, names, quantity]
+  );
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("binder.material")}</TableHead>
-          <TableHead>{t("binder.category")}</TableHead>
-          <TableHead>{t("binder.sheets")}</TableHead>
-          <TableHead className="text-right">{t("binder.onHand")}</TableHead>
-          <TableHead>{t("binder.stockedAt")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {entries.map((entry) => (
-          <TableRow key={entry.material_id}>
-            <TableCell>
-              <span className="inline-flex flex-wrap items-center gap-2">
-                <Link
-                  to="/stock/materials/$materialId"
-                  params={{ materialId: String(entry.material_id) }}
-                  className="font-medium underline-offset-4 hover:underline"
-                >
-                  {entry.name}
-                </Link>
-                {entry.missing && <SdsMissingBadge />}
-                {entry.old && <Badge variant="outline">{t("old")}</Badge>}
-              </span>
-            </TableCell>
-            <TableCell>{names.category(entry.category_id)}</TableCell>
-            <TableCell>
-              {entry.sheets.length === 0 ? (
-                <span className="text-muted-foreground">{t("binder.none")}</span>
-              ) : (
-                <ul className="flex flex-col gap-0.5">
-                  {entry.sheets.map((sheet) => (
-                    <li key={sheet.id}>
-                      {sheet.name ?? t("binder.unnamed")}
-                      <span className="text-muted-foreground">
-                        {" · "}
-                        {sheet.revised_on
-                          ? t("revised", { date: formatDate(sheet.revised_on) })
-                          : t("undated")}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {[quantity(entry.on_hand), names.unit(entry.tracking_unit_id)]
-                .filter(Boolean)
-                .join(" ")}
-            </TableCell>
-            <TableCell>
-              {entry.stocked_at.map((id) => names.location(id)).join(", ") || "—"}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable columns={columns} data={entries} getRowId={(entry) => String(entry.material_id)} />
   );
 }

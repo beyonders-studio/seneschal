@@ -13,7 +13,7 @@ const WAITING = {
 
 describe("TrackingSection", () => {
   it("shows what is tracked and what waits, without sending it for a member", async () => {
-    await openSignedIn("/settings", signedIn({ page: "settings" }), {
+    await openSignedIn("/settings/connections", signedIn({ page: "settings" }), {
       "GET /api/v1/tracking": { status: 200, data: WAITING },
     });
 
@@ -25,13 +25,17 @@ describe("TrackingSection", () => {
   });
 
   it("lets an admin send the waiting events now", async () => {
-    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
-      "GET /api/v1/tracking": { status: 200, data: WAITING },
-      "POST /api/v1/tracking/send": {
-        status: 200,
-        data: { ...WAITING, waiting: 0, failing: 0, retry_at: null },
-      },
-    });
+    const asked = await openSignedIn(
+      "/settings/connections",
+      signedIn({ page: "settings", admin: true }),
+      {
+        "GET /api/v1/tracking": { status: 200, data: WAITING },
+        "POST /api/v1/tracking/send": {
+          status: 200,
+          data: { ...WAITING, waiting: 0, failing: 0, retry_at: null },
+        },
+      }
+    );
 
     fireEvent.click(await screen.findByRole("button", { name: "Send now" }));
 

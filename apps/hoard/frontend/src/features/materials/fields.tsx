@@ -10,7 +10,14 @@ import {
   OwnDeclaration,
 } from "@/features/declarations/DeclarationsPanel";
 import { DocumentsSection } from "@/features/documents/DocumentsSection";
-import { builtin, type HoardKind, shapeSpecs, typeField, without } from "@/features/fields/records";
+import {
+  builtin,
+  type HoardKind,
+  shapeSpecs,
+  tabbed,
+  typeField,
+  without,
+} from "@/features/fields/records";
 import { isLow, useQuantity } from "@/features/items/format";
 import {
   AdjustmentsHistory,
@@ -46,8 +53,13 @@ const OnHand = ({ item }: Shown) => {
 
 const LowStockLimit = ({ item }: Shown) => {
   const quantity = useQuantity();
+  const unit = useSettingsNames().unit(item.tracking_unit_id);
   return (
-    item.low_stock_limit && <span className="tabular-nums">{quantity(item.low_stock_limit)}</span>
+    item.low_stock_limit && (
+      <span className="tabular-nums">
+        {quantity(item.low_stock_limit)} {unit}
+      </span>
+    )
   );
 };
 
@@ -145,8 +157,34 @@ const own = (id: Own, label: string) =>
     ({ item }) => <OwnDeclaration of="material" id={item.id} own={id} />
   );
 
+/** What changed a material's stock, each a field of its page, and all of
+ *  them as the tabs of its history. */
+const HISTORY = [
+  builtin<MaterialDetail>(
+    "runs",
+    "catalog:history.runs",
+    (material) => material.id,
+    ({ item }) => <RunsHistory itemId={item.id} />
+  ),
+  builtin<MaterialDetail>(
+    "adjustments",
+    "catalog:history.adjustments",
+    (material) => material.id,
+    ({ item }) => <AdjustmentsHistory itemId={item.id} />
+  ),
+  builtin<MaterialDetail>(
+    "stocktakes",
+    "catalog:history.stocktakes",
+    (material) => material.id,
+    ({ item }) => <StocktakesHistory itemId={item.id} />
+  ),
+];
+
 /** A material's page as the Ingredient shape draws it: everything a material
- *  has, which every shape knows. */
+ *  has, which every shape knows. Its figures and facts lead, in rows; the
+ *  main column holds its tables of stock and what changed it, and the side
+ *  what is short: its picture, what it declares, its usage and documents.
+ *  On one column the two interleave by `order`. */
 const INGREDIENT = {
   header: [],
   main: [
@@ -155,44 +193,50 @@ const INGREDIENT = {
       children: [
         "on_hand",
         "on_order",
-        "last_stocktake",
+        "average_cost",
         "low_stock_limit",
-        "warn_days",
-        "open_days",
-        "sku",
-        "gtin",
+        "last_stocktake",
         "category",
         "type",
+        "sku",
+        "gtin",
+        "supplier",
+        "supplier_code",
         "tracking_unit",
         "purchase_unit",
         "unit_weight",
-        "ingredient_name",
-        "allergens",
-        "fragrance_allergens",
-        "supplier",
-        "supplier_code",
-        "average_cost",
+        "warn_days",
+        "open_days",
       ].map(field),
     }),
-    at(3, field("picture")),
-    at(4, field("notes")),
-    at(5, field("stock")),
-    at(6, field("lots")),
-    at(7, field("usage")),
-    at(8, field("used_in")),
-    at(9, field("declarations")),
-    at(10, field("runs")),
-    at(11, field("adjustments")),
-    at(12, field("stocktakes")),
-    at(13, field("documents")),
-    at(14, { type: "byline" }),
+    at(3, field("stock")),
+    at(3, field("lots")),
+    at(5, field("history")),
+    at(7, { type: "byline" }),
   ],
-  side: [at(2, { type: "section", children: [{ type: "properties" }] })],
+  side: [
+    at(2, field("picture")),
+    at(2, {
+      type: "section",
+      children: ["ingredient_name", "allergens", "fragrance_allergens"].map(field),
+    }),
+    at(2, field("notes")),
+    at(4, field("usage")),
+    at(4, field("used_in")),
+    at(6, field("declarations")),
+    at(6, { type: "section", children: [{ type: "properties" }] }),
+    at(6, field("documents")),
+  ],
 };
 
-/** What a material's page may show besides: its safety data sheets, which a
- *  Chemical shows first and the layout editor offers every shape. */
-const KNOWN = { ...INGREDIENT, main: [...INGREDIENT.main, at(15, field("sds"))] };
+/** What a material's page may show besides, which the layout editor offers
+ *  every shape: each part of its history on its own, and its safety data
+ *  sheets, which a Chemical shows first. */
+const KNOWN = {
+  ...INGREDIENT,
+  main: [...INGREDIENT.main, ...HISTORY.map(({ id }) => at(5, field(id)))],
+  side: [...INGREDIENT.side, at(6, field("sds"))],
+};
 
 /** What an ingredient declares, which a Packaging or a Chemical leaves out. */
 const DECLARED = [
@@ -228,14 +272,20 @@ export const MATERIALS: HoardKind<MaterialRead, MaterialDetail> = {
       requireable: false,
       value: (material) => material.name,
     },
-    builtin(
-      "thumbnail",
-      "catalog:items.thumbnail",
-      (material) => material.picture_id,
-      ({ item }) => (
-        <Thumbnail path={item.picture_id === null ? null : pictureUrl(item.id, item.picture_id)} />
-      )
-    ),
+    // A picture says what it is: its column is named to a screen reader only.
+    {
+      ...builtin(
+        "thumbnail",
+        "catalog:items.thumbnail",
+        (material) => material.picture_id,
+        ({ item }) => (
+          <Thumbnail
+            path={item.picture_id === null ? null : pictureUrl(item.id, item.picture_id)}
+          />
+        )
+      ),
+      plain: true,
+    },
     builtin(
       "status",
       "catalog:items.status",
@@ -339,24 +389,8 @@ export const MATERIALS: HoardKind<MaterialRead, MaterialDetail> = {
       (material) => material.id,
       ({ item }) => <UsedInTable usedIn={item.used_in} />
     ),
-    builtin(
-      "runs",
-      "catalog:history.runs",
-      (material) => material.id,
-      ({ item }) => <RunsHistory itemId={item.id} />
-    ),
-    builtin(
-      "adjustments",
-      "catalog:history.adjustments",
-      (material) => material.id,
-      ({ item }) => <AdjustmentsHistory itemId={item.id} />
-    ),
-    builtin(
-      "stocktakes",
-      "catalog:history.stocktakes",
-      (material) => material.id,
-      ({ item }) => <StocktakesHistory itemId={item.id} />
-    ),
+    ...HISTORY,
+    tabbed("history", "catalog:history.title", HISTORY),
     builtin(
       "declarations",
       "declarations:panel.title",

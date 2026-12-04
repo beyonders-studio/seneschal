@@ -3,7 +3,7 @@ import { ScanButton, useScanTarget } from "@seneschal/app/scan";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { CircleCheck, Pencil, Play, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { getListAdjustmentsQueryKey } from "@/api/generated/adjustments/adjustments";
@@ -19,13 +19,13 @@ import {
   useUpdateRunLine,
 } from "@/api/generated/runs/runs";
 import { scanCode } from "@/api/generated/scans/scans";
+import { RecordColumns } from "@/components/RecordColumns";
 import { toast } from "@/components/Toaster";
 import { today, useMovementLabels } from "@/features/adjustments/labels";
 import { DocumentsSection } from "@/features/documents/DocumentsSection";
 import { ItemFacts } from "@/features/items/ItemHeader";
 import { StatusBadge } from "@/features/items/ItemList";
 import { pictureUrl } from "@/features/items/ItemPicture";
-import { Tile } from "@/features/products/glance";
 import { RunDialog } from "@/features/runs/RunDialog";
 import { RunBadges } from "@/features/runs/RunsPage";
 import { useSettingsNames } from "@/features/settings/names";
@@ -38,6 +38,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/ui/alert";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { DataTable } from "@/ui/data-table";
 import {
   Dialog,
   DialogBody,
@@ -48,9 +49,10 @@ import {
 } from "@/ui/dialog";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
+import { ReadField } from "@/ui/layouts/editing";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { StatusMessage } from "@/ui/status-message";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 /** The lot choice that leaves a line to have one assumed. */
 const ASSUMED = "assumed";
@@ -75,6 +77,31 @@ export function RunPage({ runId }: { runId: number }) {
   return <Run run={run.data} />;
 }
 
+/** Keeps the run read as `next`, and refreshes what it changes elsewhere. */
+function useSaved() {
+  const queries = useQueryClient();
+  return (next: RunRead) => {
+    queries.setQueryData(getReadRunQueryKey(next.id), next);
+    void queries.invalidateQueries({ queryKey: getListRunsQueryKey() });
+    void queries.invalidateQueries({ queryKey: getListAdjustmentsQueryKey() });
+  };
+}
+
+/** Sends a change to the run and keeps what it answers; whether it did. */
+function useChange() {
+  const { t } = useTranslation("production");
+  const saved = useSaved();
+  return async (making: Promise<RunRead>) => {
+    try {
+      saved(await making);
+      return true;
+    } catch (error) {
+      toast.error(errorMessage(error, t, "runs.saveFailed"));
+      return false;
+    }
+  };
+}
+
 function Run({ run }: { run: RunRead }) {
   const { t } = useTranslation("production");
   const queries = useQueryClient();
@@ -83,7 +110,6 @@ function Run({ run }: { run: RunRead }) {
   const seesCosts = useSeesCosts();
   const money = useMoney();
   const { date, location, item, quantity } = useMovementLabels();
-  const { unit } = useSettingsNames();
   const memberName = useMemberNames([run.assignee_ref, run.created_by]);
   const [editing, setEditing] = useState(false);
   const [completing, setCompleting] = useState(false);
@@ -93,14 +119,10 @@ function Run({ run }: { run: RunRead }) {
   const reopen = useReopenRun();
   const remove = useDeleteProductionRun();
   const updateLine = useUpdateRunLine();
+  const saved = useSaved();
+  const change = useChange();
   const completed = run.status === "completed";
-  const costed = seesCosts && completed;
 
-  const saved = (next: RunRead) => {
-    queries.setQueryData(getReadRunQueryKey(next.id), next);
-    void queries.invalidateQueries({ queryKey: getListRunsQueryKey() });
-    void queries.invalidateQueries({ queryKey: getListAdjustmentsQueryKey() });
-  };
   /** Set the lot a scanned label names on the input line of its item. */
   const scanInput = async (text: string) => {
     let read: Awaited<ReturnType<typeof scanCode>>;
@@ -133,28 +155,15 @@ function Run({ run }: { run: RunRead }) {
 
   useScanTarget(!completed && !read_only ? (text) => void scanInput(text) : null);
 
-  const change = async (making: Promise<RunRead>) => {
-    try {
-      saved(await making);
-      return true;
-    } catch (error) {
-      toast.error(errorMessage(error, t, "runs.saveFailed"));
-      return false;
-    }
-  };
-  const lotName = (lot: RunLot) =>
-    lot.expires_on
-      ? t("runs.lines.lotExpires", {
-          number: lot.number,
-          date: date(lot.expires_on),
-          balance: quantity(lot.balance),
-        })
-      : t("runs.lines.lotOption", { number: lot.number, balance: quantity(lot.balance) });
-
-  const costFacts: [string, ReactNode][] = costed
-    ? [[t("runs.unitCost"), run.unit_cost && money(run.unit_cost, { exact: true })]]
-    : [];
   const unknown = (text: string) => <span className="text-muted-foreground">{text}</span>;
+  const costs: [string, ReactNode][] = [
+    [
+      t("runs.labourCost"),
+      run.labour_cost ? money(run.labour_cost) : unknown(t("runs.figures.noLabour")),
+    ],
+    [t("runs.cost"), completed ? money(run.cost ?? "0") : unknown(t("runs.figures.notMade"))],
+    [t("runs.unitCost"), completed && run.unit_cost && money(run.unit_cost, { exact: true })],
+  ];
 
   return (
     <section className="flex flex-col gap-4">
@@ -230,32 +239,21 @@ function Run({ run }: { run: RunRead }) {
         </Alert>
       )}
 
-      <dl className="grid grid-cols-fill-32/5 gap-3">
-        <Tile label={t("runs.statusLabel")}>
-          <RunBadges run={run} />
-        </Tile>
-        <Tile label={t("runs.actual")}>
-          {run.actual_quantity ? quantity(run.actual_quantity) : unknown(t("runs.figures.notMade"))}
-        </Tile>
-        <Tile label={t("runs.planned")}>
-          {run.planned_quantity
-            ? quantity(run.planned_quantity)
-            : unknown(t("runs.figures.unknown"))}
-        </Tile>
-        {seesCosts && (
-          <>
-            <Tile label={t("runs.labourCost")}>
-              {run.labour_cost ? money(run.labour_cost) : unknown(t("runs.figures.noLabour"))}
-            </Tile>
-            <Tile label={t("runs.cost")}>
-              {completed ? money(run.cost ?? "0") : unknown(t("runs.figures.notMade"))}
-            </Tile>
-          </>
-        )}
-      </dl>
-
       <ItemFacts
         facts={[
+          [t("runs.statusLabel"), <RunBadges key="status" run={run} />],
+          [
+            t("runs.actual"),
+            run.actual_quantity
+              ? quantity(run.actual_quantity)
+              : unknown(t("runs.figures.notMade")),
+          ],
+          [
+            t("runs.planned"),
+            run.planned_quantity
+              ? quantity(run.planned_quantity)
+              : unknown(t("runs.figures.unknown")),
+          ],
           [t("runs.batches"), quantity(run.planned_batches)],
           [t("hoard:common.location"), location(run.location_id)],
           [t("runs.assignee"), run.assignee_ref && memberName(run.assignee_ref)],
@@ -265,132 +263,47 @@ function Run({ run }: { run: RunRead }) {
           [t("runs.expires"), run.expires_on && date(run.expires_on)],
           [t("runs.outputLot"), run.output_lot?.number],
           [t("runs.labour"), run.labour_minutes?.toString()],
-          ...costFacts,
         ]}
       />
 
-      {!completed && !read_only && run.lines.length > 0 && (
-        <div className="flex justify-end">
-          <ScanButton size="sm" label={t("runs.scanLot")} onScan={(text) => void scanInput(text)} />
-        </div>
-      )}
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("runs.lines.item")}</TableHead>
-            <TableHead>{t("hoard:common.sku")}</TableHead>
-            <TableHead className="text-right">{t("hoard:common.quantity")}</TableHead>
-            <TableHead>{t("runs.lines.lot")}</TableHead>
-            {costed && (
-              <>
-                <TableHead className="text-right">{t("hoard:common.unitCost")}</TableHead>
-                <TableHead className="text-right">{t("hoard:common.cost")}</TableHead>
-              </>
-            )}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {run.lines.map((line) => (
-            <TableRow key={line.id}>
-              <TableCell>
-                <span className="inline-flex items-center gap-2">
-                  {line.picture_id !== null && (
-                    <FileImage
-                      path={pictureUrl(line.item.id, line.picture_id)}
-                      alt=""
-                      className="size-10 rounded object-cover"
-                    />
-                  )}
-                  {item(line.item)}
-                  <StatusBadge status={line.item.archived ? "archived" : "active"} />
-                </span>
-              </TableCell>
-              <TableCell>{line.sku}</TableCell>
-              <TableCell className="text-right">
-                <span className="inline-flex items-center gap-2 tabular-nums">
-                  {line.short && (
-                    <Badge variant="warning">
-                      {t("runs.lines.short", { quantity: quantity(line.short) })}
-                    </Badge>
-                  )}
-                  {quantity(line.quantity)} {unit(line.unit_id)}
-                </span>
-              </TableCell>
-              <TableCell>
-                {completed || read_only ? (
-                  <LotShown line={line} name={lotName} />
-                ) : (
-                  <Select
-                    value={line.lot ? String(line.lot.id) : ASSUMED}
-                    onValueChange={(next) =>
-                      void change(
-                        updateLine.mutateAsync({
-                          runId: run.id,
-                          lineId: line.id,
-                          data: { lot_id: next === ASSUMED ? null : Number(next) },
-                        })
-                      )
-                    }
-                  >
-                    <SelectTrigger aria-label={t("runs.lines.lot")} className="min-w-48">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={ASSUMED}>{t("runs.lines.assumeLot")}</SelectItem>
-                      {[
-                        ...line.lots,
-                        ...(line.lot && !line.lots.some((lot) => lot.id === line.lot?.id)
-                          ? [line.lot]
-                          : []),
-                      ].map((lot) => (
-                        <SelectItem key={lot.id} value={String(lot.id)}>
-                          {lotName(lot)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              </TableCell>
-              {costed && (
-                <>
-                  <TableCell className="text-right">
-                    {line.unit_cost &&
-                      (line.unit_id === null
-                        ? money(line.unit_cost, { exact: true })
-                        : t("runs.lines.perUnit", {
-                            cost: money(line.unit_cost, { exact: true }),
-                            unit: unit(line.unit_id),
-                          }))}
-                  </TableCell>
-                  <TableCell className="text-right">{line.cost && money(line.cost)}</TableCell>
-                </>
+      <RecordColumns
+        main={
+          <>
+            <div className="flex flex-col gap-2">
+              {!completed && !read_only && run.lines.length > 0 && (
+                <div className="flex justify-end">
+                  <ScanButton
+                    size="sm"
+                    label={t("runs.scanLot")}
+                    onScan={(text) => void scanInput(text)}
+                  />
+                </div>
               )}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {run.lines.length === 0 && (
-        <p className="text-sm text-muted-foreground">{t("runs.lines.empty")}</p>
-      )}
-
-      {(run.notes || run.recipe_notes) && (
-        <div className="grid grid-cols-pair gap-4">
-          {run.notes && <Notes title={t("hoard:common.notes")}>{run.notes}</Notes>}
-          {run.recipe_notes && <Notes title={t("runs.method")}>{run.recipe_notes}</Notes>}
-        </div>
-      )}
-
-      {completed && (
-        <section className="flex flex-col gap-2">
-          <h3 className="text-lg font-semibold tracking-tight">{t("runs.shipped.title")}</h3>
-          <ShippedTable shipped={run.shipped} />
-        </section>
-      )}
-
-      <section className="flex flex-col gap-2">
-        <h3 className="text-lg font-semibold tracking-tight">{t("documents:section.title")}</h3>
-        <DocumentsSection of="run" id={run.id} />
-      </section>
+              {run.lines.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("runs.lines.empty")}</p>
+              ) : (
+                <LinesTable run={run} />
+              )}
+            </div>
+            {completed && (
+              <section className="flex flex-col gap-2">
+                <h3 className="text-lg font-semibold tracking-tight">{t("runs.shipped.title")}</h3>
+                <ShippedTable shipped={run.shipped} />
+              </section>
+            )}
+          </>
+        }
+        side={
+          <>
+            {seesCosts && <ItemFacts facts={costs} />}
+            {run.notes && <Notes title={t("hoard:common.notes")}>{run.notes}</Notes>}
+            {run.recipe_notes && <Notes title={t("runs.method")}>{run.recipe_notes}</Notes>}
+            <ReadField label={t("documents:section.title")}>
+              <DocumentsSection of="run" id={run.id} />
+            </ReadField>
+          </>
+        }
+      />
 
       <RunDialog open={editing} onOpenChange={setEditing} run={run} />
       <CompleteDialog
@@ -437,15 +350,188 @@ function Run({ run }: { run: RunRead }) {
   );
 }
 
-/** Notes under their title, as they were written. */
+/** Notes under their label, as they were written. */
 function Notes({ title, children }: { title: string; children: string }) {
   return (
-    <div className="flex flex-col gap-1">
-      <h3 className="text-sm font-medium">{title}</h3>
+    <ReadField label={title}>
       <p className="text-sm whitespace-pre-wrap">{children}</p>
-    </div>
+    </ReadField>
   );
 }
+
+/** A line of a run as its table shows it: the line, and its words. */
+type LineRow = {
+  line: RunLineRead;
+  item: string;
+  quantity: string;
+  short: string | null;
+  unitCost: string | null;
+  cost: string | null;
+};
+
+/** What a run consumes: each line's item, SKU and quantity, and the lot it
+ *  draws, which can be chosen until the run completes; and, once it is
+ *  complete, to a member who sees costs, what each line cost. */
+function LinesTable({ run }: { run: RunRead }) {
+  const { t } = useTranslation("production");
+  const { read_only } = useSession();
+  const seesCosts = useSeesCosts();
+  const money = useMoney();
+  const { item, quantity } = useMovementLabels();
+  const { unit } = useSettingsNames();
+  const completed = run.status === "completed";
+  const costed = seesCosts && completed;
+  const choosing = !completed && !read_only;
+  const runId = run.id;
+  const rows = run.lines.map(
+    (line): LineRow => ({
+      line,
+      item: item(line.item),
+      quantity: [quantity(line.quantity), unit(line.unit_id)].filter(Boolean).join(" "),
+      short: line.short ? t("runs.lines.short", { quantity: quantity(line.short) }) : null,
+      unitCost: !line.unit_cost
+        ? null
+        : line.unit_id === null
+          ? money(line.unit_cost, { exact: true })
+          : t("runs.lines.perUnit", {
+              cost: money(line.unit_cost, { exact: true }),
+              unit: unit(line.unit_id),
+            }),
+      cost: line.cost ? money(line.cost) : null,
+    })
+  );
+  const columns = useMemo<AppColumnDef<LineRow>[]>(
+    () => [
+      {
+        id: "item",
+        header: () => t("runs.lines.item"),
+        cell: ({ row }) => {
+          const { line } = row.original;
+          return (
+            <span className="inline-flex items-center gap-2">
+              {line.picture_id !== null && (
+                <FileImage
+                  path={pictureUrl(line.item.id, line.picture_id)}
+                  alt=""
+                  className="size-10 rounded object-cover"
+                />
+              )}
+              {row.original.item}
+              <StatusBadge status={line.item.archived ? "archived" : "active"} />
+            </span>
+          );
+        },
+      },
+      {
+        id: "sku",
+        header: () => t("hoard:common.sku"),
+        cell: ({ row }) => row.original.line.sku,
+      },
+      {
+        id: "quantity",
+        header: () => <div className="text-right">{t("hoard:common.quantity")}</div>,
+        cell: ({ row }) => (
+          <div className="flex items-center justify-end gap-2 tabular-nums">
+            {row.original.short && <Badge variant="warning">{row.original.short}</Badge>}
+            {row.original.quantity}
+          </div>
+        ),
+      },
+      {
+        id: "lot",
+        header: () => t("runs.lines.lot"),
+        cell: ({ row }) =>
+          choosing ? (
+            <LotChoice runId={runId} line={row.original.line} />
+          ) : (
+            <LotShown line={row.original.line} />
+          ),
+      },
+      ...(costed
+        ? [
+            {
+              id: "unitCost",
+              header: () => <div className="text-right">{t("hoard:common.unitCost")}</div>,
+              cell: ({ row }) => (
+                <div className="text-right tabular-nums">{row.original.unitCost}</div>
+              ),
+            } satisfies AppColumnDef<LineRow>,
+            {
+              id: "cost",
+              header: () => <div className="text-right">{t("hoard:common.cost")}</div>,
+              cell: ({ row }) => <div className="text-right tabular-nums">{row.original.cost}</div>,
+            } satisfies AppColumnDef<LineRow>,
+          ]
+        : []),
+    ],
+    [t, costed, choosing, runId]
+  );
+  return <DataTable columns={columns} data={rows} getRowId={(row) => String(row.line.id)} />;
+}
+
+/** How a lot is named where one is chosen: its number, when it expires and
+ *  what is left of it. */
+function useLotName() {
+  const { t } = useTranslation("production");
+  const { date, quantity } = useMovementLabels();
+  return (lot: RunLot) =>
+    lot.expires_on
+      ? t("runs.lines.lotExpires", {
+          number: lot.number,
+          date: date(lot.expires_on),
+          balance: quantity(lot.balance),
+        })
+      : t("runs.lines.lotOption", { number: lot.number, balance: quantity(lot.balance) });
+}
+
+/** The lot a line will consume, chosen among those that hold its item, or
+ *  left for Hoard to assume when the run completes. */
+function LotChoice({ runId, line }: { runId: number; line: RunLineRead }) {
+  const { t } = useTranslation("production");
+  const name = useLotName();
+  const change = useChange();
+  const updateLine = useUpdateRunLine();
+  return (
+    <Select
+      value={line.lot ? String(line.lot.id) : ASSUMED}
+      onValueChange={(next) =>
+        void change(
+          updateLine.mutateAsync({
+            runId,
+            lineId: line.id,
+            data: { lot_id: next === ASSUMED ? null : Number(next) },
+          })
+        )
+      }
+    >
+      <SelectTrigger aria-label={t("runs.lines.lot")} className="min-w-48">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ASSUMED}>{t("runs.lines.assumeLot")}</SelectItem>
+        {[
+          ...line.lots,
+          ...(line.lot && !line.lots.some((lot) => lot.id === line.lot?.id) ? [line.lot] : []),
+        ].map((lot) => (
+          <SelectItem key={lot.id} value={String(lot.id)}>
+            {name(lot)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** A shipment of what a run made as its table shows it: the row, and its
+ *  words. */
+type ShippedRow = {
+  shipped: RunShipped;
+  orderedOn: string;
+  shippedOn: string;
+  item: string;
+  quantity: string;
+  total: string | null;
+};
 
 /** What orders shipped of what a run made, each opening its order: when it
  *  was ordered and shipped, the store's number for its customer, what it
@@ -456,61 +542,91 @@ function ShippedTable({ shipped }: { shipped: RunShipped[] }) {
   const seesCosts = useSeesCosts();
   const money = useMoney();
   const { date, item, quantity } = useMovementLabels();
+  const rows = shipped.map(
+    (row): ShippedRow => ({
+      shipped: row,
+      orderedOn: date(row.ordered_on),
+      shippedOn: date(row.shipped_on),
+      item: item(row.item),
+      quantity: quantity(row.quantity),
+      total: row.total ? money(row.total) : null,
+    })
+  );
+  const columns = useMemo<AppColumnDef<ShippedRow>[]>(
+    () => [
+      {
+        id: "order",
+        header: () => t("runs.shipped.order"),
+        cell: ({ row }) => {
+          const { order, store_customer } = row.original.shipped;
+          return (
+            <span className="inline-flex flex-wrap items-center gap-2">
+              <Link
+                to="/orders/$orderId"
+                params={{ orderId: String(order.id) }}
+                className="font-medium underline-offset-4 hover:underline"
+              >
+                {order.code}
+              </Link>
+              {store_customer && (
+                <span className="text-muted-foreground">
+                  {t("orders:order.storeCustomer", { number: store_customer })}
+                </span>
+              )}
+            </span>
+          );
+        },
+      },
+      {
+        id: "orderedOn",
+        header: () => t("runs.shipped.orderedOn"),
+        cell: ({ row }) => row.original.orderedOn,
+      },
+      {
+        id: "shippedOn",
+        header: () => t("runs.shipped.shippedOn"),
+        cell: ({ row }) => row.original.shippedOn,
+      },
+      {
+        id: "item",
+        header: () => t("runs.shipped.item"),
+        cell: ({ row }) => row.original.item,
+      },
+      {
+        id: "quantity",
+        header: () => <div className="text-right">{t("hoard:common.quantity")}</div>,
+        cell: ({ row }) => (
+          <div className="flex items-center justify-end gap-2 tabular-nums">
+            {row.original.shipped.assumed && (
+              <Badge variant="secondary">{t("runs.lines.assumed")}</Badge>
+            )}
+            {row.original.quantity}
+          </div>
+        ),
+      },
+      ...(seesCosts
+        ? [
+            {
+              id: "total",
+              header: () => <div className="text-right">{t("hoard:common.total")}</div>,
+              cell: ({ row }) => (
+                <div className="text-right tabular-nums">{row.original.total}</div>
+              ),
+            } satisfies AppColumnDef<ShippedRow>,
+          ]
+        : []),
+    ],
+    [t, seesCosts]
+  );
   if (shipped.length === 0)
     return <p className="text-sm text-muted-foreground">{t("runs.shipped.empty")}</p>;
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("runs.shipped.order")}</TableHead>
-          <TableHead>{t("runs.shipped.orderedOn")}</TableHead>
-          <TableHead>{t("runs.shipped.shippedOn")}</TableHead>
-          <TableHead>{t("runs.shipped.item")}</TableHead>
-          <TableHead className="text-right">{t("hoard:common.quantity")}</TableHead>
-          {seesCosts && <TableHead className="text-right">{t("hoard:common.total")}</TableHead>}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {shipped.map((row) => (
-          <TableRow key={row.id}>
-            <TableCell>
-              <span className="inline-flex flex-wrap items-center gap-2">
-                <Link
-                  to="/orders/$orderId"
-                  params={{ orderId: String(row.order.id) }}
-                  className="font-medium underline-offset-4 hover:underline"
-                >
-                  {row.order.code}
-                </Link>
-                {row.store_customer && (
-                  <span className="text-muted-foreground">
-                    {t("orders:order.storeCustomer", { number: row.store_customer })}
-                  </span>
-                )}
-              </span>
-            </TableCell>
-            <TableCell>{date(row.ordered_on)}</TableCell>
-            <TableCell>{date(row.shipped_on)}</TableCell>
-            <TableCell>{item(row.item)}</TableCell>
-            <TableCell className="text-right">
-              <span className="inline-flex items-center gap-2 tabular-nums">
-                {row.assumed && <Badge variant="secondary">{t("runs.lines.assumed")}</Badge>}
-                {quantity(row.quantity)}
-              </span>
-            </TableCell>
-            {seesCosts && (
-              <TableCell className="text-right">{row.total && money(row.total)}</TableCell>
-            )}
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
+  return <DataTable columns={columns} data={rows} getRowId={(row) => String(row.shipped.id)} />;
 }
 
 /** The lot a line consumes, and whether Hoard assumed it. */
-function LotShown({ line, name }: { line: RunLineRead; name: (lot: RunLot) => string }) {
+function LotShown({ line }: { line: RunLineRead }) {
   const { t } = useTranslation("production");
+  const name = useLotName();
   if (!line.lot) return <span className="text-muted-foreground">{t("runs.lines.assumeLot")}</span>;
   return (
     <span className="inline-flex flex-wrap items-center gap-2">

@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Channel } from "@/api/generated/hoard.schemas";
@@ -9,7 +10,10 @@ export function useStoreName(): (store: {
   shop_domain?: string | null;
 }) => string {
   const { t } = useTranslation("stores");
-  return (store) => store.account_label || store.shop_domain || t(`channels.${store.channel}`);
+  return useCallback(
+    (store) => store.account_label || store.shop_domain || t(`channels.${store.channel}`),
+    [t]
+  );
 }
 
 /** A reason a store or a push keeps, `CODE` or `CODE: detail`, in the reader's
@@ -17,13 +21,16 @@ export function useStoreName(): (store: {
  *  for reads as it is kept. */
 export function useStoreReason(): (kept: string) => string {
   const { t } = useTranslation("stores");
-  return (kept) => {
-    const [code, ...rest] = kept.split(": ");
-    const detail = rest.join(": ");
-    return t(`errors.${code}`, {
-      detail,
-      context: detail ? "named" : undefined,
-      defaultValue: kept,
-    });
-  };
+  return useCallback(
+    (kept) => {
+      const [code, ...rest] = kept.split(": ");
+      const detail = rest.join(": ");
+      return t(`errors.${code}`, {
+        detail,
+        context: detail ? "named" : undefined,
+        defaultValue: kept,
+      });
+    },
+    [t]
+  );
 }

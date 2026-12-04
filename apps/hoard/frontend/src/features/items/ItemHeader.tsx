@@ -9,6 +9,8 @@ import { errorMessage } from "@/lib/errors";
 import { useSession } from "@/session";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { ReadField } from "@/ui/layouts/editing";
+import { Section } from "@/ui/layouts/section";
 
 /**
  * The top of an item's page: the way back to its list, its name and marks,
@@ -108,18 +110,23 @@ export function ItemHeader({
   );
 }
 
-/** What an item is, as labelled facts; one left blank is left out. */
+/** How a record's facts are laid out: in rows, as many to a row as fit.
+ *  A record's page lays out its fields' section the same way. */
+export const FACT_ROWS = "grid grid-cols-fill-44/4 gap-x-6 gap-y-4";
+
+/** What an item is, as labelled facts in rows; one left blank is left out. */
 export function ItemFacts({ facts }: { facts: [string, ReactNode][] }) {
   return (
-    <dl className="grid grid-cols-pair gap-x-6 gap-y-3">
-      {facts
-        .filter(([, value]) => Boolean(value))
-        .map(([label, value]) => (
-          <div key={label} className="flex flex-col gap-0.5">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="text-sm">{value}</dd>
-          </div>
-        ))}
-    </dl>
+    <Section>
+      <div className={FACT_ROWS}>
+        {facts
+          .filter(([, value]) => Boolean(value))
+          .map(([label, value]) => (
+            <ReadField key={label} label={label}>
+              {value}
+            </ReadField>
+          ))}
+      </div>
+    </Section>
   );
 }

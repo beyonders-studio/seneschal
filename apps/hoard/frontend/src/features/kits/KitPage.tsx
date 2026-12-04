@@ -7,7 +7,9 @@ import { useTranslation } from "react-i18next";
 import type { KitRead } from "@/api/generated/hoard.schemas";
 import { deleteKit, getListKitsQueryKey, updateKit, useReadKit } from "@/api/generated/kits/kits";
 import { useListUses } from "@/api/generated/uses/uses";
+import { RecordColumns } from "@/components/RecordColumns";
 import { toast } from "@/components/Toaster";
+import { ItemFacts } from "@/features/items/ItemHeader";
 import { KitDialog } from "@/features/kits/KitDialog";
 import { KitCostShown } from "@/features/kits/KitsPage";
 import { RecipeLinesTable } from "@/features/recipes/RecipeLines";
@@ -18,6 +20,7 @@ import { useSession } from "@/session";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { ReadField } from "@/ui/layouts/editing";
 import { StatusMessage } from "@/ui/status-message";
 
 /** How many recent uses of a kit its page lists. */
@@ -103,43 +106,54 @@ export function KitPage({ kitId }: { kitId: number }) {
           )}
         </div>
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-        {seesCosts && kit.cost && (
+      <RecordColumns
+        main={
           <>
-            <dt className="text-muted-foreground" title={t("kits.costHint")}>
-              {t("kits.cost")}
-            </dt>
-            <dd className="tabular-nums">
-              <KitCostShown cost={kit.cost} />
-            </dd>
+            <section className="flex flex-col gap-2">
+              <h3 className="text-base font-semibold">{t("kits.uses")}</h3>
+              {kit.lines.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("kits.usesNothing")}</p>
+              ) : (
+                <RecipeLinesTable
+                  lines={kit.lines}
+                  cost={seesCosts ? kit.cost : null}
+                  minutes={null}
+                  measures={false}
+                />
+              )}
+            </section>
+            {recent.data && recent.data.total > 0 && (
+              <section className="flex flex-col gap-2">
+                <h3 className="text-base font-semibold">{t("kits.recent")}</h3>
+                <UsesTable uses={recent.data.items} />
+              </section>
+            )}
           </>
-        )}
-      </dl>
-      <section className="flex flex-col gap-2">
-        <h3 className="text-base font-semibold">{t("kits.uses")}</h3>
-        {kit.lines.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("kits.usesNothing")}</p>
-        ) : (
-          <RecipeLinesTable
-            lines={kit.lines}
-            cost={seesCosts ? kit.cost : null}
-            minutes={null}
-            measures={false}
-          />
-        )}
-      </section>
-      {kit.notes && (
-        <section className="flex flex-col gap-2">
-          <h3 className="text-base font-semibold">{t("kits.notes")}</h3>
-          <p className="text-sm whitespace-pre-wrap">{kit.notes}</p>
-        </section>
-      )}
-      {recent.data && recent.data.total > 0 && (
-        <section className="flex flex-col gap-2">
-          <h3 className="text-base font-semibold">{t("kits.recent")}</h3>
-          <UsesTable uses={recent.data.items} />
-        </section>
-      )}
+        }
+        side={
+          (seesCosts && kit.cost) || kit.notes ? (
+            <>
+              {seesCosts && kit.cost && (
+                <ItemFacts
+                  facts={[
+                    [
+                      t("kits.cost"),
+                      <span key="cost" className="tabular-nums" title={t("kits.costHint")}>
+                        <KitCostShown cost={kit.cost} />
+                      </span>,
+                    ],
+                  ]}
+                />
+              )}
+              {kit.notes && (
+                <ReadField label={t("kits.notes")}>
+                  <p className="text-sm whitespace-pre-wrap">{kit.notes}</p>
+                </ReadField>
+              )}
+            </>
+          ) : undefined
+        }
+      />
       <KitDialog
         kit={kit}
         open={editing}

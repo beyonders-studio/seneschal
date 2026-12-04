@@ -19,9 +19,10 @@ const named = (words: Record<string, string | null>): Record<string, Answer> => 
   "GET /api/v1/materials": NONE,
 });
 
+/** The section of a page's rail (`list`) that is shown. */
 const selectedTab = async (list: string) => {
-  const tabs = await screen.findByRole("tablist", { name: list });
-  return within(tabs).getByRole("tab", { selected: true }).textContent;
+  const sections = await screen.findByRole("navigation", { name: list });
+  return within(sections).getByRole("link", { current: "page" }).textContent;
 };
 
 afterEach(() => setCommunityWords({ base: null, recipe: null, kit: null }));
@@ -54,7 +55,7 @@ describe("A community's words", () => {
 
   it("are named by an admin in Settings, and cleared back to Hoard's own", async () => {
     const asked = await openSignedIn(
-      "/settings",
+      "/settings/general",
       signedIn({ page: "settings", admin: true }),
       named({ base_word: null, recipe_word: "formula" })
     );

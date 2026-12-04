@@ -41,8 +41,10 @@
       "material": "Materials",
       "base": "{{Bases}}",
       "product": "Products",
-      "lot": "Lots"
+      "lot": "Lots",
+      "run": "Production runs"
     },
+    "type": "Type",
     "empty": "None yet.",
     "rename": "Rename",
     "options": "Options",

@@ -9,8 +9,7 @@ import { Button } from "@/ui/button";
 export function ImportSection() {
   const { t } = useTranslation("import");
   return (
-    <SettingsSection id="import" title={t("section.title")}>
-      <p className="text-sm text-muted-foreground">{t("section.description")}</p>
+    <SettingsSection id="import" title={t("section.title")} description={t("section.description")}>
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline">
           <Link to="/settings/import/$importer" params={{ importer: "spreadsheets" }}>

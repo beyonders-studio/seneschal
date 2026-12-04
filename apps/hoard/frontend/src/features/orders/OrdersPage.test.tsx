@@ -52,7 +52,7 @@ describe("OrdersPage", () => {
       "GET /api/v1/orders": { status: 200, data: { items: [orderRead()], total: 1 } },
     });
 
-    fireEvent.change(await screen.findByRole("searchbox", { name: "Customer number" }), {
+    fireEvent.change(await screen.findByPlaceholderText("Customer number"), {
       target: { value: " 99 " },
     });
 

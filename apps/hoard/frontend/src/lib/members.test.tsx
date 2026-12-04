@@ -48,4 +48,17 @@ describe("useMemberNames", () => {
 
     await waitFor(() => expect(result.current("ref-ada")).toBe("A member"));
   });
+
+  it("answers the same function from one render to the next", async () => {
+    answerApi({
+      "GET /api/v1/members": { status: 200, data: [{ member_ref: "ref-ada", name: "Ada" }] },
+    });
+
+    const { result, rerender } = renderHook(() => useMemberNames(["ref-ada"]), { wrapper });
+    await waitFor(() => expect(result.current("ref-ada")).toBe("Ada"));
+    const first = result.current;
+    rerender();
+
+    expect(result.current).toBe(first);
+  });
 });

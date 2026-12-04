@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -20,12 +20,12 @@ import { errorMessage } from "@/lib/errors";
 import { useFeatures } from "@/lib/features";
 import { useMoney } from "@/lib/money";
 import { useSeesCosts } from "@/lib/permissions";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
+import { DataTable } from "@/ui/data-table";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { StatusMessage } from "@/ui/status-message";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 /** The Select value for nothing chosen: no option's value starts with "_". */
 const NONE = "_none";
@@ -56,7 +56,7 @@ export function CostOfGoodsSection() {
   const valid = Boolean(start && end) && start <= end;
 
   return (
-    <section className="flex flex-col gap-4">
+    <section className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h2 className="text-lg font-semibold tracking-tight">{t("period.title")}</h2>
         <div className="flex flex-wrap gap-3">
@@ -70,10 +70,12 @@ export function CostOfGoodsSection() {
       </div>
       {valid ? (
         <>
-          {seesCosts && <CostOfGoodsReport start={start} end={end} />}
           <MassBalanceReport start={start} end={end} />
-          <CertifiedVolumeReport start={start} end={end} />
-          {kits && <DrawnAgainstCountedReport start={start} end={end} />}
+          <div className="grid items-start gap-8 canvas-lg:grid-cols-2">
+            {seesCosts && <CostOfGoodsReport start={start} end={end} />}
+            <CertifiedVolumeReport start={start} end={end} />
+            {kits && <DrawnAgainstCountedReport start={start} end={end} />}
+          </div>
         </>
       ) : (
         <p className="text-sm text-muted-foreground">{t("period.invalid")}</p>
@@ -82,27 +84,48 @@ export function CostOfGoodsSection() {
   );
 }
 
+/** One report: its heading, what it shows, what it is chosen by, then its
+ *  table, which is framed on its own. A report of the page's own is a
+ *  `level` 2 heading; one over the period sits under the period's. */
 export function Report({
   title,
   description,
   actions,
+  level = 3,
   children,
 }: {
   title: string;
   description: string;
   actions?: ReactNode;
+  level?: 2 | 3;
   children: ReactNode;
 }) {
+  const Heading = level === 2 ? "h2" : "h3";
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-        {actions && <div className="flex flex-wrap gap-3 pt-2">{actions}</div>}
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
+    <section aria-label={title} className="flex min-w-0 flex-col gap-3">
+      <div className="flex flex-col gap-1.5">
+        <Heading className={level === 2 ? "text-lg font-semibold tracking-tight" : "font-semibold"}>
+          {title}
+        </Heading>
+        <p className="text-sm text-muted-foreground">{description}</p>
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
+      {children}
+    </section>
   );
+}
+
+/** A number in a table, aligned with the others in its column. */
+export const Figure = ({ children }: { children: ReactNode }) => (
+  <div className="text-right whitespace-nowrap tabular-nums">{children}</div>
+);
+
+/** A line of what the goods cost: its words and amount, and whether it is
+ *  the total. */
+interface CostLine {
+  label: string;
+  amount: string;
+  total?: boolean;
 }
 
 function CostOfGoodsReport({ start, end }: Period) {
@@ -111,6 +134,22 @@ function CostOfGoodsReport({ start, end }: Period) {
   const taxed = useReadSettings().data?.purchase_tax_in_cost;
   const { kits } = useFeatures();
   const { data, error, isError, refetch } = useReadCostOfGoodsReport({ start, end });
+  const columns = useMemo<AppColumnDef<CostLine>[]>(() => {
+    const bold = (line: CostLine, text: string) =>
+      line.total ? <span className="font-semibold">{text}</span> : text;
+    return [
+      {
+        id: "line",
+        header: () => t("costOfGoods.line"),
+        cell: ({ row }) => bold(row.original, row.original.label),
+      },
+      {
+        id: "amount",
+        header: () => <Figure>{t("costOfGoods.amount")}</Figure>,
+        cell: ({ row }) => <Figure>{bold(row.original, row.original.amount)}</Figure>,
+      },
+    ];
+  }, [t]);
 
   let body: ReactNode;
   if (isError) {
@@ -120,34 +159,20 @@ function CostOfGoodsReport({ start, end }: Period) {
   } else if (!data) {
     body = <p className="text-sm text-muted-foreground">{t("hoard:common.loading")}</p>;
   } else {
-    const lines: [string, string][] = [
-      [t("costOfGoods.opening"), money(data.opening)],
-      [t("costOfGoods.starting"), money(data.starting)],
-      [t("costOfGoods.purchases"), money(data.purchases)],
-      [t("costOfGoods.personalUse"), money(data.personal_use)],
+    const lines: CostLine[] = [
+      { label: t("costOfGoods.opening"), amount: money(data.opening) },
+      { label: t("costOfGoods.starting"), amount: money(data.starting) },
+      { label: t("costOfGoods.purchases"), amount: money(data.purchases) },
+      { label: t("costOfGoods.personalUse"), amount: money(data.personal_use) },
       ...(kits || Number(data.supplies_used) !== 0
-        ? [[t("costOfGoods.suppliesUsed"), money(data.supplies_used)] as [string, string]]
+        ? [{ label: t("costOfGoods.suppliesUsed"), amount: money(data.supplies_used) }]
         : []),
-      [t("costOfGoods.closing"), money(data.closing)],
+      { label: t("costOfGoods.closing"), amount: money(data.closing) },
+      { label: t("costOfGoods.total"), amount: money(data.cost_of_goods), total: true },
     ];
     body = (
       <div className="flex flex-col gap-4">
-        <Table>
-          <TableBody>
-            {lines.map(([label, amount]) => (
-              <TableRow key={label}>
-                <TableCell>{label}</TableCell>
-                <TableCell className="text-end tabular-nums">{amount}</TableCell>
-              </TableRow>
-            ))}
-            <TableRow>
-              <TableCell className="font-semibold">{t("costOfGoods.total")}</TableCell>
-              <TableCell className="text-end font-semibold tabular-nums">
-                {money(data.cost_of_goods)}
-              </TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
+        <DataTable columns={columns} data={lines} getRowId={(line) => line.label} />
         <p className="text-sm text-muted-foreground">
           {t("costOfGoods.shipped", { amount: money(data.shipped) })}
         </p>
@@ -227,7 +252,6 @@ function BalanceTable({
   empty: string;
 }) {
   const { t } = useTranslation("reports");
-  const quantity = useQuantity();
   const { data, error, isError, refetch } = useReadMassBalanceReport({
     ...period,
     split_by: split?.id,
@@ -241,49 +265,74 @@ function BalanceTable({
   if (!data) return <p className="text-sm text-muted-foreground">{t("hoard:common.loading")}</p>;
   const rows = only === undefined ? data : data.filter((row) => row.option === only);
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
-  const showsOption = split !== undefined && only === undefined;
-  const optionLabel = (row: ReportBalanceRow) =>
-    split?.options?.find((option) => option.value === row.option)?.label ??
-    row.option ??
-    t("massBalance.noOption");
+  // The option shows unless every row is the one chosen.
+  const shown = only === undefined ? split : undefined;
+  return <BalanceRows rows={rows} split={shown} columns={columns} />;
+}
 
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("hoard:common.name")}</TableHead>
-          {showsOption && <TableHead>{split.name}</TableHead>}
-          <TableHead>{t("massBalance.unit")}</TableHead>
-          {columns.map((column) => (
-            <TableHead key={column} className="text-end">
-              {t(`massBalance.${column}`)}
-            </TableHead>
-          ))}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((row) => {
-          const attributes = Object.values(row.attributes).join(", ");
+/** A balance's rows in a table: each item's name, the option of the
+ *  property it is split by (`split`), its unit and `columns`. */
+function BalanceRows({
+  rows,
+  split,
+  columns,
+}: {
+  rows: ReportBalanceRow[];
+  split: HoardPropertyRead | undefined;
+  columns: readonly Movement[];
+}) {
+  const { t } = useTranslation("reports");
+  const quantity = useQuantity();
+  const table = useMemo<AppColumnDef<ReportBalanceRow>[]>(
+    () => [
+      {
+        id: "name",
+        header: () => t("hoard:common.name"),
+        cell: ({ row }) => {
+          const attributes = Object.values(row.original.attributes).join(", ");
           return (
-            <TableRow key={`${row.item_id}-${row.option ?? NONE}`}>
-              <TableCell>
-                {row.name}
-                {attributes && (
-                  <span className="ms-2 text-sm text-muted-foreground">{attributes}</span>
-                )}
-              </TableCell>
-              {showsOption && <TableCell>{optionLabel(row)}</TableCell>}
-              <TableCell>{row.unit ?? t("massBalance.each")}</TableCell>
-              {columns.map((column) => (
-                <TableCell key={column} className="text-end tabular-nums">
-                  {quantity(row[column])}
-                </TableCell>
-              ))}
-            </TableRow>
+            <>
+              {row.original.name}
+              {attributes && (
+                <span className="ms-2 text-sm text-muted-foreground">{attributes}</span>
+              )}
+            </>
           );
-        })}
-      </TableBody>
-    </Table>
+        },
+      },
+      ...(split
+        ? [
+            {
+              id: "option",
+              header: () => split.name,
+              cell: ({ row }) =>
+                split.options?.find((option) => option.value === row.original.option)?.label ??
+                row.original.option ??
+                t("massBalance.noOption"),
+            } satisfies AppColumnDef<ReportBalanceRow>,
+          ]
+        : []),
+      {
+        id: "unit",
+        header: () => t("massBalance.unit"),
+        cell: ({ row }) => row.original.unit ?? t("massBalance.each"),
+      },
+      ...columns.map(
+        (column): AppColumnDef<ReportBalanceRow> => ({
+          id: column,
+          header: () => <Figure>{t(`massBalance.${column}`)}</Figure>,
+          cell: ({ row }) => <Figure>{quantity(row.original[column])}</Figure>,
+        })
+      ),
+    ],
+    [t, quantity, split, columns]
+  );
+  return (
+    <DataTable
+      columns={table}
+      data={rows}
+      getRowId={(row) => `${row.item_id}-${row.option ?? NONE}`}
+    />
   );
 }
 

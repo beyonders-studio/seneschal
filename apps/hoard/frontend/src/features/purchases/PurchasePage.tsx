@@ -1,11 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { PackageCheck, Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { getListAdjustmentsQueryKey } from "@/api/generated/adjustments/adjustments";
-import type { PurchaseRead } from "@/api/generated/hoard.schemas";
+import type { PurchaseLineRead, PurchaseRead } from "@/api/generated/hoard.schemas";
 import {
   getListPurchasesQueryKey,
   getReadPurchaseQueryKey,
@@ -14,9 +14,11 @@ import {
   useReadPurchase,
   useUnreceivePurchaseLine,
 } from "@/api/generated/purchases/purchases";
+import { RecordColumns } from "@/components/RecordColumns";
 import { toast } from "@/components/Toaster";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { useSupplierNames } from "@/features/contacts/SupplierPicker";
+import { ItemFacts } from "@/features/items/ItemHeader";
 import { type LineAction, LineDialog } from "@/features/purchases/LineDialogs";
 import { PurchaseDialog } from "@/features/purchases/PurchaseDialog";
 import { errorMessage } from "@/lib/errors";
@@ -27,10 +29,12 @@ import { useSession } from "@/session";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { DataTable } from "@/ui/data-table";
 import { DropdownMenuItem } from "@/ui/dropdown-menu";
+import { ReadField } from "@/ui/layouts/editing";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { RowActionsMenu } from "@/ui/row-actions-menu";
 import { StatusMessage } from "@/ui/status-message";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 /** One purchase, under Stock: its supplier, when it is expected, its notes and
  *  lines, receiving them whole or in part, and its costs for a member who
@@ -50,6 +54,29 @@ export function PurchasePage({ purchaseId }: { purchaseId: number }) {
   return <Purchase purchase={purchase.data} />;
 }
 
+/** Keeps the purchase read as `next`, and refreshes what it changes elsewhere. */
+function useSaved() {
+  const queries = useQueryClient();
+  return (next: PurchaseRead) => {
+    queries.setQueryData(getReadPurchaseQueryKey(next.id), next);
+    void queries.invalidateQueries({ queryKey: getListPurchasesQueryKey() });
+    void queries.invalidateQueries({ queryKey: getListAdjustmentsQueryKey() });
+  };
+}
+
+/** Sends a change to the purchase, and keeps what it answers. */
+function useChange() {
+  const { t } = useTranslation("movements");
+  const saved = useSaved();
+  return async (making: Promise<PurchaseRead>) => {
+    try {
+      saved(await making);
+    } catch (error) {
+      toast.error(errorMessage(error, t, "purchases.saveFailed"));
+    }
+  };
+}
+
 function Purchase({ purchase }: { purchase: PurchaseRead }) {
   const { t } = useTranslation("movements");
   const queries = useQueryClient();
@@ -57,28 +84,14 @@ function Purchase({ purchase }: { purchase: PurchaseRead }) {
   const { read_only } = useSession();
   const seesCosts = useSeesCosts();
   const money = useMoney();
-  const { date, location, item, category, quantity } = useMovementLabels();
+  const { date, location } = useMovementLabels();
   const supplier = useSupplierNames();
   const memberName = useMemberNames([purchase.created_by]);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [lineAction, setLineAction] = useState<LineAction | null>(null);
   const remove = useDeletePurchase();
-  const removeLine = useDeletePurchaseLine();
-  const unreceive = useUnreceivePurchaseLine();
-
-  const saved = (next: PurchaseRead) => {
-    queries.setQueryData(getReadPurchaseQueryKey(next.id), next);
-    void queries.invalidateQueries({ queryKey: getListPurchasesQueryKey() });
-    void queries.invalidateQueries({ queryKey: getListAdjustmentsQueryKey() });
-  };
-  const change = async (making: Promise<PurchaseRead>) => {
-    try {
-      saved(await making);
-    } catch (error) {
-      toast.error(errorMessage(error, t, "purchases.saveFailed"));
-    }
-  };
+  const saved = useSaved();
 
   return (
     <section className="flex flex-col gap-4">
@@ -123,127 +136,47 @@ function Purchase({ purchase }: { purchase: PurchaseRead }) {
           </Button>
         </div>
       </div>
-      {purchase.notes && <p className="text-sm whitespace-pre-wrap">{purchase.notes}</p>}
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("purchases.lines.item")}</TableHead>
-            <TableHead>{t("hoard:common.sku")}</TableHead>
-            <TableHead>{t("hoard:common.category")}</TableHead>
-            <TableHead className="text-right">{t("hoard:common.quantity")}</TableHead>
-            {seesCosts && (
-              <>
-                <TableHead className="text-right">{t("hoard:common.unitCost")}</TableHead>
-                <TableHead className="text-right">{t("purchases.lines.landedCost")}</TableHead>
-              </>
+      <RecordColumns
+        main={
+          <div className="flex flex-col gap-2">
+            {purchase.lines.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("purchases.lines.empty")}</p>
+            ) : (
+              <LinesTable purchase={purchase} onAction={setLineAction} />
             )}
-            <TableHead>{t("purchases.lines.receivedOn")}</TableHead>
-            <TableHead>{t("purchases.lines.lot")}</TableHead>
-            <TableHead>
-              <span className="sr-only">{t("purchases.lines.actions")}</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {purchase.lines.map((line) => (
-            <TableRow key={line.id}>
-              <TableCell>{item(line.item)}</TableCell>
-              <TableCell>{line.sku}</TableCell>
-              <TableCell>{category(line.category_id)}</TableCell>
-              <TableCell className="text-right">
-                {line.purchase_quantity === line.tracking_quantity
-                  ? quantity(line.purchase_quantity)
-                  : t("purchases.lines.converted", {
-                      bought: quantity(line.purchase_quantity),
-                      tracked: quantity(line.tracking_quantity),
-                    })}
-              </TableCell>
-              {seesCosts && (
-                <>
-                  <TableCell className="text-right">
-                    {money(line.unit_cost ?? "0", { exact: true })}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {money(line.landed_cost ?? "0", { exact: true })}
-                  </TableCell>
-                </>
-              )}
-              <TableCell>
-                {line.received_on ? (
-                  date(line.received_on)
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={read_only}
-                    onClick={() => setLineAction({ kind: "receive", line })}
-                  >
-                    <PackageCheck aria-hidden />
-                    {t("purchases.lines.receive")}
-                  </Button>
-                )}
-              </TableCell>
-              <TableCell>{line.lot?.number}</TableCell>
-              <TableCell className="text-right">
-                {!read_only && (
-                  <RowActionsMenu subject={item(line.item)}>
-                    <DropdownMenuItem onSelect={() => setLineAction({ kind: "edit", line })}>
-                      {t("hoard:common.edit")}
-                    </DropdownMenuItem>
-                    {line.received_on && (
-                      <DropdownMenuItem
-                        onSelect={() =>
-                          void change(
-                            unreceive.mutateAsync({ purchaseId: purchase.id, lineId: line.id })
-                          )
-                        }
-                      >
-                        {t("purchases.lines.unreceive")}
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        void change(
-                          removeLine.mutateAsync({ purchaseId: purchase.id, lineId: line.id })
-                        )
-                      }
-                    >
-                      {t("hoard:common.remove")}
-                    </DropdownMenuItem>
-                  </RowActionsMenu>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {purchase.lines.length === 0 && (
-        <p className="text-sm text-muted-foreground">{t("purchases.lines.empty")}</p>
-      )}
-      <div>
-        <Button
-          variant="outline"
-          onClick={() => setLineAction({ kind: "add" })}
-          disabled={read_only}
-        >
-          <Plus aria-hidden />
-          {t("purchases.lines.add")}
-        </Button>
-      </div>
-
-      {seesCosts && (
-        <dl className="grid grid-cols-fill-40/4 gap-4 text-sm">
-          {(["discount", "shipping", "tax", "total"] as const).map((name) => (
-            <div key={name}>
-              <dt className="text-muted-foreground">
-                {name === "total" ? t("hoard:common.total") : t(`purchases.${name}`)}
-              </dt>
-              <dd className="font-medium">{money(purchase[name] ?? "0")}</dd>
+            <div>
+              <Button
+                variant="outline"
+                onClick={() => setLineAction({ kind: "add" })}
+                disabled={read_only}
+              >
+                <Plus aria-hidden />
+                {t("purchases.lines.add")}
+              </Button>
             </div>
-          ))}
-        </dl>
-      )}
+          </div>
+        }
+        side={
+          seesCosts || purchase.notes ? (
+            <>
+              {seesCosts && (
+                <ItemFacts
+                  facts={(["discount", "shipping", "tax", "total"] as const).map((name) => [
+                    name === "total" ? t("hoard:common.total") : t(`purchases.${name}`),
+                    money(purchase[name] ?? "0"),
+                  ])}
+                />
+              )}
+              {purchase.notes && (
+                <ReadField label={t("hoard:common.notes")}>
+                  <p className="text-sm whitespace-pre-wrap">{purchase.notes}</p>
+                </ReadField>
+              )}
+            </>
+          ) : undefined
+        }
+      />
 
       <PurchaseDialog open={editing} onOpenChange={setEditing} purchase={purchase} />
       <LineDialog
@@ -273,5 +206,169 @@ function Purchase({ purchase }: { purchase: PurchaseRead }) {
         }}
       />
     </section>
+  );
+}
+
+/** A purchase's line as its table shows it: the line, and its words. */
+type LineRow = {
+  line: PurchaseLineRead;
+  item: string;
+  category: string;
+  quantity: string;
+  unitCost: string;
+  landedCost: string;
+  receivedOn: string | null;
+};
+
+/** What a purchase buys: each line's item, SKU, category and quantity, to a
+ *  member who sees costs what each cost, and when it was received into
+ *  which lot, or receiving it; and editing, unreceiving or removing each. */
+function LinesTable({
+  purchase,
+  onAction,
+}: {
+  purchase: PurchaseRead;
+  onAction: (action: LineAction) => void;
+}) {
+  const { t } = useTranslation("movements");
+  const { read_only } = useSession();
+  const seesCosts = useSeesCosts();
+  const money = useMoney();
+  const { date, item, category, quantity } = useMovementLabels();
+  const purchaseId = purchase.id;
+  const rows = purchase.lines.map(
+    (line): LineRow => ({
+      line,
+      item: item(line.item),
+      category: category(line.category_id),
+      quantity:
+        line.purchase_quantity === line.tracking_quantity
+          ? quantity(line.purchase_quantity)
+          : t("purchases.lines.converted", {
+              bought: quantity(line.purchase_quantity),
+              tracked: quantity(line.tracking_quantity),
+            }),
+      unitCost: money(line.unit_cost ?? "0", { exact: true }),
+      landedCost: money(line.landed_cost ?? "0", { exact: true }),
+      receivedOn: line.received_on && date(line.received_on),
+    })
+  );
+  const columns = useMemo<AppColumnDef<LineRow>[]>(
+    () => [
+      {
+        id: "item",
+        header: () => t("purchases.lines.item"),
+        cell: ({ row }) => row.original.item,
+      },
+      {
+        id: "sku",
+        header: () => t("hoard:common.sku"),
+        cell: ({ row }) => row.original.line.sku,
+      },
+      {
+        id: "category",
+        header: () => t("hoard:common.category"),
+        cell: ({ row }) => row.original.category,
+      },
+      {
+        id: "quantity",
+        header: () => <div className="text-right">{t("hoard:common.quantity")}</div>,
+        cell: ({ row }) => <div className="text-right tabular-nums">{row.original.quantity}</div>,
+      },
+      ...(seesCosts
+        ? [
+            {
+              id: "unitCost",
+              header: () => <div className="text-right">{t("hoard:common.unitCost")}</div>,
+              cell: ({ row }) => (
+                <div className="text-right tabular-nums">{row.original.unitCost}</div>
+              ),
+            } satisfies AppColumnDef<LineRow>,
+            {
+              id: "landedCost",
+              header: () => <div className="text-right">{t("purchases.lines.landedCost")}</div>,
+              cell: ({ row }) => (
+                <div className="text-right tabular-nums">{row.original.landedCost}</div>
+              ),
+            } satisfies AppColumnDef<LineRow>,
+          ]
+        : []),
+      {
+        id: "receivedOn",
+        header: () => t("purchases.lines.receivedOn"),
+        cell: ({ row }) =>
+          row.original.receivedOn ?? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={read_only}
+              onClick={() => onAction({ kind: "receive", line: row.original.line })}
+            >
+              <PackageCheck aria-hidden />
+              {t("purchases.lines.receive")}
+            </Button>
+          ),
+      },
+      {
+        id: "lot",
+        header: () => t("purchases.lines.lot"),
+        cell: ({ row }) => row.original.line.lot?.number,
+      },
+      {
+        id: "actions",
+        header: () => <span className="sr-only">{t("purchases.lines.actions")}</span>,
+        cell: ({ row }) =>
+          !read_only && (
+            <div className="text-right">
+              <LineActions
+                purchaseId={purchaseId}
+                line={row.original.line}
+                subject={row.original.item}
+                onAction={onAction}
+              />
+            </div>
+          ),
+      },
+    ],
+    [t, seesCosts, read_only, purchaseId, onAction]
+  );
+  return <DataTable columns={columns} data={rows} getRowId={(row) => String(row.line.id)} />;
+}
+
+/** Editing, unreceiving or removing a purchase's line. */
+function LineActions({
+  purchaseId,
+  line,
+  subject,
+  onAction,
+}: {
+  purchaseId: number;
+  line: PurchaseLineRead;
+  /** The line's item, as its menu is named. */
+  subject: string;
+  onAction: (action: LineAction) => void;
+}) {
+  const { t } = useTranslation("movements");
+  const change = useChange();
+  const removeLine = useDeletePurchaseLine();
+  const unreceive = useUnreceivePurchaseLine();
+  return (
+    <RowActionsMenu subject={subject}>
+      <DropdownMenuItem onSelect={() => onAction({ kind: "edit", line })}>
+        {t("hoard:common.edit")}
+      </DropdownMenuItem>
+      {line.received_on && (
+        <DropdownMenuItem
+          onSelect={() => void change(unreceive.mutateAsync({ purchaseId, lineId: line.id }))}
+        >
+          {t("purchases.lines.unreceive")}
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem
+        onSelect={() => void change(removeLine.mutateAsync({ purchaseId, lineId: line.id }))}
+      >
+        {t("hoard:common.remove")}
+      </DropdownMenuItem>
+    </RowActionsMenu>
   );
 }

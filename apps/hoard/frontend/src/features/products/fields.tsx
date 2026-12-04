@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -9,6 +9,7 @@ import type {
   ProductVariationRead,
 } from "@/api/generated/hoard.schemas";
 import { deleteProductVariation, getReadProductQueryKey } from "@/api/generated/products/products";
+import { useListSettingsTypes } from "@/api/generated/settings/settings";
 import { toast } from "@/components/Toaster";
 import { AutoManufactureField } from "@/features/automanufacture/AutoManufactureField";
 import {
@@ -17,7 +18,14 @@ import {
   OwnDeclaration,
 } from "@/features/declarations/DeclarationsPanel";
 import { DocumentsSection } from "@/features/documents/DocumentsSection";
-import { builtin, type HoardKind, shapeSpecs, typeField, without } from "@/features/fields/records";
+import {
+  builtin,
+  FieldTabs,
+  type HoardKind,
+  shapeSpecs,
+  typeField,
+  without,
+} from "@/features/fields/records";
 import { CureDays } from "@/features/items/CureDaysField";
 import { isLow, useQuantity } from "@/features/items/format";
 import {
@@ -49,10 +57,11 @@ import { useSeesCosts } from "@/lib/permissions";
 import { useSession } from "@/session";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { DataTable } from "@/ui/data-table";
 import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { at } from "@/ui/layouts/detailLayout";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { RowActionsMenu } from "@/ui/row-actions-menu";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 type Shown = { item: ProductRead };
 
@@ -195,6 +204,40 @@ const history = (id: string, label: string, Show: (props: { itemId: number }) =>
     ({ item }) => <ByVariation product={item}>{(itemId) => <Show itemId={itemId} />}</ByVariation>
   );
 
+/** What changed a product's stock, or sold it, each a field of its page. */
+const HISTORY = [
+  history("runs", "catalog:history.runs", ({ itemId }) => <RunsHistory itemId={itemId} made />),
+  history("orders", "catalog:history.orders", OrdersHistory),
+  history("purchases", "catalog:history.purchases", PurchasesHistory),
+  history("adjustments", "catalog:history.adjustments", AdjustmentsHistory),
+  history("stocktakes", "catalog:history.stocktakes", StocktakesHistory),
+];
+
+/** What a product's page leaves out, by the shape of its type: Bought
+ *  finished, its recipe and runs; and a Bundle, which holds no stock or lots
+ *  of its own, and is neither made, bought nor used. */
+const HIDDEN: Readonly<Record<string, readonly string[]>> = {
+  bought: ["recipe", "runs"],
+  bundle: [
+    "open_days",
+    "stock",
+    "lots",
+    "usage",
+    "used_in",
+    "runs",
+    "purchases",
+    "adjustments",
+    "stocktakes",
+  ],
+};
+
+/** A product's history as tabs: each part its type's shape shows. */
+const History = ({ item }: { item: ProductDetail }) => {
+  const shape = useListSettingsTypes().data?.find((type) => type.id === item.type_id)?.shape;
+  const hidden = HIDDEN[shape ?? ""] ?? [];
+  return <FieldTabs parts={HISTORY.filter(({ id }) => !hidden.includes(id))} item={item} />;
+};
+
 const field = (id: string) => ({ type: "field", props: { field: id } });
 
 /** What a product records of its own, each a field of its page: what it
@@ -210,12 +253,16 @@ const own = (id: Own) =>
   );
 
 /** Everything a product's page can place, which every shape knows: what it
- *  records of its own follows the declaration it rolls up. */
+ *  records of its own follows the declaration it rolls up. Its figures and
+ *  facts lead; the main column holds its prices, variations, recipe and the
+ *  tables of its stock and what changed it, and the side what is short: its
+ *  pictures, what it declares, its usage, stores and documents. On one
+ *  column the two interleave by `order`. */
 const EVERYTHING = {
   header: [],
   main: [
     at(1, field("glance")),
-    at(2, {
+    at(1, {
       type: "section",
       children: [
         "low_stock_limit",
@@ -230,53 +277,42 @@ const EVERYTHING = {
         "rinse_off",
       ].map(field),
     }),
-    at(4, field("profit")),
-    at(5, field("pricing")),
-    at(6, field("images")),
-    at(7, field("variations")),
-    at(8, field("recipe")),
-    at(9, field("stock")),
-    at(10, field("lots")),
-    at(11, field("usage")),
-    at(12, field("used_in")),
-    at(13, field("declarations")),
-    at(14, { type: "section", children: OWN.map(field) }),
-    at(15, field("runs")),
-    at(16, field("orders")),
-    at(17, field("purchases")),
-    at(18, field("adjustments")),
-    at(19, field("stocktakes")),
-    at(20, field("documents")),
-    at(21, field("stores")),
-    at(22, field("auto_manufacture")),
-    at(23, { type: "byline" }),
+    at(3, field("profit")),
+    at(3, field("pricing")),
+    at(3, field("variations")),
+    at(3, field("recipe")),
+    at(3, field("stock")),
+    at(3, field("lots")),
+    at(5, field("history")),
+    at(7, { type: "byline" }),
   ],
-  side: [at(3, { type: "section", children: [{ type: "properties" }] })],
+  side: [
+    at(2, field("images")),
+    at(2, field("declarations")),
+    at(2, { type: "section", children: OWN.map(field) }),
+    at(4, field("usage")),
+    at(4, field("used_in")),
+    at(6, field("stores")),
+    at(6, field("auto_manufacture")),
+    at(6, { type: "section", children: [{ type: "properties" }] }),
+    at(6, field("documents")),
+  ],
 };
 
-/** Without them, an empty section stays out of the shapes that hide them. */
-const MADE = (() => {
-  const shown = without(EVERYTHING, OWN);
-  return { ...shown, main: shown.main.filter((node) => node.children?.length !== 0) };
-})();
+const MADE = without(EVERYTHING, OWN);
 
-/** A product's pages by the shape of its type: Made, by its recipe; Bought
- *  finished, its recipe and runs hidden as well; and a Bundle, which holds no
- *  stock or lots of its own, and is neither made, bought nor used. */
-const SHAPES = shapeSpecs("product", EVERYTHING, {
+/** Each part of a product's history may be placed on its own, too. */
+const KNOWN = {
+  ...EVERYTHING,
+  main: [...EVERYTHING.main, ...HISTORY.map(({ id }) => at(5, field(id)))],
+};
+
+/** A product's pages by the shape of its type: Made, by its recipe; and
+ *  Bought finished and Bundle, without what they leave out (`HIDDEN`). */
+const SHAPES = shapeSpecs("product", KNOWN, {
   made: MADE,
-  bought: without(MADE, ["recipe", "runs"]),
-  bundle: without(MADE, [
-    "open_days",
-    "stock",
-    "lots",
-    "usage",
-    "used_in",
-    "runs",
-    "purchases",
-    "adjustments",
-    "stocktakes",
-  ]),
+  bought: without(MADE, HIDDEN.bought),
+  bundle: without(MADE, HIDDEN.bundle),
 });
 
 /** Products, as their table lists them and a product's page shows one. */
@@ -292,17 +328,21 @@ export const PRODUCTS: HoardKind<ProductRead, ProductDetail> = {
       requireable: false,
       value: (product) => product.name,
     },
-    builtin(
-      "thumbnail",
-      "catalog:items.thumbnail",
-      (product) => product.image_id ?? product.store_image,
-      ({ item }) => (
-        <Thumbnail
-          path={item.image_id === null ? null : imageUrl(item.id, item.image_id)}
-          src={item.store_image}
-        />
-      )
-    ),
+    // A picture says what it is: its column is named to a screen reader only.
+    {
+      ...builtin(
+        "thumbnail",
+        "catalog:items.thumbnail",
+        (product) => product.image_id ?? product.store_image,
+        ({ item }) => (
+          <Thumbnail
+            path={item.image_id === null ? null : imageUrl(item.id, item.image_id)}
+            src={item.store_image}
+          />
+        )
+      ),
+      plain: true,
+    },
     builtin(
       "status",
       "catalog:items.status",
@@ -413,11 +453,8 @@ export const PRODUCTS: HoardKind<ProductRead, ProductDetail> = {
         </EachVariation>
       )
     ),
-    history("runs", "catalog:history.runs", ({ itemId }) => <RunsHistory itemId={itemId} made />),
-    history("orders", "catalog:history.orders", OrdersHistory),
-    history("purchases", "catalog:history.purchases", PurchasesHistory),
-    history("adjustments", "catalog:history.adjustments", AdjustmentsHistory),
-    history("stocktakes", "catalog:history.stocktakes", StocktakesHistory),
+    ...HISTORY,
+    builtin("history", "catalog:history.title", (product) => product.id, History),
     builtin(
       "recipe",
       "recipes:section.title",
@@ -491,8 +528,6 @@ function Gtins({ product }: { product: ProductDetail }) {
 
 function Variations({ product }: { product: ProductDetail }) {
   const { id: productId, variations } = product;
-  // GTINs are a column only once one of its variations has one.
-  const withGtins = variations.some((variation) => variation.gtin);
   const { t } = useTranslation("catalog");
   const { read_only } = useSession();
   const queryClient = useQueryClient();
@@ -508,66 +543,101 @@ function Variations({ product }: { product: ProductDetail }) {
     onError: (error) => toast.error(errorMessage(error, t, "items.removeFailed")),
   });
 
+  const columns = useMemo(
+    (): AppColumnDef<ProductVariationRead>[] => [
+      {
+        id: "variation",
+        header: () => t("products.variation"),
+        cell: ({ row }) => variationName(row.original),
+      },
+      { id: "sku", header: () => t("hoard:common.sku"), cell: ({ row }) => row.original.sku },
+      {
+        id: "gtin",
+        header: () => t("items.gtin"),
+        cell: ({ row }) => <span className="tabular-nums">{row.original.gtin}</span>,
+      },
+      {
+        id: "on_hand",
+        header: () => <div className="text-right">{t("hoard:common.onHand")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right whitespace-nowrap tabular-nums">
+            {quantity(row.original.on_hand)}
+          </div>
+        ),
+      },
+      {
+        id: "available",
+        header: () => <div className="text-right">{t("products.glance.available")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right whitespace-nowrap tabular-nums">
+            {quantity(row.original.available)}
+          </div>
+        ),
+      },
+      {
+        id: "price",
+        header: () => <div className="text-right">{t("hoard:common.price")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right whitespace-nowrap tabular-nums">
+            {row.original.price ? money(row.original.price) : t("products.usesDefaultPrice")}
+          </div>
+        ),
+      },
+      {
+        id: "average_cost",
+        header: () => <div className="text-right">{t("items.averageCost")}</div>,
+        cell: ({ row }) => (
+          <div className="text-right whitespace-nowrap tabular-nums">
+            {row.original.average_cost && money(row.original.average_cost, { exact: true })}
+          </div>
+        ),
+      },
+      {
+        id: "actions",
+        header: () => null,
+        cell: ({ row }) => (
+          <RowActionsMenu subject={variationName(row.original)}>
+            {!read_only && (
+              <DropdownMenuItem onSelect={() => setEditing(row.original)}>
+                {t("hoard:common.edit")}
+              </DropdownMenuItem>
+            )}
+            {!read_only && variations.length > 1 && (
+              <DropdownMenuItem
+                className="text-destructive"
+                onSelect={() => setRemoving(row.original)}
+              >
+                {t("hoard:common.delete")}
+              </DropdownMenuItem>
+            )}
+          </RowActionsMenu>
+        ),
+      },
+    ],
+    [t, variationName, quantity, money, read_only, variations.length]
+  );
+
   return (
-    <div className="flex flex-col items-start gap-2">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("products.variation")}</TableHead>
-            <TableHead>{t("hoard:common.sku")}</TableHead>
-            {withGtins && <TableHead>{t("items.gtin")}</TableHead>}
-            <TableHead className="text-right">{t("hoard:common.onHand")}</TableHead>
-            <TableHead className="text-right">{t("products.glance.available")}</TableHead>
-            {seesCosts && <TableHead className="text-right">{t("hoard:common.price")}</TableHead>}
-            {seesCosts && <TableHead className="text-right">{t("items.averageCost")}</TableHead>}
-            <TableHead className="w-12" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {variations.map((variation) => (
-            <TableRow key={variation.id}>
-              <TableCell>{variationName(variation)}</TableCell>
-              <TableCell>{variation.sku}</TableCell>
-              {withGtins && <TableCell className="tabular-nums">{variation.gtin}</TableCell>}
-              <TableCell className="text-right tabular-nums">
-                {quantity(variation.on_hand)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {quantity(variation.available)}
-              </TableCell>
-              {seesCosts && (
-                <TableCell className="text-right tabular-nums">
-                  {variation.price ? money(variation.price) : t("products.usesDefaultPrice")}
-                </TableCell>
-              )}
-              {seesCosts && (
-                <TableCell className="text-right tabular-nums">
-                  {variation.average_cost && money(variation.average_cost, { exact: true })}
-                </TableCell>
-              )}
-              <TableCell>
-                <RowActionsMenu subject={variationName(variation)}>
-                  {!read_only && (
-                    <DropdownMenuItem onSelect={() => setEditing(variation)}>
-                      {t("hoard:common.edit")}
-                    </DropdownMenuItem>
-                  )}
-                  {!read_only && variations.length > 1 && (
-                    <DropdownMenuItem
-                      className="text-destructive"
-                      onSelect={() => setRemoving(variation)}
-                    >
-                      {t("hoard:common.delete")}
-                    </DropdownMenuItem>
-                  )}
-                </RowActionsMenu>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+    <div className="flex flex-col gap-2">
+      <DataTable
+        columns={columns}
+        data={variations}
+        getRowId={(variation) => String(variation.id)}
+        // GTINs are a column only once one of its variations has one.
+        columnVisibility={{
+          gtin: variations.some((variation) => variation.gtin),
+          price: seesCosts,
+          average_cost: seesCosts,
+          actions: !read_only,
+        }}
+      />
       {!read_only && (
-        <Button variant="outline" size="sm" onClick={() => setEditing("new")}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="self-start"
+          onClick={() => setEditing("new")}
+        >
           <Plus aria-hidden />
           {t("products.addVariation")}
         </Button>

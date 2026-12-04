@@ -21,7 +21,7 @@
   },
   "export": {
     "title": "Export",
-    "description": "Export every record of a kind: CSV for a spreadsheet, JSON for another program. Materials, {{bases}}, products and {{recipes}} export as spreadsheets you can edit and import back in Settings › Import. Hoard makes the file in the background, and you download it when it's ready. Costs and prices are included only if you can see them.",
+    "description": "Export every record of a kind: CSV for a spreadsheet, JSON for another program. Materials, {{bases}}, products and {{recipes}} export as spreadsheets you can edit and import back in Settings › Backup and import. Hoard makes the file in the background, and you download it when it's ready. Costs and prices are included only if you can see them.",
     "start": "Export {{kind}} as {{format}}",
     "download": "Download {{kind}} as {{format}}",
     "downloadReady": "Download",
@@ -60,6 +60,8 @@
     "suppliesUsed": "Less supplies used up",
     "closing": "Less stock value at the end",
     "total": "Cost of goods",
+    "line": "Line",
+    "amount": "Amount",
     "shipped": "Goods shipped in this period cost {{amount}}, less what came back; the rest is stock lost, written off or corrected by a count.",
     "uncosted_one": "{{count}} production run in this period is uncosted: something it used had no cost, so what it made is valued too low.",
     "uncosted_other": "{{count}} production runs in this period are uncosted: something they used had no cost, so what they made is valued too low.",

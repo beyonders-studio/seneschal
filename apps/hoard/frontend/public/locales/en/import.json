@@ -1,5 +1,4 @@
 {
-  "back": "Back to Settings",
   "adminOnly": "Only the community's admins can import.",
   "section": {
     "title": "Import",
@@ -52,7 +51,11 @@
   "startFailed": "Hoard couldn't start the import.",
   "where": {
     "row": "{{file}}, row {{row}}",
-    "column": "{{file}}, row {{row}}, {{column}}"
+    "column": "{{file}}, row {{row}}, {{column}}",
+    "rows": "{{file}}, rows {{rows}}",
+    "rowsColumn": "{{file}}, rows {{rows}}, {{column}}",
+    "more_one": "{{rows}} and {{count}} more",
+    "more_other": "{{rows}} and {{count}} more"
   },
   "columns": {
     "id": "id",
@@ -110,11 +113,17 @@
   },
   "changes": {
     "title": "What changes",
-    "change": "{{name}}, {{column}}: {{was}} → {{now}}",
+    "where": "Where",
+    "record": "Record",
+    "column": "Column",
+    "was": "Was",
+    "now": "Becomes",
     "empty": "empty"
   },
   "problems": {
     "title": "Fix these first, then check again",
+    "where": "Where",
+    "problem": "Problem",
     "none": "No problems found: the files are ready to import.",
     "codes": {
       "COLUMN_MISSING": "This isn't the file it was chosen as: it has no “{{name}}” column.",
@@ -129,8 +138,8 @@
       "VALUE_INVALID": "“{{name}}” isn't a value this column takes.",
       "NUMBER_INVALID": "“{{name}}” isn't a number. Write it without thousands separators.",
       "NUMBER_OUT_OF_RANGE": "{{name}} is out of range for this column.",
-      "TYPE_UNKNOWN": "Hoard has no type called “{{name}}”. Add it in Settings › Types.",
-      "UNIT_UNKNOWN": "Hoard doesn't know the unit “{{name}}”. Add it in Settings › Units.",
+      "TYPE_UNKNOWN": "Hoard has no type called “{{name}}”. Add it in Settings › Catalogue.",
+      "UNIT_UNKNOWN": "Hoard doesn't know the unit “{{name}}”. Add it in Settings › Catalogue.",
       "OPTION_UNKNOWN": "“{{name}}” isn't one of this property's options.",
       "OPTIONS_INVALID": "Write options as “Size: Large; Tin: Red”.",
       "COLUMNS_DISAGREE": "This row differs from the first row of the same record. Make them the same.",

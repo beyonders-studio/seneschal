@@ -10,7 +10,7 @@ const settings = (regimes: string[]): Answer => ({
 
 describe("BackupSection", () => {
   it("shows a member the rules ticked and how long they ask records kept", async () => {
-    await openSignedIn("/settings", signedIn({ page: "settings" }), {
+    await openSignedIn("/settings/data", signedIn({ page: "settings" }), {
       "GET /api/v1/settings": settings(["eu_cosmetics", "us_organic"]),
       "GET /api/v1/documents/backup-period": { status: 200, data: { months: 120 } },
     });
@@ -24,11 +24,15 @@ describe("BackupSection", () => {
   });
 
   it("lets an admin tick the rules, and reads the period again", async () => {
-    const asked = await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
-      "GET /api/v1/settings": settings(["eu_food"]),
-      "PUT /api/v1/settings": settings(["eu_food", "canada_food"]),
-      "GET /api/v1/documents/backup-period": { status: 200, data: { months: 6 } },
-    });
+    const asked = await openSignedIn(
+      "/settings/data",
+      signedIn({ page: "settings", admin: true }),
+      {
+        "GET /api/v1/settings": settings(["eu_food"]),
+        "PUT /api/v1/settings": settings(["eu_food", "canada_food"]),
+        "GET /api/v1/documents/backup-period": { status: 200, data: { months: 6 } },
+      }
+    );
 
     await screen.findByText("Together they ask for records to be kept for 6 months.");
     fireEvent.click(screen.getByRole("checkbox", { name: "Canada: food traceability" }));
@@ -43,7 +47,7 @@ describe("BackupSection", () => {
   });
 
   it("asks for a rule to be ticked while none is", async () => {
-    await openSignedIn("/settings", signedIn({ page: "settings", admin: true }), {
+    await openSignedIn("/settings/data", signedIn({ page: "settings", admin: true }), {
       "GET /api/v1/settings": settings([]),
       "GET /api/v1/documents/backup-period": { status: 200, data: { months: null } },
     });

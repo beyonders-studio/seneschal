@@ -26,9 +26,9 @@ const SHAPES: Record<CategoryKind, TypeShape[]> = {
   product: [TypeShape.made, TypeShape.bought, TypeShape.bundle],
 };
 
-/** The types of material, base and product, each kind its own, with the
- *  shape each one's page is drawn as until it is laid out. A kind's default
- *  type stays. */
+/** The types of material, base and product, each kind its own and side by
+ *  side, with the shape each one's page is drawn as until it is laid out. A
+ *  kind's default type stays. */
 export function TypesSection() {
   const { t } = useTranslation("catalog");
   const queryClient = useQueryClient();
@@ -37,9 +37,8 @@ export function TypesSection() {
   const typeName = useTypeName();
   const queryKey = getListSettingsTypesQueryKey();
   const shape = (type: SettingsTypeRead) => (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      {type.is_default && <Badge variant="outline">{t("settings.types.default")}</Badge>}
-      {SHAPES[type.kind].length > 1 && (
+    <span className="inline-flex items-center gap-2">
+      {SHAPES[type.kind].length > 1 ? (
         <SettingChoice
           label={t("settings.types.shape", { name: typeName(type) })}
           value={type.shape}
@@ -51,34 +50,43 @@ export function TypesSection() {
           queryKey={queryKey}
           failed={(error) => errorMessage(error, t, "settings.saveFailed")}
         />
+      ) : (
+        t(`settings.types.shapes.${type.shape}`)
       )}
-    </div>
+      {type.is_default && <Badge variant="outline">{t("settings.types.default")}</Badge>}
+    </span>
   );
   return (
-    <SettingsSection id="types" title={t("settings.types.title")}>
-      <p className="text-sm text-muted-foreground">{t("settings.types.hint")}</p>
-      {kinds.map((kind) => (
-        <div key={kind} className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium">{t(`settings.types.${kind}`)}</h3>
-          <NamedList
-            words={`types.${kind}s`}
-            items={types?.filter((type) => type.kind === kind)}
-            queryKey={queryKey}
-            nameOf={typeName}
-            add={(name) => createSettingsType({ kind, name })}
-            rename={(type, name) => updateSettingsType(type.id, { name })}
-            remove={async (type) => {
-              await deleteSettingsType(type.id);
-              // The categories naming it as their default no longer do.
-              await queryClient.invalidateQueries({
-                queryKey: getListSettingsCategoriesQueryKey(),
-              });
-            }}
-            removable={(type) => !type.is_default}
-            detail={shape}
-          />
-        </div>
-      ))}
+    <SettingsSection
+      id="types"
+      title={t("settings.types.title")}
+      description={t("settings.types.hint")}
+      tables
+    >
+      <div className="grid grid-cols-fill-80 gap-6">
+        {kinds.map((kind) => (
+          <div key={kind} className="flex min-w-0 flex-col gap-2">
+            <h3 className="text-sm font-medium">{t(`settings.types.${kind}`)}</h3>
+            <NamedList
+              words={`types.${kind}s`}
+              items={types?.filter((type) => type.kind === kind)}
+              queryKey={queryKey}
+              nameOf={typeName}
+              add={(name) => createSettingsType({ kind, name })}
+              rename={(type, name) => updateSettingsType(type.id, { name })}
+              remove={async (type) => {
+                await deleteSettingsType(type.id);
+                // The categories naming it as their default no longer do.
+                await queryClient.invalidateQueries({
+                  queryKey: getListSettingsCategoriesQueryKey(),
+                });
+              }}
+              removable={(type) => !type.is_default}
+              columns={[{ id: "shape", header: t("settings.types.shapeColumn"), cell: shape }]}
+            />
+          </div>
+        ))}
+      </div>
     </SettingsSection>
   );
 }

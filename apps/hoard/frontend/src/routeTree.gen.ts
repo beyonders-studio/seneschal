@@ -13,11 +13,18 @@ import { Route as OrdersRouteRouteImport } from './routes/orders/route'
 import { Route as ProductionRouteRouteImport } from './routes/production/route'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as SearchRouteImport } from './routes/search'
-import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SettingsRouteRouteImport } from './routes/settings/route'
 import { Route as StockRouteRouteImport } from './routes/stock/route'
 import { Route as OrdersIndexRouteImport } from './routes/orders/index'
 import { Route as OrdersOrderIdRouteImport } from './routes/orders/$orderId'
 import { Route as ProductionIndexRouteImport } from './routes/production/index'
+import { Route as SettingsIndexRouteImport } from './routes/settings/index'
+import { Route as SettingsCatalogueRouteImport } from './routes/settings/catalogue'
+import { Route as SettingsConnectionsRouteImport } from './routes/settings/connections'
+import { Route as SettingsDataRouteImport } from './routes/settings/data'
+import { Route as SettingsGeneralRouteImport } from './routes/settings/general'
+import { Route as SettingsMoneyRouteImport } from './routes/settings/money'
+import { Route as SettingsPlacesRouteImport } from './routes/settings/places'
 import { Route as StockIndexRouteImport } from './routes/stock/index'
 import { Route as StockRecallRouteImport } from './routes/stock/recall'
 import { Route as StockSdsRouteImport } from './routes/stock/sds'
@@ -25,7 +32,7 @@ import { Route as OrdersListingsIndexRouteImport } from './routes/orders/listing
 import { Route as ProductionRecipesIndexRouteImport } from './routes/production/recipes/index'
 import { Route as ProductionRunsIndexRouteImport } from './routes/production/runs/index'
 import { Route as ProductionRunsRunIdRouteImport } from './routes/production/runs/$runId'
-import { Route as SettingsImportImporterRouteImport } from './routes/settings_.import.$importer'
+import { Route as SettingsImportImporterRouteImport } from './routes/settings/import.$importer'
 import { Route as StockAdjustmentsIndexRouteImport } from './routes/stock/adjustments/index'
 import { Route as StockBasesIndexRouteImport } from './routes/stock/bases/index'
 import { Route as StockBasesBaseIdRouteImport } from './routes/stock/bases/$baseId'
@@ -63,7 +70,7 @@ const SearchRoute = SearchRouteImport.update({
   path: '/search',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsRoute = SettingsRouteImport.update({
+const SettingsRouteRoute = SettingsRouteRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => rootRouteImport,
@@ -87,6 +94,41 @@ const ProductionIndexRoute = ProductionIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => ProductionRouteRoute,
+} as any)
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => SettingsRouteRoute,
+} as any)
+const SettingsCatalogueRoute = SettingsCatalogueRouteImport.update({
+  id: '/catalogue',
+  path: '/catalogue',
+  getParentRoute: () => SettingsRouteRoute,
+} as any)
+const SettingsConnectionsRoute = SettingsConnectionsRouteImport.update({
+  id: '/connections',
+  path: '/connections',
+  getParentRoute: () => SettingsRouteRoute,
+} as any)
+const SettingsDataRoute = SettingsDataRouteImport.update({
+  id: '/data',
+  path: '/data',
+  getParentRoute: () => SettingsRouteRoute,
+} as any)
+const SettingsGeneralRoute = SettingsGeneralRouteImport.update({
+  id: '/general',
+  path: '/general',
+  getParentRoute: () => SettingsRouteRoute,
+} as any)
+const SettingsMoneyRoute = SettingsMoneyRouteImport.update({
+  id: '/money',
+  path: '/money',
+  getParentRoute: () => SettingsRouteRoute,
+} as any)
+const SettingsPlacesRoute = SettingsPlacesRouteImport.update({
+  id: '/places',
+  path: '/places',
+  getParentRoute: () => SettingsRouteRoute,
 } as any)
 const StockIndexRoute = StockIndexRouteImport.update({
   id: '/',
@@ -124,9 +166,9 @@ const ProductionRunsRunIdRoute = ProductionRunsRunIdRouteImport.update({
   getParentRoute: () => ProductionRouteRoute,
 } as any)
 const SettingsImportImporterRoute = SettingsImportImporterRouteImport.update({
-  id: '/settings_/import/$importer',
-  path: '/settings/import/$importer',
-  getParentRoute: () => rootRouteImport,
+  id: '/import/$importer',
+  path: '/import/$importer',
+  getParentRoute: () => SettingsRouteRoute,
 } as any)
 const StockAdjustmentsIndexRoute = StockAdjustmentsIndexRouteImport.update({
   id: '/adjustments/',
@@ -215,15 +257,22 @@ const StockUsesUseIdRoute = StockUsesUseIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/orders': typeof OrdersRouteRouteWithChildren
   '/production': typeof ProductionRouteRouteWithChildren
+  '/settings': typeof SettingsRouteRouteWithChildren
   '/stock': typeof StockRouteRouteWithChildren
   '/reports': typeof ReportsRoute
   '/search': typeof SearchRoute
-  '/settings': typeof SettingsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/settings/catalogue': typeof SettingsCatalogueRoute
+  '/settings/connections': typeof SettingsConnectionsRoute
+  '/settings/data': typeof SettingsDataRoute
+  '/settings/general': typeof SettingsGeneralRoute
+  '/settings/money': typeof SettingsMoneyRoute
+  '/settings/places': typeof SettingsPlacesRoute
   '/stock/recall': typeof StockRecallRoute
   '/stock/sds': typeof StockSdsRoute
   '/orders/': typeof OrdersIndexRoute
   '/production/': typeof ProductionIndexRoute
+  '/settings/': typeof SettingsIndexRoute
   '/stock/': typeof StockIndexRoute
   '/production/runs/$runId': typeof ProductionRunsRunIdRoute
   '/settings/import/$importer': typeof SettingsImportImporterRoute
@@ -250,12 +299,18 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/reports': typeof ReportsRoute
   '/search': typeof SearchRoute
-  '/settings': typeof SettingsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/settings/catalogue': typeof SettingsCatalogueRoute
+  '/settings/connections': typeof SettingsConnectionsRoute
+  '/settings/data': typeof SettingsDataRoute
+  '/settings/general': typeof SettingsGeneralRoute
+  '/settings/money': typeof SettingsMoneyRoute
+  '/settings/places': typeof SettingsPlacesRoute
   '/stock/recall': typeof StockRecallRoute
   '/stock/sds': typeof StockSdsRoute
   '/orders': typeof OrdersIndexRoute
   '/production': typeof ProductionIndexRoute
+  '/settings': typeof SettingsIndexRoute
   '/stock': typeof StockIndexRoute
   '/production/runs/$runId': typeof ProductionRunsRunIdRoute
   '/settings/import/$importer': typeof SettingsImportImporterRoute
@@ -283,18 +338,25 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/orders': typeof OrdersRouteRouteWithChildren
   '/production': typeof ProductionRouteRouteWithChildren
+  '/settings': typeof SettingsRouteRouteWithChildren
   '/stock': typeof StockRouteRouteWithChildren
   '/reports': typeof ReportsRoute
   '/search': typeof SearchRoute
-  '/settings': typeof SettingsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/settings/catalogue': typeof SettingsCatalogueRoute
+  '/settings/connections': typeof SettingsConnectionsRoute
+  '/settings/data': typeof SettingsDataRoute
+  '/settings/general': typeof SettingsGeneralRoute
+  '/settings/money': typeof SettingsMoneyRoute
+  '/settings/places': typeof SettingsPlacesRoute
   '/stock/recall': typeof StockRecallRoute
   '/stock/sds': typeof StockSdsRoute
   '/orders/': typeof OrdersIndexRoute
   '/production/': typeof ProductionIndexRoute
+  '/settings/': typeof SettingsIndexRoute
   '/stock/': typeof StockIndexRoute
   '/production/runs/$runId': typeof ProductionRunsRunIdRoute
-  '/settings_/import/$importer': typeof SettingsImportImporterRoute
+  '/settings/import/$importer': typeof SettingsImportImporterRoute
   '/stock/bases/$baseId': typeof StockBasesBaseIdRoute
   '/stock/kits/$kitId': typeof StockKitsKitIdRoute
   '/stock/lots/$lotId': typeof StockLotsLotIdRoute
@@ -320,15 +382,22 @@ export interface FileRouteTypes {
   fullPaths:
     | '/orders'
     | '/production'
+    | '/settings'
     | '/stock'
     | '/reports'
     | '/search'
-    | '/settings'
     | '/orders/$orderId'
+    | '/settings/catalogue'
+    | '/settings/connections'
+    | '/settings/data'
+    | '/settings/general'
+    | '/settings/money'
+    | '/settings/places'
     | '/stock/recall'
     | '/stock/sds'
     | '/orders/'
     | '/production/'
+    | '/settings/'
     | '/stock/'
     | '/production/runs/$runId'
     | '/settings/import/$importer'
@@ -355,12 +424,18 @@ export interface FileRouteTypes {
   to:
     | '/reports'
     | '/search'
-    | '/settings'
     | '/orders/$orderId'
+    | '/settings/catalogue'
+    | '/settings/connections'
+    | '/settings/data'
+    | '/settings/general'
+    | '/settings/money'
+    | '/settings/places'
     | '/stock/recall'
     | '/stock/sds'
     | '/orders'
     | '/production'
+    | '/settings'
     | '/stock'
     | '/production/runs/$runId'
     | '/settings/import/$importer'
@@ -387,18 +462,25 @@ export interface FileRouteTypes {
     | '__root__'
     | '/orders'
     | '/production'
+    | '/settings'
     | '/stock'
     | '/reports'
     | '/search'
-    | '/settings'
     | '/orders/$orderId'
+    | '/settings/catalogue'
+    | '/settings/connections'
+    | '/settings/data'
+    | '/settings/general'
+    | '/settings/money'
+    | '/settings/places'
     | '/stock/recall'
     | '/stock/sds'
     | '/orders/'
     | '/production/'
+    | '/settings/'
     | '/stock/'
     | '/production/runs/$runId'
-    | '/settings_/import/$importer'
+    | '/settings/import/$importer'
     | '/stock/bases/$baseId'
     | '/stock/kits/$kitId'
     | '/stock/lots/$lotId'
@@ -423,11 +505,10 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   OrdersRouteRoute: typeof OrdersRouteRouteWithChildren
   ProductionRouteRoute: typeof ProductionRouteRouteWithChildren
+  SettingsRouteRoute: typeof SettingsRouteRouteWithChildren
   StockRouteRoute: typeof StockRouteRouteWithChildren
   ReportsRoute: typeof ReportsRoute
   SearchRoute: typeof SearchRoute
-  SettingsRoute: typeof SettingsRoute
-  SettingsImportImporterRoute: typeof SettingsImportImporterRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -464,7 +545,7 @@ declare module '@tanstack/react-router' {
       id: '/settings'
       path: '/settings'
       fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
+      preLoaderRoute: typeof SettingsRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/stock': {
@@ -494,6 +575,55 @@ declare module '@tanstack/react-router' {
       fullPath: '/production/'
       preLoaderRoute: typeof ProductionIndexRouteImport
       parentRoute: typeof ProductionRouteRoute
+    }
+    '/settings/': {
+      id: '/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
+    '/settings/catalogue': {
+      id: '/settings/catalogue'
+      path: '/catalogue'
+      fullPath: '/settings/catalogue'
+      preLoaderRoute: typeof SettingsCatalogueRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
+    '/settings/connections': {
+      id: '/settings/connections'
+      path: '/connections'
+      fullPath: '/settings/connections'
+      preLoaderRoute: typeof SettingsConnectionsRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
+    '/settings/data': {
+      id: '/settings/data'
+      path: '/data'
+      fullPath: '/settings/data'
+      preLoaderRoute: typeof SettingsDataRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
+    '/settings/general': {
+      id: '/settings/general'
+      path: '/general'
+      fullPath: '/settings/general'
+      preLoaderRoute: typeof SettingsGeneralRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
+    '/settings/money': {
+      id: '/settings/money'
+      path: '/money'
+      fullPath: '/settings/money'
+      preLoaderRoute: typeof SettingsMoneyRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
+    '/settings/places': {
+      id: '/settings/places'
+      path: '/places'
+      fullPath: '/settings/places'
+      preLoaderRoute: typeof SettingsPlacesRouteImport
+      parentRoute: typeof SettingsRouteRoute
     }
     '/stock/': {
       id: '/stock/'
@@ -544,12 +674,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProductionRunsRunIdRouteImport
       parentRoute: typeof ProductionRouteRoute
     }
-    '/settings_/import/$importer': {
-      id: '/settings_/import/$importer'
-      path: '/settings/import/$importer'
+    '/settings/import/$importer': {
+      id: '/settings/import/$importer'
+      path: '/import/$importer'
       fullPath: '/settings/import/$importer'
       preLoaderRoute: typeof SettingsImportImporterRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRouteRoute
     }
     '/stock/adjustments/': {
       id: '/stock/adjustments/'
@@ -700,6 +830,32 @@ const ProductionRouteRouteWithChildren = ProductionRouteRoute._addFileChildren(
   ProductionRouteRouteChildren,
 )
 
+interface SettingsRouteRouteChildren {
+  SettingsCatalogueRoute: typeof SettingsCatalogueRoute
+  SettingsConnectionsRoute: typeof SettingsConnectionsRoute
+  SettingsDataRoute: typeof SettingsDataRoute
+  SettingsGeneralRoute: typeof SettingsGeneralRoute
+  SettingsMoneyRoute: typeof SettingsMoneyRoute
+  SettingsPlacesRoute: typeof SettingsPlacesRoute
+  SettingsIndexRoute: typeof SettingsIndexRoute
+  SettingsImportImporterRoute: typeof SettingsImportImporterRoute
+}
+
+const SettingsRouteRouteChildren: SettingsRouteRouteChildren = {
+  SettingsCatalogueRoute: SettingsCatalogueRoute,
+  SettingsConnectionsRoute: SettingsConnectionsRoute,
+  SettingsDataRoute: SettingsDataRoute,
+  SettingsGeneralRoute: SettingsGeneralRoute,
+  SettingsMoneyRoute: SettingsMoneyRoute,
+  SettingsPlacesRoute: SettingsPlacesRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
+  SettingsImportImporterRoute: SettingsImportImporterRoute,
+}
+
+const SettingsRouteRouteWithChildren = SettingsRouteRoute._addFileChildren(
+  SettingsRouteRouteChildren,
+)
+
 interface StockRouteRouteChildren {
   StockRecallRoute: typeof StockRecallRoute
   StockSdsRoute: typeof StockSdsRoute
@@ -751,11 +907,10 @@ const StockRouteRouteWithChildren = StockRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   OrdersRouteRoute: OrdersRouteRouteWithChildren,
   ProductionRouteRoute: ProductionRouteRouteWithChildren,
+  SettingsRouteRoute: SettingsRouteRouteWithChildren,
   StockRouteRoute: StockRouteRouteWithChildren,
   ReportsRoute: ReportsRoute,
   SearchRoute: SearchRoute,
-  SettingsRoute: SettingsRoute,
-  SettingsImportImporterRoute: SettingsImportImporterRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

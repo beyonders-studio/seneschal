@@ -42,8 +42,11 @@ export function CostSettingSection({ setting }: { setting: CostSetting }) {
   if (!useSeesCosts() || !settings) return null;
   const value = settings[setting];
   return (
-    <SettingsSection id={words} title={t(`settings.${words}.title`)}>
-      <p className="text-sm text-muted-foreground">{t(`settings.${words}.description`)}</p>
+    <SettingsSection
+      id={words}
+      title={t(`settings.${words}.title`)}
+      description={t(`settings.${words}.description`)}
+    >
       {changes ? (
         <CostSettingForm key={value} setting={setting} current={value} />
       ) : (
@@ -111,8 +114,11 @@ export function PurchaseTaxSection() {
   });
   if (!useSeesCosts() || !settings) return null;
   return (
-    <SettingsSection id="purchaseTax" title={t("settings.purchaseTax.title")}>
-      <p className="text-sm text-muted-foreground">{t("settings.purchaseTax.description")}</p>
+    <SettingsSection
+      id="purchaseTax"
+      title={t("settings.purchaseTax.title")}
+      description={t("settings.purchaseTax.description")}
+    >
       <span className="inline-flex items-center gap-2">
         <Switch
           id="purchase-tax-in-cost"

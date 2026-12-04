@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useReadSettings } from "@/api/generated/settings/settings";
@@ -28,13 +29,15 @@ export const formatMoney = (
  * Until the currency is read, an amount shows as a plain number.
  */
 export function useMoney(): (amount: string, options?: { exact?: boolean }) => string {
-  const { i18n } = useTranslation();
-  const { data } = useReadSettings();
-  const locale = i18n.resolvedLanguage;
-  return (amount, options) =>
-    data
-      ? formatMoney(amount, data.currency, locale, options)
-      : numberFormat(locale, {
-          maximumFractionDigits: options?.exact ? EXACT_PLACES : 2,
-        }).format(amount as Intl.StringNumericLiteral);
+  const locale = useTranslation().i18n.resolvedLanguage;
+  const currency = useReadSettings().data?.currency;
+  return useCallback(
+    (amount, options) =>
+      currency
+        ? formatMoney(amount, currency, locale, options)
+        : numberFormat(locale, {
+            maximumFractionDigits: options?.exact ? EXACT_PLACES : 2,
+          }).format(amount as Intl.StringNumericLiteral),
+    [currency, locale]
+  );
 }

@@ -53,8 +53,11 @@ export function WordsSection() {
   if (!settings || shown.length === 0) return null;
   const words = wordsOf(settings);
   return (
-    <SettingsSection id="words" title={t("settings.words.title")}>
-      <p className="text-sm text-muted-foreground">{t("settings.words.description")}</p>
+    <SettingsSection
+      id="words"
+      title={t("settings.words.title")}
+      description={t("settings.words.description")}
+    >
       {changes ? (
         <WordsForm key={JSON.stringify(words)} current={words} shown={shown} />
       ) : (

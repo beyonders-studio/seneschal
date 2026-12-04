@@ -1,7 +1,7 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Store } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ListingRead } from "@/api/generated/hoard.schemas";
@@ -13,9 +13,11 @@ import {
 import { getListStoresQueryKey } from "@/api/generated/stores/stores";
 import { toast } from "@/components/Toaster";
 import { ItemField } from "@/features/adjustments/fields";
+import { type PagedTable, pagedTable, usePaging } from "@/features/items/ItemList";
 import { errorMessage } from "@/lib/errors";
 import { useSession } from "@/session";
 import { Button } from "@/ui/button";
+import { DataTable } from "@/ui/data-table";
 import {
   Dialog,
   DialogBody,
@@ -24,14 +26,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/ui/dialog";
-import { Input } from "@/ui/input";
-import { PaginationBar } from "@/ui/pagination-bar";
+import type { AppColumnDef } from "@/ui/lib/table";
+import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { StatusMessage } from "@/ui/status-message";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
-
-/** How many listings a page lists. */
-const PAGE_SIZE = 50;
 
 /** Which listings the page shows: every one, or only those linked or not. */
 const SHOWN = { all: undefined, unlinked: false, linkedOnly: true } as const;
@@ -41,23 +39,22 @@ const isShown = (value: string): value is Shown => value in SHOWN;
 /** The stores' listings, each with the item it sells, under Orders. */
 export function ListingsPage() {
   const { t } = useTranslation("stores");
-  const [page, setPage] = useState(1);
+  const paging = usePaging();
   const [search, setSearch] = useState("");
   const [shown, setShown] = useState<Shown>("all");
   const [linking, setLinking] = useState<ListingRead | null>(null);
-  const listings = useListListings({
-    q: search || undefined,
-    linked: SHOWN[shown],
-    offset: (page - 1) * PAGE_SIZE,
-    limit: PAGE_SIZE,
-  });
-  const filtered = search !== "" || shown !== "all";
+  const q = useDebouncedValue(search.trim());
+  const listings = useListListings(
+    { q: q || undefined, linked: SHOWN[shown], ...paging.params },
+    { query: { placeholderData: keepPreviousData } }
+  );
+  const filtered = q !== "" || shown !== "all";
 
   let body: ReactNode;
   if (listings.isError) body = <StatusMessage onRetry={() => void listings.refetch()} />;
   else if (!listings.data)
     body = <p className="text-muted-foreground">{t("hoard:common.loading")}</p>;
-  else if (listings.data.total === 0 && !filtered)
+  else if (listings.data.total === 0 && !filtered && !listings.isPlaceholderData)
     body = (
       <StatusMessage
         icon={<Store />}
@@ -67,39 +64,32 @@ export function ListingsPage() {
     );
   else
     body = (
-      <>
-        <ListingsTable listings={listings.data.items} onLink={setLinking} />
-        {listings.data.total > PAGE_SIZE && (
-          <PaginationBar
-            page={page}
-            pageSize={PAGE_SIZE}
-            totalCount={listings.data.total}
-            hasNext={page * PAGE_SIZE < listings.data.total}
-            onPageChange={setPage}
-          />
-        )}
-      </>
+      <ListingsTable
+        listings={listings.data.items}
+        onLink={setLinking}
+        paged={pagedTable({
+          paging,
+          total: listings.data.total,
+          search: {
+            value: search,
+            onChange: (value) => {
+              setSearch(value);
+              paging.setPage(1);
+            },
+            placeholder: t("listings.search"),
+          },
+        })}
+      />
     );
 
   return (
     <section className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          type="search"
-          value={search}
-          aria-label={t("hoard:common.search")}
-          placeholder={t("hoard:common.search")}
-          className="max-w-xs"
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
-        />
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <Select
           value={shown}
           onValueChange={(value) => {
             if (isShown(value)) setShown(value);
-            setPage(1);
+            paging.setPage(1);
           }}
         >
           <SelectTrigger aria-label={t("listings.show")} className="w-48">
@@ -124,54 +114,75 @@ export function ListingsPage() {
   );
 }
 
+/** The stores' listings, each with the item it sells and how it was linked,
+ *  and linking one by hand. With `paged`, a list the server pages and
+ *  searches. */
 function ListingsTable({
   listings,
   onLink,
+  paged,
 }: {
   listings: ListingRead[];
   onLink: (listing: ListingRead) => void;
+  paged?: PagedTable;
 }) {
   const { t } = useTranslation("stores");
   const { read_only } = useSession();
+  const columns = useMemo<AppColumnDef<ListingRead>[]>(
+    () => [
+      {
+        id: "title",
+        header: () => t("listings.title"),
+        cell: ({ row }) => (
+          <span className="font-medium">{row.original.title ?? row.original.product_id}</span>
+        ),
+      },
+      { id: "sku", header: () => t("hoard:common.sku"), cell: ({ row }) => row.original.sku },
+      {
+        id: "store",
+        header: () => t("listings.store"),
+        cell: ({ row }) => t(`channels.${row.original.channel}`),
+      },
+      {
+        id: "sells",
+        header: () => t("listings.sells"),
+        cell: ({ row }) => <ItemName listing={row.original} />,
+      },
+      {
+        id: "matched_by",
+        header: () => t("listings.matchedBy"),
+        cell: ({ row }) =>
+          row.original.matched_by ? t(`listings.matched.${row.original.matched_by}`) : null,
+      },
+      {
+        id: "link",
+        header: () => <span className="sr-only">{t("listings.link")}</span>,
+        cell: ({ row }) => (
+          <div className="text-right">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={read_only}
+              aria-label={t("listings.linkTitle", {
+                title: row.original.title ?? row.original.product_id,
+              })}
+              onClick={() => onLink(row.original)}
+            >
+              {t("listings.link")}
+            </Button>
+          </div>
+        ),
+      },
+    ],
+    [t, read_only, onLink]
+  );
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("listings.title")}</TableHead>
-          <TableHead>{t("hoard:common.sku")}</TableHead>
-          <TableHead>{t("listings.store")}</TableHead>
-          <TableHead>{t("listings.sells")}</TableHead>
-          <TableHead>{t("listings.matchedBy")}</TableHead>
-          <TableHead />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {listings.map((listing) => (
-          <TableRow key={listing.id}>
-            <TableCell className="font-medium">{listing.title ?? listing.product_id}</TableCell>
-            <TableCell>{listing.sku}</TableCell>
-            <TableCell>{t(`channels.${listing.channel}`)}</TableCell>
-            <TableCell>
-              <ItemName listing={listing} />
-            </TableCell>
-            <TableCell>
-              {listing.matched_by ? t(`listings.matched.${listing.matched_by}`) : null}
-            </TableCell>
-            <TableCell className="text-right">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={read_only}
-                aria-label={t("listings.linkTitle", { title: listing.title ?? listing.product_id })}
-                onClick={() => onLink(listing)}
-              >
-                {t("listings.link")}
-              </Button>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      columns={columns}
+      data={listings}
+      getRowId={(listing) => String(listing.id)}
+      {...paged}
+    />
   );
 }
 

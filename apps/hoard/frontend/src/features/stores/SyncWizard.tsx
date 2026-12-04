@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -18,10 +18,11 @@ import { toast } from "@/components/Toaster";
 import { useLocationName } from "@/features/settings/names";
 import { type FieldChoices, FieldsStep, fieldsBody } from "@/features/stores/StoreFields";
 import { errorMessage } from "@/lib/errors";
+import { DataTable } from "@/ui/data-table";
 import { DialogBody, DialogFooter } from "@/ui/dialog";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { StatusMessage } from "@/ui/status-message";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 import { WizardDialog } from "@/ui/wizard-dialog";
 
 /** Where a store location's stock goes: a Hoard location by its id, a new
@@ -219,6 +220,21 @@ function LocationsStep({
   const locationName = useLocationName();
   const found = useReadStoreLocations(store.id);
   const locations = useListSettingsLocations();
+  const columns = useMemo<AppColumnDef<GoesRow>[]>(
+    () => [
+      {
+        id: "store",
+        header: () => t("section.storeLocation"),
+        cell: ({ row }) => row.original.name,
+      },
+      {
+        id: "goes",
+        header: () => t("sync.locations.goesInto"),
+        cell: ({ row }) => row.original.goes,
+      },
+    ],
+    [t]
+  );
   // Chosen as the defaults once both are read; the step is ready from then.
   useEffect(() => {
     if (choices === null && found.data && locations.data) {
@@ -239,44 +255,40 @@ function LocationsStep({
   if (found.data.length === 0) {
     return <p className="text-sm text-muted-foreground">{t("sync.locations.none")}</p>;
   }
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("section.storeLocation")}</TableHead>
-          <TableHead>{t("sync.locations.goesInto")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {found.data.map((location) => (
-          <TableRow key={location.external_id}>
-            <TableCell>{location.name || location.external_id}</TableCell>
-            <TableCell>
-              <Select
-                value={selected(choices[location.external_id] ?? NOTHING)}
-                onValueChange={(value) =>
-                  onChange({ ...choices, [location.external_id]: chosen(value) })
-                }
-              >
-                <SelectTrigger aria-label={location.name || location.external_id}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {locations.data.map((held) => (
-                    <SelectItem key={held.id} value={String(held.id)}>
-                      {locationName(held)}
-                    </SelectItem>
-                  ))}
-                  <SelectItem value={NEW}>
-                    {t("sync.locations.new", { name: location.name || location.external_id })}
-                  </SelectItem>
-                  <SelectItem value={NOTHING}>{t("section.nothing")}</SelectItem>
-                </SelectContent>
-              </Select>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
+  // Each row carries its choice, drawn here, so a choice keeps its place in
+  // the table as it changes.
+  const rows: GoesRow[] = found.data.map((location) => {
+    const name = location.name || location.external_id;
+    return {
+      id: location.external_id,
+      name,
+      goes: (
+        <Select
+          value={selected(choices[location.external_id] ?? NOTHING)}
+          onValueChange={(value) => onChange({ ...choices, [location.external_id]: chosen(value) })}
+        >
+          <SelectTrigger aria-label={name}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {locations.data.map((held) => (
+              <SelectItem key={held.id} value={String(held.id)}>
+                {locationName(held)}
+              </SelectItem>
+            ))}
+            <SelectItem value={NEW}>{t("sync.locations.new", { name })}</SelectItem>
+            <SelectItem value={NOTHING}>{t("section.nothing")}</SelectItem>
+          </SelectContent>
+        </Select>
+      ),
+    };
+  });
+  return <DataTable columns={columns} data={rows} getRowId={(row) => row.id} />;
+}
+
+/** A store location's row: its name, and the choice of where its stock goes. */
+interface GoesRow {
+  id: string;
+  name: string;
+  goes: ReactNode;
 }

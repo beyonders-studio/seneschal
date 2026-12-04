@@ -1,14 +1,16 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { ReportDrawnAgainstCounted } from "@/api/generated/hoard.schemas";
 import { useReadDrawnAgainstCountedReport } from "@/api/generated/reports/reports";
 import { useMovementLabels } from "@/features/adjustments/labels";
-import { Report } from "@/features/reports/CostOfGoodsSection";
+import { Figure, Report } from "@/features/reports/CostOfGoodsSection";
 import { useSettingsNames } from "@/features/settings/names";
 import { errorMessage } from "@/lib/errors";
+import { DataTable } from "@/ui/data-table";
 import { numberFormat } from "@/ui/lib/intl";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { StatusMessage } from "@/ui/status-message";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 interface Period {
   start: string;
@@ -42,11 +44,47 @@ export function DrawnAgainstCountedReport({ start, end }: Period) {
   const { t, i18n } = useTranslation("reports");
   const { item, quantity } = useMovementLabels();
   const { unit } = useSettingsNames();
-  const percent = numberFormat(i18n.resolvedLanguage, {
-    style: "percent",
-    maximumFractionDigits: 0,
-  });
   const query = useReadDrawnAgainstCountedReport({ start, end });
+  const columns = useMemo<AppColumnDef<ReportDrawnAgainstCounted>[]>(() => {
+    const percent = numberFormat(i18n.resolvedLanguage, {
+      style: "percent",
+      maximumFractionDigits: 0,
+    });
+    const figure = (
+      id: "drawn" | "missing" | "discarded"
+    ): AppColumnDef<ReportDrawnAgainstCounted> => ({
+      id,
+      header: () => <Figure>{t(`drawnAgainstCounted.${id}`)}</Figure>,
+      cell: ({ row }) => <Figure>{quantity(row.original[id])}</Figure>,
+    });
+    return [
+      {
+        id: "item",
+        header: () => t("drawnAgainstCounted.item"),
+        cell: ({ row }) => item(row.original.item),
+      },
+      {
+        id: "unit",
+        header: () => t("drawnAgainstCounted.unit"),
+        cell: ({ row }) => unit(row.original.tracking_unit_id),
+      },
+      figure("drawn"),
+      figure("missing"),
+      figure("discarded"),
+      {
+        id: "gap",
+        header: () => <Figure>{t("drawnAgainstCounted.gap")}</Figure>,
+        cell: ({ row }) => {
+          const drawn = Number(row.original.drawn);
+          return (
+            <Figure>
+              {drawn > 0 ? percent.format(Number(row.original.missing) / drawn) : "–"}
+            </Figure>
+          );
+        },
+      },
+    ];
+  }, [t, i18n.resolvedLanguage, item, quantity, unit]);
   const state = useStates()(query, t("drawnAgainstCounted.empty"));
   return (
     <Report
@@ -54,35 +92,11 @@ export function DrawnAgainstCountedReport({ start, end }: Period) {
       description={t("drawnAgainstCounted.description")}
     >
       {state ?? (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("drawnAgainstCounted.item")}</TableHead>
-              <TableHead>{t("drawnAgainstCounted.unit")}</TableHead>
-              <TableHead className="text-end">{t("drawnAgainstCounted.drawn")}</TableHead>
-              <TableHead className="text-end">{t("drawnAgainstCounted.missing")}</TableHead>
-              <TableHead className="text-end">{t("drawnAgainstCounted.discarded")}</TableHead>
-              <TableHead className="text-end">{t("drawnAgainstCounted.gap")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {(query.data ?? []).map((row) => {
-              const drawn = Number(row.drawn);
-              return (
-                <TableRow key={row.item.id}>
-                  <TableCell>{item(row.item)}</TableCell>
-                  <TableCell>{unit(row.tracking_unit_id)}</TableCell>
-                  <TableCell className="text-end tabular-nums">{quantity(row.drawn)}</TableCell>
-                  <TableCell className="text-end tabular-nums">{quantity(row.missing)}</TableCell>
-                  <TableCell className="text-end tabular-nums">{quantity(row.discarded)}</TableCell>
-                  <TableCell className="text-end tabular-nums">
-                    {drawn > 0 ? percent.format(Number(row.missing) / drawn) : "–"}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+        <DataTable
+          columns={columns}
+          data={query.data ?? []}
+          getRowId={(row) => String(row.item.id)}
+        />
       )}
     </Report>
   );

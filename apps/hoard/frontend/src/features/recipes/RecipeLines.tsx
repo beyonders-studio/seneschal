@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -20,10 +20,12 @@ import { useSettingsNames } from "@/features/settings/names";
 import { useMoney } from "@/lib/money";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
+import { DataTable } from "@/ui/data-table";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
+import { ReadField } from "@/ui/layouts/editing";
+import type { AppColumnDef } from "@/ui/lib/table";
 import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
 
 /** A line as it is typed: the item it holds, the name it opened with, the
  *  number written (its amount, or its parts of a ratio), and its unit: its
@@ -170,26 +172,26 @@ export function RecipeLinesField({
             )}
             {measures && (
               <>
-                <dl className="flex min-w-24 flex-col pb-2 text-sm">
-                  <dt className="text-muted-foreground">
-                    {t(byRatio ? "card.amount" : "card.ratio")}
-                  </dt>
-                  <dd className="tabular-nums">
-                    {figures &&
-                      (byRatio
-                        ? [quantity(figures.amount), unit(figures.unit_id)].join(" ")
-                        : ratio(figures.ratio))}
-                  </dd>
-                </dl>
-                <dl className="flex min-w-16 flex-col pb-2 text-sm">
-                  <dt className="text-muted-foreground">{t("card.share")}</dt>
-                  <dd
-                    className="tabular-nums"
-                    title={figures?.percent === null ? t("card.notWeighed") : undefined}
-                  >
-                    {figures && (figures.percent === null ? "–" : share(figures.percent))}
-                  </dd>
-                </dl>
+                <div className="min-w-24 pb-2 text-sm">
+                  <ReadField label={t(byRatio ? "card.amount" : "card.ratio")}>
+                    <span className="tabular-nums">
+                      {figures &&
+                        (byRatio
+                          ? [quantity(figures.amount), unit(figures.unit_id)].join(" ")
+                          : ratio(figures.ratio))}
+                    </span>
+                  </ReadField>
+                </div>
+                <div className="min-w-16 pb-2 text-sm">
+                  <ReadField label={t("card.share")}>
+                    <span
+                      className="tabular-nums"
+                      title={figures?.percent === null ? t("card.notWeighed") : undefined}
+                    >
+                      {figures && (figures.percent === null ? "–" : share(figures.percent))}
+                    </span>
+                  </ReadField>
+                </div>
               </>
             )}
             <Button
@@ -211,6 +213,10 @@ export function RecipeLinesField({
     </fieldset>
   );
 }
+
+/** A row of a recipe's or a kit's table: one of its lines, or the labour a
+ *  batch takes. */
+type LinesRow = { kind: "line"; line: RecipeLineRead } | { kind: "labour"; cost: string };
 
 /**
  * A recipe's or a kit's lines as Hoard works them out: each item, with
@@ -236,73 +242,93 @@ export function RecipeLinesTable({
   const ratio = useRatio();
   const share = useShare();
   const money = useMoney();
-  const withUnit = (amount: string, unitId: number | null) =>
-    [quantity(amount), unitId === null ? "" : unit(unitId)].filter(Boolean).join(" ");
+  const columns = useMemo((): AppColumnDef<LinesRow>[] => {
+    const withUnit = (amount: string, unitId: number | null) =>
+      [quantity(amount), unitId === null ? "" : unit(unitId)].filter(Boolean).join(" ");
+    /** A line's figure, right-aligned; the labour's row holds none. */
+    const figure =
+      (show: (line: RecipeLineRead) => ReactNode) =>
+      ({ row }: { row: { original: LinesRow } }) =>
+        row.original.kind === "line" && (
+          <div className="text-right whitespace-nowrap tabular-nums">{show(row.original.line)}</div>
+        );
+    return [
+      {
+        id: "item",
+        header: () => t("card.item"),
+        cell: ({ row }) =>
+          row.original.kind === "labour" ? (
+            t("card.labour", { count: minutes ?? 0 })
+          ) : (
+            <span className="inline-flex items-center gap-2">
+              {item(row.original.line.item)}
+              <StatusBadge status={row.original.line.item.archived ? "archived" : "active"} />
+            </span>
+          ),
+      },
+      {
+        id: "ratio",
+        header: () => <div className="text-right">{t("card.ratio")}</div>,
+        cell: figure((line) => ratio(line.ratio)),
+      },
+      {
+        id: "amount",
+        header: () => <div className="text-right">{t("card.amount")}</div>,
+        cell: figure((line) => withUnit(line.amount, line.unit_id)),
+      },
+      {
+        id: "share",
+        header: () => <div className="text-right">{t("card.share")}</div>,
+        cell: figure((line) =>
+          line.percent === null ? <span title={t("card.notWeighed")}>–</span> : share(line.percent)
+        ),
+      },
+      {
+        id: "on_hand",
+        header: () => <div className="text-right">{t("hoard:common.onHand")}</div>,
+        cell: figure((line) => withUnit(line.on_hand, line.tracking_unit_id)),
+      },
+      {
+        id: "cost",
+        header: () => <div className="text-right">{t("hoard:common.cost")}</div>,
+        cell: ({ row }) => {
+          if (row.original.kind === "labour")
+            return (
+              <div className="text-right whitespace-nowrap tabular-nums">
+                {money(row.original.cost)}
+              </div>
+            );
+          const { cost } = row.original.line;
+          return (
+            <div className="text-right whitespace-nowrap tabular-nums">
+              {cost?.amount ? (
+                <span
+                  className="inline-flex items-center gap-2"
+                  title={cost.last_known ? t("card.lastKnownHint") : undefined}
+                >
+                  {cost.last_known && <Badge variant="outline">{t("card.lastKnown")}</Badge>}
+                  {money(cost.amount)}
+                </span>
+              ) : (
+                <Badge variant="warning">{t("card.noCost")}</Badge>
+              )}
+            </div>
+          );
+        },
+      },
+    ];
+  }, [t, unit, item, quantity, ratio, share, money, minutes]);
+  const rows: LinesRow[] = [
+    ...lines.map((line) => ({ kind: "line" as const, line })),
+    ...(cost?.labour ? [{ kind: "labour" as const, cost: cost.labour }] : []),
+  ];
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("card.item")}</TableHead>
-          {measures && <TableHead className="text-end">{t("card.ratio")}</TableHead>}
-          <TableHead className="text-end">{t("card.amount")}</TableHead>
-          {measures && <TableHead className="text-end">{t("card.share")}</TableHead>}
-          <TableHead className="text-end">{t("hoard:common.onHand")}</TableHead>
-          {cost && <TableHead className="text-end">{t("hoard:common.cost")}</TableHead>}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {lines.map((line) => (
-          <TableRow key={line.item.id}>
-            <TableCell>
-              <span className="inline-flex items-center gap-2">
-                {item(line.item)}
-                <StatusBadge status={line.item.archived ? "archived" : "active"} />
-              </span>
-            </TableCell>
-            {measures && (
-              <TableCell className="text-end tabular-nums">{ratio(line.ratio)}</TableCell>
-            )}
-            <TableCell className="text-end tabular-nums">
-              {withUnit(line.amount, line.unit_id)}
-            </TableCell>
-            {measures && (
-              <TableCell
-                className="text-end tabular-nums"
-                title={line.percent === null ? t("card.notWeighed") : undefined}
-              >
-                {line.percent === null ? "–" : share(line.percent)}
-              </TableCell>
-            )}
-            <TableCell className="text-end tabular-nums">
-              {withUnit(line.on_hand, line.tracking_unit_id)}
-            </TableCell>
-            {cost && (
-              <TableCell className="text-end tabular-nums">
-                {line.cost?.amount ? (
-                  <span
-                    className="inline-flex items-center gap-2"
-                    title={line.cost.last_known ? t("card.lastKnownHint") : undefined}
-                  >
-                    {line.cost.last_known && <Badge variant="outline">{t("card.lastKnown")}</Badge>}
-                    {money(line.cost.amount)}
-                  </span>
-                ) : (
-                  <Badge variant="warning">{t("card.noCost")}</Badge>
-                )}
-              </TableCell>
-            )}
-          </TableRow>
-        ))}
-        {cost?.labour && (
-          <TableRow>
-            <TableCell colSpan={measures ? 5 : 3}>
-              {t("card.labour", { count: minutes ?? 0 })}
-            </TableCell>
-            <TableCell className="text-end tabular-nums">{money(cost.labour)}</TableCell>
-          </TableRow>
-        )}
-      </TableBody>
-    </Table>
+    <DataTable
+      columns={columns}
+      data={rows}
+      getRowId={(row) => (row.kind === "line" ? String(row.line.item.id) : "labour")}
+      columnVisibility={{ ratio: measures, share: measures, cost: cost !== null }}
+    />
   );
 }
