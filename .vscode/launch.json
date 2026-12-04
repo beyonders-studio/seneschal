@@ -1,0 +1,36 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // Hoard on this machine, without Initiative. hoard:pages brings up
+      // Postgres, migrates, seeds a soap maker's stock and starts the pages on
+      // 5300; this session runs the API on 8300 under the debugger, reloading
+      // when Hoard or the core changes. Once it is up, the browser opens on
+      // Stock, which asks who to sign in as: an admin, a maker or a packer.
+      "name": "Hoard",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "hoard.main:app",
+        "--port",
+        "8300",
+        "--reload",
+        "--reload-dir",
+        "hoard",
+        "--reload-dir",
+        "../../../packages/core/seneschal_core"
+      ],
+      "cwd": "${workspaceFolder}/apps/hoard/backend",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "console": "integratedTerminal",
+      "preLaunchTask": "hoard:pages",
+      "postDebugTask": "hoard:stop",
+      "serverReadyAction": {
+        "pattern": "Application startup complete",
+        "uriFormat": "http://localhost:5300/stock",
+        "action": "openExternally"
+      }
+    }
+  ]
+}
