@@ -12,6 +12,7 @@ import {
 import { orNull } from "@/features/items/format";
 import {
   isPositive,
+  lineWritten,
   RecipeLinesField,
   useDraftLines,
   useRecipePreview,
@@ -98,7 +99,7 @@ function KitForm({ kit, onSaved }: { kit?: KitRead; onSaved: (saved: KitRead) =>
     lines.every(
       (line) =>
         (line.itemId === null && line.written.trim() === "") ||
-        (line.itemId !== null && isPositive(line.written))
+        (line.itemId !== null && isPositive(lineWritten(line)))
     );
   const submit = (event: FormEvent) => {
     event.preventDefault();

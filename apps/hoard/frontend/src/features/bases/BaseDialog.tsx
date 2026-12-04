@@ -18,7 +18,7 @@ import {
 import { BASES } from "@/features/bases/fields";
 import { saveMoved, usePagePlaces, useTypeChoice } from "@/features/fields/records";
 import { CureDaysField, days } from "@/features/items/CureDaysField";
-import { orNull } from "@/features/items/format";
+import { fromField, inField, orNull } from "@/features/items/format";
 import { IdSelect } from "@/features/items/IdSelect";
 import { StatusField } from "@/features/items/ItemList";
 import { withPicture } from "@/features/items/ItemPicture";
@@ -87,7 +87,7 @@ function BaseForm({ base, onSaved }: { base?: BaseDetail; onSaved: (base: BaseDe
   const [sku, setSku] = useState(base?.sku ?? "");
   const [categoryId, setCategoryId] = useState(base?.category_id ?? null);
   const [trackingUnitId, setTrackingUnitId] = useState(base?.tracking_unit_id ?? null);
-  const [lowStockLimit, setLowStockLimit] = useState(base?.low_stock_limit ?? "");
+  const [lowStockLimit, setLowStockLimit] = useState(inField(base?.low_stock_limit));
   const [cureDays, setCureDays] = useState(base?.cure_days?.toString() ?? "");
   const [warnDays, setWarnDays] = useState(base?.warn_days?.toString() ?? "");
   const [openDays, setOpenDays] = useState(base?.open_days?.toString() ?? "");
@@ -124,7 +124,7 @@ function BaseForm({ base, onSaved }: { base?: BaseDetail; onSaved: (base: BaseDe
       ...(asksGtin ? { gtin: orNull(gtin) } : {}),
       category_id: categoryId,
       tracking_unit_id: trackingUnitId,
-      low_stock_limit: orNull(lowStockLimit),
+      low_stock_limit: orNull(fromField(lowStockLimit, base?.low_stock_limit)),
       cure_days: days(cureDays),
       warn_days: days(warnDays),
       open_days: days(openDays),

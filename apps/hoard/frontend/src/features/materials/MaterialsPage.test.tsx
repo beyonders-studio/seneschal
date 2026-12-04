@@ -205,7 +205,7 @@ describe("MaterialsPage", () => {
 
     fireEvent.click(within(dialog).getByRole("combobox", { name: "Bought in" }));
     fireEvent.click(await screen.findByRole("option", { name: /kilogram/ }));
-    const conversion = await within(dialog).findByDisplayValue("1000.000000");
+    const conversion = await within(dialog).findByDisplayValue("1000");
     expect(conversion).toHaveProperty("disabled", true);
     within(dialog).getByText("Set by the two units.");
   });

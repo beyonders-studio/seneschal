@@ -150,7 +150,7 @@ describe("Settings", () => {
       }
     );
 
-    await screen.findByText("€20.00");
+    await screen.findByText("€20");
     expect(screen.queryByLabelText("Per hour")).toBeNull();
   });
 
@@ -169,7 +169,7 @@ describe("Settings", () => {
     // while its sections load their words, so each step finds it afresh and
     // waits for it to show.
     const rate = () => screen.getByLabelText("Per hour");
-    await waitFor(() => expect(rate()).toHaveProperty("value", "20.000000"));
+    await waitFor(() => expect(rate()).toHaveProperty("value", "20"));
     fireEvent.change(rate(), { target: { value: "22.5" } });
     await waitFor(() => expect(rate()).toHaveProperty("value", "22.5"));
     fireEvent.click(

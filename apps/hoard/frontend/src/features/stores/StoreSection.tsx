@@ -21,6 +21,7 @@ import {
   useSaveStoreProduct,
 } from "@/api/generated/stores/stores";
 import { toast } from "@/components/Toaster";
+import { fromField, inField } from "@/features/items/format";
 import { changedInStore } from "@/features/products/storeVersions";
 import { useStoreName } from "@/features/stores/words";
 import { errorMessage } from "@/lib/errors";
@@ -160,10 +161,11 @@ function StoreProduct({
   );
 }
 
-/** A variant's edits as typed: its SKU and price. */
+/** A variant's edits as typed: its SKU and price, and the price it opened with. */
 interface VariantDraft {
   sku: string;
   price: string;
+  storedPrice: string | null;
 }
 
 /** A variant's row: its title, and its fields, drawn by the form. */
@@ -195,7 +197,7 @@ function StoreProductForm({
     Object.fromEntries(
       held.variants.map((variant) => [
         variant.id ?? "",
-        { sku: variant.sku ?? "", price: variant.price ?? "" },
+        { sku: variant.sku ?? "", price: inField(variant.price), storedPrice: variant.price },
       ])
     )
   );
@@ -282,7 +284,7 @@ function StoreProductForm({
         variants: Object.entries(variants).map(([id, draft]) => ({
           id,
           sku: draft.sku.trim() || null,
-          price: seesCosts ? draft.price.trim() || null : null,
+          price: seesCosts ? fromField(draft.price, draft.storedPrice).trim() || null : null,
         })),
         images: images.filter((image) => image.url.trim() !== ""),
         published_on: held.published_on,

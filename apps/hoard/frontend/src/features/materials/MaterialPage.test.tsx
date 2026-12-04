@@ -210,7 +210,7 @@ describe("MaterialPage", () => {
     await openSignedIn("/stock/materials/5", signedIn({ permissions: ["use", SEE_COSTS] }), opened);
 
     await screen.findByText("Average cost");
-    await screen.findByText("$2.00");
+    await screen.findByText("$2");
   });
 
   it("leaves out editing while Hoard is read-only", async () => {

@@ -99,8 +99,8 @@ describe("RunPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Complete" }));
 
     await screen.findByText("Assumed");
-    within(fact("Materials cost")).getByText("$8.00");
-    screen.getByText("$2.00 / g");
+    within(fact("Materials cost")).getByText("$8");
+    screen.getByText("$2 / g");
     expect(screen.getByRole("button", { name: "Reopen" })).toBeTruthy();
     const completing = asked.find((request) => request.url?.endsWith("/complete"));
     expect(JSON.parse(completing?.data)).toEqual({
@@ -164,17 +164,17 @@ describe("RunPage, what it shows beside", () => {
     );
 
     await screen.findByRole("heading", { name: "Run R-0005" });
-    within(fact("Labour cost")).getByText("$45.00");
+    within(fact("Labour cost")).getByText("$45");
     screen.getByText("FL-1");
     expect(document.querySelector('img[src="/api/v1/items/3/picture/12"]')).toBeTruthy();
-    await screen.findByText("$0.0555 / g");
+    await screen.findByText("$0.06 / g");
     screen.getByText("Oven 2");
     screen.getByText("Knead, then rest.");
     screen.getByText("Made for order");
     const shipped = screen.getByRole("heading", { name: "Orders from this batch" });
     const table = shipped.parentElement as HTMLElement;
     within(table).getByText("Customer C-77 in the store");
-    within(table).getByText("$15.00");
+    within(table).getByText("$15");
     within(table).getByText("Assumed");
     expect(within(table).getByRole("link", { name: "O-31" }).getAttribute("href")).toBe(
       "/orders/31"

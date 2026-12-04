@@ -88,7 +88,7 @@ describe("ProductPage", () => {
     await within(stock).findByText("Main location");
     expect(within(stock).getByText("Back room").closest("tr")?.textContent).toBe("LargeBack room2");
     expect(screen.queryByText("Default price")).toBeNull();
-    expect(screen.queryByText("$15.00")).toBeNull();
+    expect(screen.queryByText("$15")).toBeNull();
   });
 
   it("shows the store's pictures of a product it sells, and takes none of Hoard's own", async () => {
@@ -112,8 +112,8 @@ describe("ProductPage", () => {
     await openSignedIn("/stock/products/7", signedIn({ permissions: ["use", SEE_COSTS] }), opened);
 
     await screen.findByText("Default price");
-    await screen.findByText("$12.00");
-    screen.getByText("$15.00");
+    await screen.findByText("$12");
+    screen.getByText("$15");
   });
 
   it("says when the product changed in its store since the page read it", async () => {
@@ -180,7 +180,7 @@ describe("ProductPage", () => {
     const dialog = await screen.findByRole("dialog", { name: "Add variation" });
     fireEvent.click(within(dialog).getByRole("combobox", { name: "Bought in" }));
     fireEvent.click(await screen.findByRole("option", { name: /dozen/ }));
-    expect(await within(dialog).findByDisplayValue("12.000000")).toHaveProperty("disabled", true);
+    expect(await within(dialog).findByDisplayValue("12")).toHaveProperty("disabled", true);
     fireEvent.change(within(dialog).getByLabelText("Supplier's code"), {
       target: { value: "INF-12" },
     });
@@ -295,16 +295,16 @@ describe("ProductPage", () => {
 
       await screen.findByText("Gross profit");
       const retail = (await screen.findByText("Retail")).closest("tr");
-      expect(retail?.textContent).toBe("Retail5$45.00$33.0073.33%");
+      expect(retail?.textContent).toBe("Retail5$45$3373.33%");
       const wholesale = screen.getByText("Wholesale").closest("tr");
-      expect(wholesale?.textContent).toBe("Wholesale3$15.00-$1.00-6.67%");
+      expect(wholesale?.textContent).toBe("Wholesale3$15-$1-6.67%");
       screen.getByText("1 shipment line went out with no cost, so the cost is too low.");
       screen.getByText("2 orders in another currency aren't counted.");
       // Its last known cost, with its overhead, and a loss at the store's price.
       await screen.findByText("Last known");
       screen.getByText("$2.75");
       const price = screen.getByText("Price in the store").closest("div");
-      expect(price?.textContent).toBe("Price in the store$2.00");
+      expect(price?.textContent).toBe("Price in the store$2");
       const margin = screen.getByText("Margin").closest("div") as HTMLElement;
       within(margin).getByText("Loss");
       expect(margin.textContent).toContain("-$0.75 (-37.5%)");
@@ -334,12 +334,12 @@ describe("ProductPage", () => {
       });
 
       const all = (await screen.findByText("All customers")).closest("tr");
-      expect(all?.textContent).toBe("All customers5$45.00$33.0073.33%");
+      expect(all?.textContent).toBe("All customers5$45$3373.33%");
       expect(screen.queryByText("Wholesale")).toBeNull();
       await screen.findByText("It has never had a cost, so its margin is unknown.");
       const term = (label: string) =>
         screen.getByText(label, { selector: "dt" }).closest("div")?.textContent;
-      expect(term("Price")).toBe("Price$6.00");
+      expect(term("Price")).toBe("Price$6");
       expect(term("Margin")).toBe("MarginUnknown");
     });
 

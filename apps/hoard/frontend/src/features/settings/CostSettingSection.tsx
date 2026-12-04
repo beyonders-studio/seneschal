@@ -8,7 +8,7 @@ import {
   useReadSettings,
 } from "@/api/generated/settings/settings";
 import { toast } from "@/components/Toaster";
-import { orNull, useShare } from "@/features/items/format";
+import { fromField, inField, orNull, useShare } from "@/features/items/format";
 import { useChangesSettings } from "@/features/settings/NamedList";
 import { SettingsSection } from "@/features/settings/SettingsSection";
 import { errorMessage } from "@/lib/errors";
@@ -66,9 +66,10 @@ function CostSettingForm({ setting, current }: { setting: CostSetting; current: 
   const { t } = useTranslation("catalog");
   const queryClient = useQueryClient();
   const words = COST_SETTINGS[setting];
-  const [value, setValue] = useState(current ?? "");
+  const [value, setValue] = useState(inField(current));
+  const typed = orNull(fromField(value, current));
   const save = useMutation({
-    mutationFn: () => updateSettings({ [setting]: orNull(value) }),
+    mutationFn: () => updateSettings({ [setting]: typed }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: getReadSettingsQueryKey() });
       toast.success(t(`settings.${words}.saved`));
@@ -89,7 +90,7 @@ function CostSettingForm({ setting, current }: { setting: CostSetting; current: 
           onChange={(event) => setValue(event.target.value)}
         />
       </Field>
-      <Button type="submit" pending={save.isPending} disabled={orNull(value) === current}>
+      <Button type="submit" pending={save.isPending} disabled={typed === current}>
         {t("hoard:common.save")}
       </Button>
     </form>

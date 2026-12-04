@@ -13,7 +13,7 @@ import {
 import { toast } from "@/components/Toaster";
 import { ItemField, LocationField } from "@/features/adjustments/fields";
 import { useMovementLabels } from "@/features/adjustments/labels";
-import { useQuantity } from "@/features/items/format";
+import { fromField, inField, useQuantity } from "@/features/items/format";
 import { IdSelect } from "@/features/items/IdSelect";
 import { UnitPicker } from "@/features/items/UnitPicker";
 import { useSettingsNames } from "@/features/settings/names";
@@ -82,7 +82,7 @@ function RunForm({ run, onSaved }: { run?: RunRead; onSaved: (saved: RunRead) =>
   const searchMembers = useSearchMembers();
   const [item, setItem] = useState<number | null>(null);
   const [code, setCode] = useState(run?.code ?? "");
-  const [batches, setBatches] = useState(run?.planned_batches ?? "1");
+  const [batches, setBatches] = useState(inField(run?.planned_batches ?? "1"));
   const [location, setLocation] = useState(run?.location_id ?? null);
   const [deadline, setDeadline] = useState(run?.deadline_on ?? "");
   const [expires, setExpires] = useState(run?.expires_on ?? "");
@@ -126,7 +126,7 @@ function RunForm({ run, onSaved }: { run?: RunRead; onSaved: (saved: RunRead) =>
     event.preventDefault();
     const fields = {
       ...(code.trim() ? { code: code.trim() } : {}),
-      ...(completed || use ? {} : { planned_batches: batches }),
+      ...(completed || use ? {} : { planned_batches: fromField(batches, run?.planned_batches) }),
       ...(completed || location === null ? {} : { location_id: location }),
       deadline_on: deadline || null,
       expires_on: expires || null,

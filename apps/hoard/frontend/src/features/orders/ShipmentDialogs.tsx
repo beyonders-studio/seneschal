@@ -16,6 +16,7 @@ import { toast } from "@/components/Toaster";
 import { LocationField } from "@/features/adjustments/fields";
 import { today, useMovementLabels } from "@/features/adjustments/labels";
 import { ContactPicker } from "@/features/contacts/ContactPicker";
+import { fromField, inField } from "@/features/items/format";
 import { errorMessage } from "@/lib/errors";
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
@@ -179,8 +180,10 @@ function PlanForm({ order, onSaved }: { order: OrderRead; onSaved: (saved: Order
   const { item, quantity } = useMovementLabels();
   const left = leftToShip(order);
   const [location, setLocation] = useState<number | null>(order.location_id);
+  // What is left of a line, to the six places Hoard keeps, undoing float error.
+  const exact = (rest: number) => rest.toFixed(6);
   const [sending, setSending] = useState(() =>
-    Object.fromEntries(left.map(({ line, left: rest }) => [line.id, String(rest)]))
+    Object.fromEntries(left.map(({ line, left: rest }) => [line.id, inField(exact(rest))]))
   );
   const details = useDetails();
   const create = useCreateShipment();
@@ -188,7 +191,10 @@ function PlanForm({ order, onSaved }: { order: OrderRead; onSaved: (saved: Order
   const submit = async () => {
     const lines = left
       .filter(({ line }) => Number(sending[line.id]) > 0)
-      .map(({ line }) => ({ order_line_id: line.id, quantity: sending[line.id] }));
+      .map(({ line, left: rest }) => ({
+        order_line_id: line.id,
+        quantity: fromField(sending[line.id], exact(rest)),
+      }));
     if (lines.length === 0) {
       toast.error(t("shipments.nothingPicked"));
       return;

@@ -19,7 +19,7 @@ import { useReadUnitConversion } from "@/api/generated/settings/settings";
 import { SupplierPicker } from "@/features/contacts/SupplierPicker";
 import { saveMoved, usePagePlaces, useTypeChoice } from "@/features/fields/records";
 import { days } from "@/features/items/CureDaysField";
-import { orNull } from "@/features/items/format";
+import { fromField, inField, orNull } from "@/features/items/format";
 import { IdSelect } from "@/features/items/IdSelect";
 import { StatusField } from "@/features/items/ItemList";
 import { withPicture } from "@/features/items/ItemPicture";
@@ -103,14 +103,14 @@ function MaterialForm({
   const [categoryId, setCategoryId] = useState(material?.category_id ?? null);
   const [trackingUnitId, setTrackingUnitId] = useState(material?.tracking_unit_id ?? null);
   const [purchaseUnitId, setPurchaseUnitId] = useState(material?.purchase_unit_id ?? null);
-  const [conversion, setConversion] = useState(material?.purchase_conversion ?? "1");
-  const [unitWeight, setUnitWeight] = useState(material?.unit_weight ?? "");
+  const [conversion, setConversion] = useState(inField(material?.purchase_conversion ?? "1"));
+  const [unitWeight, setUnitWeight] = useState(inField(material?.unit_weight));
   const pair = { from_unit_id: purchaseUnitId ?? 0, to_unit_id: trackingUnitId ?? 0 };
   const known = useReadUnitConversion(pair, {
     query: { enabled: purchaseUnitId !== null && trackingUnitId !== null },
   }).data?.factor;
   const weighed = units.find((unit) => unit.id === trackingUnitId)?.measure === "mass";
-  const [lowStockLimit, setLowStockLimit] = useState(material?.low_stock_limit ?? "");
+  const [lowStockLimit, setLowStockLimit] = useState(inField(material?.low_stock_limit));
   const [warnDays, setWarnDays] = useState(material?.warn_days?.toString() ?? "");
   const [openDays, setOpenDays] = useState(material?.open_days?.toString() ?? "");
   const [needs, setNeeds] = useState(needsOf(material?.needs_sds));
@@ -157,9 +157,12 @@ function MaterialForm({
       category_id: categoryId,
       tracking_unit_id: trackingUnitId,
       purchase_unit_id: purchaseUnitId,
-      purchase_conversion: purchaseUnitId === null ? "1" : (known ?? conversion),
-      unit_weight: weighed ? null : orNull(unitWeight),
-      low_stock_limit: orNull(lowStockLimit),
+      purchase_conversion:
+        purchaseUnitId === null
+          ? "1"
+          : (known ?? fromField(conversion, material?.purchase_conversion)),
+      unit_weight: weighed ? null : orNull(fromField(unitWeight, material?.unit_weight)),
+      low_stock_limit: orNull(fromField(lowStockLimit, material?.low_stock_limit)),
       warn_days: days(warnDays),
       open_days: days(openDays),
       needs_sds: needsSds(needs),
@@ -223,7 +226,7 @@ function MaterialForm({
             >
               <Input
                 inputMode="decimal"
-                value={known ?? conversion}
+                value={known ? inField(known) : conversion}
                 onChange={(event) => setConversion(event.target.value)}
                 disabled={!!known}
                 required

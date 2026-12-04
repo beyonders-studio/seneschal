@@ -5,6 +5,7 @@ import type { OrderLineRead, OrderRead } from "@/api/generated/hoard.schemas";
 import { useCreateOrderLine, useUpdateOrderLine } from "@/api/generated/orders/orders";
 import { toast } from "@/components/Toaster";
 import { ItemField } from "@/features/adjustments/fields";
+import { fromField, inField } from "@/features/items/format";
 import { errorMessage } from "@/lib/errors";
 import { Button } from "@/ui/button";
 import {
@@ -70,13 +71,15 @@ function LineForm({
 }) {
   const { t } = useTranslation("orders");
   const [item, setItem] = useState(line?.item.id ?? null);
-  const [quantity, setQuantity] = useState(line?.quantity ?? "");
-  const [price, setPrice] = useState(line?.price ?? "");
+  const [quantity, setQuantity] = useState(inField(line?.quantity));
+  const [price, setPrice] = useState(inField(line?.price));
   const create = useCreateOrderLine();
   const update = useUpdateOrderLine();
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    const sold = fromField(quantity, line?.quantity);
+    const priced = fromField(price, line?.price);
     try {
       if (line)
         onSaved(
@@ -84,8 +87,8 @@ function LineForm({
             orderId: order.id,
             lineId: line.id,
             data: {
-              ...(quantity !== line.quantity ? { quantity } : {}),
-              ...(price && price !== line.price ? { price } : {}),
+              ...(sold !== line.quantity ? { quantity: sold } : {}),
+              ...(priced && priced !== line.price ? { price: priced } : {}),
             },
           })
         );
@@ -93,7 +96,7 @@ function LineForm({
         onSaved(
           await create.mutateAsync({
             orderId: order.id,
-            data: { item_id: item, quantity, ...(price ? { price } : {}) },
+            data: { item_id: item, quantity: sold, ...(priced ? { price: priced } : {}) },
           })
         );
     } catch (error) {

@@ -12,7 +12,7 @@ import type {
 import { previewRecipe } from "@/api/generated/recipes/recipes";
 import { ItemField } from "@/features/adjustments/fields";
 import { useMovementLabels } from "@/features/adjustments/labels";
-import { useQuantity, useRatio, useShare } from "@/features/items/format";
+import { fromField, inField, useQuantity, useRatio, useShare } from "@/features/items/format";
 import { StatusBadge } from "@/features/items/ItemList";
 import { UnitPicker } from "@/features/items/UnitPicker";
 import { IncludeArchived } from "@/features/search/records";
@@ -28,15 +28,19 @@ import type { AppColumnDef } from "@/ui/lib/table";
 import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
 
 /** A line as it is typed: the item it holds, the name it opened with, the
- *  number written (its amount, or its parts of a ratio), and its unit: its
- *  item's tracking unit while null. */
+ *  number written (its amount, or its parts of a ratio) and the exact one it
+ *  opened with, and its unit: its item's tracking unit while null. */
 export type DraftLine = {
   key: number;
   itemId: number | null;
   name: string | null;
   written: string;
+  stored: string | null;
   unitId: number | null;
 };
+
+/** The number a line saves: what it opened with, unless it was changed. */
+export const lineWritten = (line: DraftLine): string => fromField(line.written, line.stored);
 
 /** Whether `text` is a number above zero, as the API takes one. */
 export const isPositive = (text: string) => text.trim() !== "" && Number(text) > 0;
@@ -47,6 +51,7 @@ export const emptyLine = (key: number): DraftLine => ({
   itemId: null,
   name: null,
   written: "",
+  stored: null,
   unitId: null,
 });
 
@@ -58,7 +63,8 @@ export function useDraftLines(saved: RecipeLineRead[] | undefined): DraftLine[] 
       key,
       itemId: line.item.id,
       name: item(line.item),
-      written: line.written,
+      written: inField(line.written),
+      stored: line.written,
       unitId: line.unit_id,
     })) ?? [emptyLine(0)]
   );
@@ -66,11 +72,12 @@ export function useDraftLines(saved: RecipeLineRead[] | undefined): DraftLine[] 
 
 /** The lines of a draft that are filled in, as the API takes them. */
 export const writtenLines = (lines: DraftLine[]): RecipeLineWriteInput[] =>
-  lines.flatMap((line) =>
-    line.itemId === null || !isPositive(line.written)
+  lines.flatMap((line) => {
+    const written = lineWritten(line);
+    return line.itemId === null || !isPositive(written)
       ? []
-      : [{ item_id: line.itemId, written: line.written, unit_id: line.unitId }]
-  );
+      : [{ item_id: line.itemId, written, unit_id: line.unitId }];
+  });
 
 /** Hoard's working out of `draft` as it is typed, settled for a moment
  *  first, and each of its lines by item; none while `draft` is null. */

@@ -16,7 +16,7 @@ import {
 import { useReadUnitConversion } from "@/api/generated/settings/settings";
 import { SupplierPicker } from "@/features/contacts/SupplierPicker";
 import { usePagePlaces } from "@/features/fields/records";
-import { orNull } from "@/features/items/format";
+import { fromField, inField, orNull } from "@/features/items/format";
 import { UnitPicker } from "@/features/items/UnitPicker";
 import { PRODUCTS } from "@/features/products/fields";
 import {
@@ -94,11 +94,11 @@ function VariationForm({
   const places = usePagePlaces(PRODUCTS);
   const [gtin, setGtin] = useState(variation?.gtin ?? "");
   const asksGtin = Boolean(variation?.gtin) || places(product.type_id, "gtins");
-  const [price, setPrice] = useState(variation?.price ?? "");
+  const [price, setPrice] = useState(inField(variation?.price));
   const [supplierId, setSupplierId] = useState(variation?.supplier_contact_id ?? null);
   const [supplierCode, setSupplierCode] = useState(variation?.supplier_code ?? "");
   const [purchaseUnitId, setPurchaseUnitId] = useState(variation?.purchase_unit_id ?? null);
-  const [conversion, setConversion] = useState(variation?.purchase_conversion ?? "1");
+  const [conversion, setConversion] = useState(inField(variation?.purchase_conversion ?? "1"));
   const known = useReadUnitConversion(
     { from_unit_id: purchaseUnitId ?? 0 },
     { query: { enabled: purchaseUnitId !== null } }
@@ -135,11 +135,14 @@ function VariationForm({
       ),
       sku: orNull(sku),
       ...(asksGtin ? { gtin: orNull(gtin) } : {}),
-      ...(seesCosts ? { price: orNull(price) } : {}),
+      ...(seesCosts ? { price: orNull(fromField(price, variation?.price)) } : {}),
       supplier_contact_id: supplierId,
       supplier_code: orNull(supplierCode),
       purchase_unit_id: purchaseUnitId,
-      purchase_conversion: purchaseUnitId === null ? "1" : (known ?? conversion),
+      purchase_conversion:
+        purchaseUnitId === null
+          ? "1"
+          : (known ?? fromField(conversion, variation?.purchase_conversion)),
       store_versions: storeVersions(product),
     });
   };
@@ -242,7 +245,7 @@ function VariationForm({
                 >
                   <Input
                     inputMode="decimal"
-                    value={known ?? conversion}
+                    value={known ? inField(known) : conversion}
                     onChange={(event) => setConversion(event.target.value)}
                     disabled={!!known}
                     required
