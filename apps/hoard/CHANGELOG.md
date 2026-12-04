@@ -12,6 +12,10 @@ All notable changes to Hoard are recorded here. The format follows
 - **Hoard's Stores settings keep what you change after the sync**: where each store location sells from, the fields, the differing values and the push log, with a running sync's progress or why it failed. Reading the store again and removing the sync are gone: Hoard reads new store locations every 15 minutes, and disconnecting the store in Initiative stops the sync, keeping everything it brought in.
 - **Numbers show two places at most**, quantities and money alike, and a whole one shows none: $12.00 reads $12, and a unit cost no longer runs to six places. A small amount now reads 0, rather than to three figures. A field you edit opens rounded too, and saving keeps the exact amount unless you change it. Hoard still keeps every amount exact.
 
+### Fixed
+
+- **An order opens again when its shipment holds items picked in different ways**, such as a soap that goes out earliest expiry first beside a dish that goes out first in, first out. Planning that shipment left the order failing to load.
+
 ### Deploying
 
 - **Needs Initiative 0.82 or later**, which draws a connection's sync guide and summary. Update Initiative before this release reaches a deployment.

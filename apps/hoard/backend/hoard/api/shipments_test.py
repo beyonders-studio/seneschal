@@ -1,13 +1,14 @@
 """Shipments through the API: an order shipped in two parts, from a lot
-recorded and one assumed, and what comes back of it; a synced store's order,
-whose shipments only take lots and returns."""
+recorded and one assumed, and what comes back of it; lots offered for items
+picked by different rules; a synced store's order, whose shipments only take
+lots and returns."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from hoard.records import Channel, Location, Product, Store
+from hoard.records import Category, CategoryKind, Channel, Location, Picking, Product, Store
 from hoard.stock import add_product, on_hand
 from seneschal_core.db import WriteSession
 
@@ -105,6 +106,47 @@ async def test_an_order_ships_in_parts_and_takes_returns(
     assert [one["id"] for one in gone.json()["shipments"]] == [
         second["id"],
         last["shipments"][2]["id"],
+    ]
+
+
+async def test_a_shipment_offers_lots_for_items_picked_by_different_rules(
+    client, sign_in, db: WriteSession, lot
+):
+    gifts = Category(
+        organization_id=db.organization_id,
+        kind=CategoryKind.PRODUCT,
+        name="Gifts",
+        picking=Picking.FIRST_IN,
+    )
+    db.add(gifts)
+    await db.flush()
+    # Soap has no category, so its earliest expiry goes first.
+    _, soap = await add_product(db, Product(name="Soap"))
+    _, dish = await add_product(db, Product(name="Dish", category_id=gifts.id))
+    await lot(soap.id, "S-1", "5")
+    await lot(dish.id, "D-1", "5")
+    await db.commit()
+    await sign_in(client)
+    order = (
+        await client.post(
+            "/api/v1/orders",
+            json={
+                "customer_contact_id": 7,
+                "lines": [
+                    {"item_id": soap.id, "quantity": "1"},
+                    {"item_id": dish.id, "quantity": "1"},
+                ],
+            },
+        )
+    ).json()
+
+    planned = await client.post("/api/v1/shipments", json={"order_id": order["id"]})
+
+    assert planned.status_code == 201, planned.text
+    [shipment] = planned.json()["shipments"]
+    assert sorted(lot["number"] for line in shipment["lines"] for lot in line["lots"]) == [
+        "D-1",
+        "S-1",
     ]
 
 
