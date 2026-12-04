@@ -31,4 +31,4 @@ module-root = ""
 # with Initiative, sessions, CSRF and renewal chains. Pinned to a commit until
 # it is published.
 [tool.uv.sources]
-initiative-plugin-sdk = { git = "https://github.com/beyonders-studio/initiative-plugin-sdk", rev = "20e8df3a345ef8dac08594d30dfbd80d0a23e11a", subdirectory = "python" }
+initiative-plugin-sdk = { git = "https://github.com/beyonders-studio/initiative-plugin-sdk", rev = "c8a34335a3bb36e7f35fb26046fa677f70a7ff42", subdirectory = "python" }
