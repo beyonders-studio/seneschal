@@ -48,7 +48,7 @@ from __future__ import annotations
 from collections import defaultdict
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import StrEnum
 
@@ -86,6 +86,8 @@ class RunError(StrEnum):
     RUN_NOT_COMPLETED = "RUN_NOT_COMPLETED"
     #: The run has already started.
     RUN_STARTED = "RUN_STARTED"
+    #: The run is not in progress, so its timer does not run.
+    RUN_NOT_IN_PROGRESS = "RUN_NOT_IN_PROGRESS"
     #: Another run has the code.
     RUN_CODE_TAKEN = "RUN_CODE_TAKEN"
     #: The lot is not one of the line's item at the run's location.
@@ -197,6 +199,7 @@ async def open_run(
     run.planned_batches = plan.batches
     if run.status is RunStatus.IN_PROGRESS:
         run.started_on = run.started_on or date.today()
+        run.timer_since = _timer_since(run.started_on)
     db.add(run)
     await db.flush()
     for line, quantity in zip(plan.lines, plan.quantities, strict=True):
@@ -310,12 +313,42 @@ async def record_lot(
     await db.flush()
 
 
+def _timer_since(started_on: date) -> datetime | None:
+    """Now, for a run started today, whose timer runs from its start; None for
+    one started on another day, whose moment is unknown, leaving it paused."""
+    return datetime.now(UTC) if started_on == date.today() else None
+
+
+class TimerAction(StrEnum):
+    PAUSE = "pause"
+    RESUME = "resume"
+    #: Back to nothing counted, still running when it was.
+    RESET = "reset"
+
+
+def time(run: ProductionRun, action: TimerAction) -> None:
+    """Pause, resume or reset the labour timer of a run in progress."""
+    if run.status is not RunStatus.IN_PROGRESS:
+        raise RunRefused(RunError.RUN_NOT_IN_PROGRESS)
+    now = datetime.now(UTC)
+    if action is TimerAction.PAUSE and run.timer_since is not None:
+        run.timer_seconds += max(0, int((now - run.timer_since).total_seconds()))
+        run.timer_since = None
+    elif action is TimerAction.RESUME and run.timer_since is None:
+        run.timer_since = now
+    elif action is TimerAction.RESET:
+        run.timer_seconds = 0
+        if run.timer_since is not None:
+            run.timer_since = now
+
+
 async def start(db: WriteSession, run: ProductionRun, started_on: date) -> None:
     """Start a run that has not started."""
     if run.status is not RunStatus.NOT_STARTED:
         raise RunRefused(RunError.RUN_STARTED)
     run.status = RunStatus.IN_PROGRESS
     run.started_on = started_on
+    run.timer_since = _timer_since(started_on)
     await db.flush()
     await events.record(db, await events.run_event(db, events.EventName.RUN_STARTED, run))
 

@@ -96,6 +96,7 @@ WRITES = frozenset(
         "update_run",
         "update_run_line",
         "start_run",
+        "time_run",
         "complete_production_run",
         # What was used up.
         "preview_use",

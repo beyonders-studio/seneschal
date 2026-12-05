@@ -2255,6 +2255,8 @@ export interface RunSummary {
   actual_quantity: string | null;
   assignee_ref: string | null;
   started_on: string | null;
+  timer_since: string | null;
+  timer_seconds: number;
   deadline_on: string | null;
   completed_on: string | null;
   uncosted: boolean;
@@ -2854,6 +2856,7 @@ export interface ReportValuation {
 export interface RunComplete {
   actual_quantity: number | string;
   completed_on?: string | null;
+  labour_minutes?: number | null;
 }
 
 /**
@@ -2992,6 +2995,8 @@ export interface RunRead {
   actual_quantity: string | null;
   assignee_ref: string | null;
   started_on: string | null;
+  timer_since: string | null;
+  timer_seconds: number;
   deadline_on: string | null;
   completed_on: string | null;
   uncosted: boolean;
@@ -3016,6 +3021,18 @@ export interface RunRead {
 
 export interface RunStart {
   started_on?: string | null;
+}
+
+export type TimerAction = (typeof TimerAction)[keyof typeof TimerAction];
+
+export const TimerAction = {
+  pause: "pause",
+  resume: "resume",
+  reset: "reset",
+} as const;
+
+export interface RunTimer {
+  action: TimerAction;
 }
 
 /**

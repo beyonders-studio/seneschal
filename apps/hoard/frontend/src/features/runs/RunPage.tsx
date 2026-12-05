@@ -2,12 +2,28 @@ import { FileImage } from "@seneschal/app/files";
 import { ScanButton, useScanTarget } from "@seneschal/app/scan";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { CircleCheck, Pencil, Play, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
-import { type FormEvent, type ReactNode, useMemo, useState } from "react";
+import {
+  CircleCheck,
+  Pause,
+  Pencil,
+  Play,
+  RotateCcw,
+  Timer,
+  TimerReset,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
+import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { getListAdjustmentsQueryKey } from "@/api/generated/adjustments/adjustments";
-import type { RunLineRead, RunLot, RunRead, RunShipped } from "@/api/generated/hoard.schemas";
+import type {
+  RunLineRead,
+  RunLot,
+  RunRead,
+  RunShipped,
+  TimerAction,
+} from "@/api/generated/hoard.schemas";
 import {
   getListRunsQueryKey,
   getReadRunQueryKey,
@@ -16,6 +32,7 @@ import {
   useReadRun,
   useReopenRun,
   useStartRun,
+  useTimeRun,
   useUpdateRunLine,
 } from "@/api/generated/runs/runs";
 import { scanCode } from "@/api/generated/scans/scans";
@@ -189,6 +206,7 @@ function Run({ run }: { run: RunRead }) {
           <p className="text-xs text-muted-foreground">
             {t("hoard:common.createdBy", { name: memberName(run.created_by) })}
           </p>
+          {run.status === "in_progress" && <RunTimer run={run} />}
         </div>
         <div className="flex flex-wrap gap-2">
           {run.status === "not_started" && (
@@ -654,7 +672,81 @@ function LotShown({ line }: { line: RunLineRead }) {
   );
 }
 
-/** Asks what a run made, and when, and completes it. */
+/** What a run's labour timer has counted at `now`, in milliseconds. */
+const counted = (run: RunRead, now: number) =>
+  run.timer_seconds * 1000 +
+  (run.timer_since === null ? 0 : Math.max(0, now - Date.parse(run.timer_since)));
+
+/** What a run's labour timer has counted, kept current each second while it
+ *  runs. */
+function useElapsed(run: RunRead) {
+  const [now, setNow] = useState(() => Date.now());
+  const running = run.timer_since !== null;
+  useEffect(() => {
+    if (!running) return;
+    setNow(Date.now());
+    const ticking = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(ticking);
+  }, [running]);
+  return counted(run, now);
+}
+
+/** `ms` as hours, minutes and seconds: 1:05:09. */
+function clock(ms: number) {
+  const seconds = Math.floor(ms / 1000);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
+}
+
+/** Whole minutes in `ms`, as labour is kept. */
+const minutes = (ms: number) => Math.round(ms / 60000);
+
+/** A run in progress's labour timer, which completing it takes as its
+ *  labour: paused, resumed and reset here. */
+function RunTimer({ run }: { run: RunRead }) {
+  const { t } = useTranslation("production");
+  const { read_only } = useSession();
+  const elapsed = useElapsed(run);
+  const time = useTimeRun();
+  const change = useChange();
+  const running = run.timer_since !== null;
+  const act = (action: TimerAction) =>
+    void change(time.mutateAsync({ runId: run.id, data: { action } }));
+  const busy = read_only || time.isPending;
+  return (
+    <div className="inline-flex flex-wrap items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
+      <Timer aria-hidden className="size-4 text-muted-foreground" />
+      <span className="text-muted-foreground">
+        {t(running ? "runs.timerRunning" : "runs.timerPaused")}
+      </span>
+      <time className="font-medium tabular-nums" role="timer">
+        {clock(elapsed)}
+      </time>
+      {running ? (
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => act("pause")}>
+          <Pause aria-hidden />
+          {t("runs.timerPause")}
+        </Button>
+      ) : (
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => act("resume")}>
+          <Play aria-hidden />
+          {t(elapsed > 0 ? "runs.timerResume" : "runs.timerStart")}
+        </Button>
+      )}
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={busy || elapsed === 0}
+        onClick={() => act("reset")}
+      >
+        <TimerReset aria-hidden />
+        {t("runs.timerReset")}
+      </Button>
+    </div>
+  );
+}
+
+/** Asks what a run made, when, and the labour it took, and completes it. */
 function CompleteDialog({
   run,
   open,
@@ -683,6 +775,12 @@ function CompleteForm({ run, onSaved }: { run: RunRead; onSaved: (saved: RunRead
   const { t } = useTranslation("production");
   const [made, setMade] = useState(inField(run.planned_quantity));
   const [completedOn, setCompletedOn] = useState(today());
+  // The labour already recorded, else what its timer counted.
+  const [timer] = useState(() => counted(run, Date.now()));
+  const timed = run.labour_minutes === null && timer > 0;
+  const [labour, setLabour] = useState(() =>
+    run.labour_minutes !== null ? String(run.labour_minutes) : timed ? String(minutes(timer)) : ""
+  );
   const complete = useCompleteProductionRun();
 
   const submit = async (event: FormEvent) => {
@@ -694,6 +792,7 @@ function CompleteForm({ run, onSaved }: { run: RunRead; onSaved: (saved: RunRead
           data: {
             actual_quantity: fromField(made, run.planned_quantity),
             completed_on: completedOn,
+            labour_minutes: labour ? Number(labour) : null,
           },
         })
       );
@@ -726,6 +825,15 @@ function CompleteForm({ run, onSaved }: { run: RunRead; onSaved: (saved: RunRead
             />
           </Field>
         </div>
+        <Field label={t("runs.labour")} hint={t(timed ? "runs.labourTimed" : "runs.labourHint")}>
+          <Input
+            type="number"
+            min={0}
+            step={1}
+            value={labour}
+            onChange={(event) => setLabour(event.target.value)}
+          />
+        </Field>
       </DialogBody>
       <DialogFooter>
         <Button type="submit" disabled={complete.isPending}>

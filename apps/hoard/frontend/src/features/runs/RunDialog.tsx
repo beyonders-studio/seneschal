@@ -45,7 +45,8 @@ const isPositive = (text: string) => text.trim() !== "" && Number(text) > 0;
 /**
  * Opens a production run, or changes `run`: what it makes (only when opening
  * it), its code, planned batches and location (until it is completed), its
- * deadline, expiry, assignee, labour and notes. Answers the run saved.
+ * deadline, expiry, assignee and notes, and, once it is completed, the labour
+ * it took, which completing it asks for. Answers the run saved.
  */
 export function RunDialog({
   open,
@@ -132,7 +133,7 @@ function RunForm({ run, onSaved }: { run?: RunRead; onSaved: (saved: RunRead) =>
       deadline_on: deadline || null,
       expires_on: expires || null,
       assignee_ref: assignee,
-      labour_minutes: labour ? Number(labour) : null,
+      ...(completed ? { labour_minutes: labour ? Number(labour) : null } : {}),
       notes: notes.trim() || null,
     };
     try {
@@ -237,15 +238,17 @@ function RunForm({ run, onSaved }: { run?: RunRead; onSaved: (saved: RunRead) =>
               onChange={setAssignee}
             />
           </Field>
-          <Field label={t("runs.labour")}>
-            <Input
-              type="number"
-              min={0}
-              step={1}
-              value={labour}
-              onChange={(event) => setLabour(event.target.value)}
-            />
-          </Field>
+          {completed && (
+            <Field label={t("runs.labour")}>
+              <Input
+                type="number"
+                min={0}
+                step={1}
+                value={labour}
+                onChange={(event) => setLabour(event.target.value)}
+              />
+            </Field>
+          )}
         </div>
         <Field label={t("hoard:common.notes")}>
           <Textarea value={notes} onChange={(event) => setNotes(event.target.value)} />

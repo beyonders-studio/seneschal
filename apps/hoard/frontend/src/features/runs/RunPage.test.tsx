@@ -35,6 +35,8 @@ const run = (overrides: Partial<RunRead> = {}): RunRead => ({
   actual_quantity: null,
   assignee_ref: null,
   started_on: "2026-11-02",
+  timer_since: null,
+  timer_seconds: 0,
   deadline_on: null,
   completed_on: null,
   uncosted: false,
@@ -96,6 +98,7 @@ describe("RunPage", () => {
     fireEvent.change(within(dialog).getByLabelText("Completed on"), {
       target: { value: "2026-11-03" },
     });
+    fireEvent.change(within(dialog).getByLabelText("Labour minutes"), { target: { value: "90" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Complete" }));
 
     await screen.findByText("Assumed");
@@ -106,6 +109,7 @@ describe("RunPage", () => {
     expect(JSON.parse(completing?.data)).toEqual({
       actual_quantity: "7",
       completed_on: "2026-11-03",
+      labour_minutes: 90,
     });
   });
 
@@ -195,6 +199,36 @@ describe("RunPage, before it is completed", () => {
 
     await screen.findByText("Its recipe has changed");
     screen.getByText("1.5 short");
+  });
+
+  it("times a started run, pauses it, and fills its labour in when completing it", async () => {
+    // A minute counted before a pause, and running again for 64 minutes 9 seconds.
+    const since = new Date(Date.now() - (64 * 60 + 9) * 1000).toISOString();
+    const asked = await openSignedIn("/production/runs/5", signedIn({ page: "production" }), {
+      ...ANSWERS,
+      "GET /api/v1/runs/5": {
+        status: 200,
+        data: run({ timer_since: since, timer_seconds: 60 }),
+      },
+      "POST /api/v1/runs/5/timer": {
+        status: 200,
+        data: run({ timer_since: null, timer_seconds: 3909 }),
+      },
+    });
+
+    const timer = await screen.findByRole("timer");
+    expect(timer.textContent).toMatch(/^1:05:(09|1\d)$/);
+    fireEvent.click(screen.getByRole("button", { name: "Complete" }));
+    const dialog = await screen.findByRole("dialog", { name: "Complete run R-0005" });
+    expect(within(dialog).getByLabelText<HTMLInputElement>("Labour minutes").value).toBe("65");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Pause" }));
+    await screen.findByText("Timer paused");
+    expect(screen.getByRole("timer").textContent).toBe("1:05:09");
+    screen.getByRole("button", { name: "Resume" });
+    const pausing = asked.find((request) => request.url?.endsWith("/timer"));
+    expect(JSON.parse(pausing?.data)).toEqual({ action: "pause" });
   });
 });
 
