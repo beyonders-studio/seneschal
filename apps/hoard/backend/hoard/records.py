@@ -1528,6 +1528,7 @@ class ProductionRun(OrganizationRow, Stamped, table=True):
             "status <> 'completed' OR (completed_on IS NOT NULL AND actual_quantity IS NOT NULL)",
             name="ck_production_runs_completed",
         ),
+        CheckConstraint("timer_seconds >= 0", name="ck_production_runs_timer"),
     )
 
     id: int = identity()
@@ -1550,9 +1551,10 @@ class ProductionRun(OrganizationRow, Stamped, table=True):
     #: Who is making it: a member's reference.
     assignee_ref: str | None = None
     started_on: date | None = None
-    #: The moment it was started, when it was started on the day itself: its
-    #: labour is timed from here until it completes.
-    started_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    #: Its labour timer: the moment it last started running, None while it is
+    #: paused, and the seconds it counted before then.
+    timer_since: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    timer_seconds: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
     deadline_on: date | None = None
     completed_on: date | None = None
     #: When what it made expires.

@@ -84,8 +84,8 @@ async def test_a_run_is_opened_completed_and_reopened(
 
     started = await client.post(f"{RUNS}/{run['id']}/start", json={"started_on": "2026-11-02"})
     assert (started.json()["status"], started.json()["started_on"]) == ("in_progress", "2026-11-02")
-    # Started on another day, its moment is unknown, so nothing times it.
-    assert started.json()["started_at"] is None
+    # Started on another day, its moment is unknown, so its timer waits.
+    assert (started.json()["timer_since"], started.json()["timer_seconds"]) == (None, 0)
     again = await client.post(f"{RUNS}/{run['id']}/start", json={})
     assert (again.status_code, again.json()) == (409, {"detail": "RUN_STARTED"})
 
@@ -130,11 +130,21 @@ async def test_costs_are_sent_only_to_who_sees_them(
     await sign_in(client)
     run = (await client.post(RUNS, json={"item_id": dough.id, "start": True})).json()
     assert run["status"] == "in_progress"
-    # Started today, it is timed from now.
-    assert run["started_at"] is not None
+    # Started today, its timer runs from now.
+    assert run["timer_since"] is not None
+    timer = f"{RUNS}/{run['id']}/timer"
+    paused = (await client.post(timer, json={"action": "pause"})).json()
+    assert paused["timer_since"] is None
+    counted = paused["timer_seconds"]
+    resumed = (await client.post(timer, json={"action": "resume"})).json()
+    assert (resumed["timer_since"] is not None, resumed["timer_seconds"]) == (True, counted)
+    reset = (await client.post(timer, json={"action": "reset"})).json()
+    assert (reset["timer_since"] is not None, reset["timer_seconds"]) == (True, 0)
 
     done = (await client.post(f"{RUNS}/{run['id']}/complete", json={"actual_quantity": "4"})).json()
     assert done["status"] == "completed"
+    stopped = await client.post(f"{RUNS}/{run['id']}/timer", json={"action": "pause"})
+    assert (stopped.status_code, stopped.json()) == (409, {"detail": "RUN_NOT_IN_PROGRESS"})
     assert not {"cost", "unit_cost"} & done.keys()
     assert "unit_cost" not in done["lines"][0]
     listed = (await client.get(RUNS)).json()["items"]

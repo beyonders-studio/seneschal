@@ -31,6 +31,8 @@ const run: RunRead = {
   actual_quantity: null,
   assignee_ref: null,
   started_on: "2026-11-02",
+  timer_since: null,
+  timer_seconds: 0,
   deadline_on: null,
   completed_on: null,
   uncosted: false,

@@ -31,6 +31,7 @@ import type {
   RunPreview,
   RunRead,
   RunStart,
+  RunTimer,
   RunUpdate,
 } from "../hoard.schemas";
 
@@ -856,6 +857,96 @@ export const useCompleteProductionRun = <
   TContext
 > => {
   return useMutation(getCompleteProductionRunMutationOptions(options), queryClient);
+};
+/**
+ * Pause, resume or reset the labour timer of a run in progress, which
+ * completing it takes as its labour.
+ * @summary Time Run
+ */
+export const timeRun = (
+  runId: number,
+  runTimer: BodyType<RunTimer>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<RunRead>(
+    {
+      url: `/api/v1/runs/${runId}/timer`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: runTimer,
+      signal,
+    },
+    options
+  );
+};
+
+export const getTimeRunMutationKey = () => ["timeRun"] as const;
+
+export const getTimeRunMutationOptions = <
+  TError = ErrorType<void | HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof timeRun>>,
+    TError,
+    TimeRunMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof timeRun>>,
+  TError,
+  TimeRunMutationVariables,
+  TContext
+> => {
+  const mutationKey = getTimeRunMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof timeRun>>,
+    TimeRunMutationVariables
+  > = (props) => {
+    const { runId, data } = props ?? {};
+
+    return timeRun(runId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type TimeRunMutationResult = NonNullable<Awaited<ReturnType<typeof timeRun>>>;
+export type TimeRunMutationBody = BodyType<RunTimer>;
+export type TimeRunMutationError = ErrorType<void | HTTPValidationError>;
+export type TimeRunMutationVariables = { runId: number; data: BodyType<RunTimer> };
+
+/**
+ * Pause, resume or reset the labour timer of a run in progress, which
+ * completing it takes as its labour.
+ * @summary Time Run
+ */
+export const useTimeRun = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof timeRun>>,
+      TError,
+      TimeRunMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof timeRun>>,
+  TError,
+  TimeRunMutationVariables,
+  TContext
+> => {
+  return useMutation(getTimeRunMutationOptions(options), queryClient);
 };
 /**
  * Reopen a completed run, taking back what it moved, while nothing else

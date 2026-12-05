@@ -136,9 +136,10 @@ class RunSummary(BaseModel):
     actual_quantity: Decimal | None
     assignee_ref: str | None
     started_on: date | None
-    #: The moment it started, when it started on the day itself: what its
-    #: labour is timed from.
-    started_at: datetime | None
+    #: Its labour timer: the moment it last started running, null while it
+    #: is paused, and the seconds it counted before then.
+    timer_since: datetime | None
+    timer_seconds: int
     deadline_on: date | None
     completed_on: date | None
     #: Something it consumed had no cost on its date.
@@ -258,7 +259,8 @@ async def _summary(
                 "actual_quantity",
                 "assignee_ref",
                 "started_on",
-                "started_at",
+                "timer_since",
+                "timer_seconds",
                 "deadline_on",
                 "completed_on",
                 "uncosted",
@@ -847,6 +849,27 @@ async def complete_production_run(
         run.labour_minutes = body.labour_minutes
     completing = runs.complete(db, run, body.actual_quantity, body.completed_on or date.today())
     return await _changed(db, run, completing, sees_costs)
+
+
+class RunTimer(BaseModel):
+    action: runs.TimerAction
+
+
+@router.post(
+    "/{run_id}/timer", response_model_exclude_unset=True, responses={**NOT_FOUND, **CONFLICT}
+)
+async def time_run(
+    db: WriteSessionDep, sees_costs: SeesCostsDep, run_id: int, body: RunTimer
+) -> RunRead:
+    """Pause, resume or reset the labour timer of a run in progress, which
+    completing it takes as its labour."""
+    run = await known(db, ProductionRun, run_id)
+    try:
+        runs.time(run, body.action)
+    except runs.RunRefused as refused:
+        raise _refused(refused) from None
+    await db.commit()
+    return await _read(db, run.id, sees_costs)
 
 
 @router.post(
