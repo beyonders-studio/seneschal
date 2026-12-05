@@ -96,6 +96,7 @@ describe("RunPage", () => {
     fireEvent.change(within(dialog).getByLabelText("Completed on"), {
       target: { value: "2026-11-03" },
     });
+    fireEvent.change(within(dialog).getByLabelText("Labour minutes"), { target: { value: "90" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Complete" }));
 
     await screen.findByText("Assumed");
@@ -106,6 +107,7 @@ describe("RunPage", () => {
     expect(JSON.parse(completing?.data)).toEqual({
       actual_quantity: "7",
       completed_on: "2026-11-03",
+      labour_minutes: 90,
     });
   });
 

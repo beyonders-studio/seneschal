@@ -2854,6 +2854,7 @@ export interface ReportValuation {
 export interface RunComplete {
   actual_quantity: number | string;
   completed_on?: string | null;
+  labour_minutes?: number | null;
 }
 
 /**

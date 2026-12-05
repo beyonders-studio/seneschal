@@ -1550,6 +1550,9 @@ class ProductionRun(OrganizationRow, Stamped, table=True):
     #: Who is making it: a member's reference.
     assignee_ref: str | None = None
     started_on: date | None = None
+    #: The moment it was started, when it was started on the day itself: its
+    #: labour is timed from here until it completes.
+    started_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     deadline_on: date | None = None
     completed_on: date | None = None
     #: When what it made expires.

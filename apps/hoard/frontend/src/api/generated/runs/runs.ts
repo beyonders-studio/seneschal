@@ -764,7 +764,7 @@ export const useStartRun = <TError = ErrorType<void | HTTPValidationError>, TCon
 };
 /**
  * Complete a run: what its lines consumed out, from their lots or assumed
- * ones, and what it made into its output lot.
+ * ones, and what it made into its output lot, with the labour it took.
  * @summary Complete Production Run
  */
 export const completeProductionRun = (
@@ -832,7 +832,7 @@ export type CompleteProductionRunMutationVariables = { runId: number; data: Body
 
 /**
  * Complete a run: what its lines consumed out, from their lots or assumed
- * ones, and what it made into its output lot.
+ * ones, and what it made into its output lot, with the labour it took.
  * @summary Complete Production Run
  */
 export const useCompleteProductionRun = <

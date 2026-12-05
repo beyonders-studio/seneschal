@@ -84,6 +84,8 @@ async def test_a_run_is_opened_completed_and_reopened(
 
     started = await client.post(f"{RUNS}/{run['id']}/start", json={"started_on": "2026-11-02"})
     assert (started.json()["status"], started.json()["started_on"]) == ("in_progress", "2026-11-02")
+    # Started on another day, its moment is unknown, so nothing times it.
+    assert started.json()["started_at"] is None
     again = await client.post(f"{RUNS}/{run['id']}/start", json={})
     assert (again.status_code, again.json()) == (409, {"detail": "RUN_STARTED"})
 
@@ -128,6 +130,8 @@ async def test_costs_are_sent_only_to_who_sees_them(
     await sign_in(client)
     run = (await client.post(RUNS, json={"item_id": dough.id, "start": True})).json()
     assert run["status"] == "in_progress"
+    # Started today, it is timed from now.
+    assert run["started_at"] is not None
 
     done = (await client.post(f"{RUNS}/{run['id']}/complete", json={"actual_quantity": "4"})).json()
     assert done["status"] == "completed"
@@ -288,10 +292,12 @@ async def test_a_run_shows_its_notes_labour_items_and_the_orders_it_shipped_to(
 
     opened = await client.post(
         RUNS,
-        json={"item_id": bread.id, "planned_batches": "2", "labour_minutes": 90, "notes": "Oven 2"},
+        json={"item_id": bread.id, "planned_batches": "2", "notes": "Oven 2"},
     )
     run_id = opened.json()["id"]
-    done = (await client.post(f"{RUNS}/{run_id}/complete", json={"actual_quantity": "8"})).json()
+    completing = {"actual_quantity": "8", "labour_minutes": 90}
+    done = (await client.post(f"{RUNS}/{run_id}/complete", json=completing)).json()
+    assert done["labour_minutes"] == 90
     assert (done["notes"], done["recipe_notes"], done["labour_cost"], done["cost"]) == (
         "Oven 2",
         "Knead, then rest.",

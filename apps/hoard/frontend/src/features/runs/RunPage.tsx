@@ -654,7 +654,7 @@ function LotShown({ line }: { line: RunLineRead }) {
   );
 }
 
-/** Asks what a run made, and when, and completes it. */
+/** Asks what a run made, when, and the labour it took, and completes it. */
 function CompleteDialog({
   run,
   open,
@@ -683,6 +683,7 @@ function CompleteForm({ run, onSaved }: { run: RunRead; onSaved: (saved: RunRead
   const { t } = useTranslation("production");
   const [made, setMade] = useState(inField(run.planned_quantity));
   const [completedOn, setCompletedOn] = useState(today());
+  const [labour, setLabour] = useState(run.labour_minutes?.toString() ?? "");
   const complete = useCompleteProductionRun();
 
   const submit = async (event: FormEvent) => {
@@ -694,6 +695,7 @@ function CompleteForm({ run, onSaved }: { run: RunRead; onSaved: (saved: RunRead
           data: {
             actual_quantity: fromField(made, run.planned_quantity),
             completed_on: completedOn,
+            labour_minutes: labour ? Number(labour) : null,
           },
         })
       );
@@ -726,6 +728,15 @@ function CompleteForm({ run, onSaved }: { run: RunRead; onSaved: (saved: RunRead
             />
           </Field>
         </div>
+        <Field label={t("runs.labour")} hint={t("runs.labourHint")}>
+          <Input
+            type="number"
+            min={0}
+            step={1}
+            value={labour}
+            onChange={(event) => setLabour(event.target.value)}
+          />
+        </Field>
       </DialogBody>
       <DialogFooter>
         <Button type="submit" disabled={complete.isPending}>

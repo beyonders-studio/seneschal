@@ -27,6 +27,7 @@
     "completed": "Completed",
     "expires": "Expires",
     "labour": "Labour minutes",
+    "labourHint": "How many minutes of work the run took, all told.",
     "labourCost": "Labour cost",
     "madeFor": "Made for order",
     "method": "Method, from its {{recipe}}",

@@ -48,7 +48,7 @@ from __future__ import annotations
 from collections import defaultdict
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import StrEnum
 
@@ -197,6 +197,7 @@ async def open_run(
     run.planned_batches = plan.batches
     if run.status is RunStatus.IN_PROGRESS:
         run.started_on = run.started_on or date.today()
+        run.started_at = _started_at(run.started_on)
     db.add(run)
     await db.flush()
     for line, quantity in zip(plan.lines, plan.quantities, strict=True):
@@ -310,12 +311,19 @@ async def record_lot(
     await db.flush()
 
 
+def _started_at(started_on: date) -> datetime | None:
+    """Now, for a run started today; None for one started on another day,
+    whose moment is unknown."""
+    return datetime.now(UTC) if started_on == date.today() else None
+
+
 async def start(db: WriteSession, run: ProductionRun, started_on: date) -> None:
     """Start a run that has not started."""
     if run.status is not RunStatus.NOT_STARTED:
         raise RunRefused(RunError.RUN_STARTED)
     run.status = RunStatus.IN_PROGRESS
     run.started_on = started_on
+    run.started_at = _started_at(started_on)
     await db.flush()
     await events.record(db, await events.run_event(db, events.EventName.RUN_STARTED, run))
 
