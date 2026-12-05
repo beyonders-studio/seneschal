@@ -1,4 +1,5 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
+import { type LucideIcon, Receipt, Store } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { HoardPage } from "@/components/HoardPage";
@@ -12,6 +13,12 @@ const SECTIONS = {
 } as const;
 
 type Section = keyof typeof SECTIONS;
+
+/** Each section's icon. */
+const ICONS: Record<Section, LucideIcon> = {
+  orders: Receipt,
+  listings: Store,
+};
 
 /** Orders, opened inside an initiative: the orders, and the stores' listings. */
 export const Route = createFileRoute("/orders")({ component: OrdersRoute });
@@ -37,6 +44,7 @@ function OrdersRoute() {
                   id: name,
                   to: SECTIONS[name],
                   label: t(`orders.${name}`),
+                  icon: ICONS[name],
                 })),
               },
             ]}
