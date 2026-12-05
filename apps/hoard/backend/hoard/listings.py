@@ -31,6 +31,13 @@ is sold by a variation made for it: on the product another of its listings
 sells, or on a product made with the store's title, active unless the store
 archived it.
 
+**The store's product type is the product's category**: a product category
+of that name, ignoring case, made if missing. A product its listings sell
+takes it when the store's type changes, when the store product is first seen
+with a type, and whenever the product has no category; a type emptied in the
+store leaves the product without one. Only products take it: a material a
+listing sells keeps its own category.
+
 A store's locations start unmapped: a store's sync maps them as asked.
 """
 
@@ -39,11 +46,14 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 
 from sqlalchemy import delete, func
+from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import col, select
 
 from hoard import push, stock
 from hoard.channels import StoreProduct, StoreVariant
 from hoard.records import (
+    Category,
+    CategoryKind,
     Item,
     ItemKind,
     ItemStatus,
@@ -194,6 +204,57 @@ def _keep_copy(
     db.add(copy)
 
 
+async def category_of(db: WriteSession, product_type: str | None) -> int | None:
+    """The id of the product category named as ``product_type``, ignoring
+    case, made if missing; None for an empty type."""
+    name = (product_type or "").strip()
+    if not name:
+        return None
+    found = select(Category.id).where(
+        Category.kind == CategoryKind.PRODUCT, func.lower(col(Category.name)) == name.lower()
+    )
+    category_id = (await db.exec(found.order_by(col(Category.id)))).first()
+    if category_id is None:
+        await db.execute(
+            insert(Category)
+            .values(organization_id=db.organization_id, kind=CategoryKind.PRODUCT, name=name)
+            .on_conflict_do_nothing()
+        )
+        category_id = (await db.exec(found.order_by(col(Category.id)))).first()
+    return category_id
+
+
+async def _categorize(
+    db: WriteSession,
+    product: StoreProduct,
+    copy: StoreProductCopy | None,
+    held: Iterable[Listing],
+) -> None:
+    """Give the products ``held`` sell the store's type as their category,
+    where the type changed since ``copy`` or a product has none."""
+    if copy is None:
+        changed = bool(_key(product.product_type))
+    else:
+        changed = _key(copy.product_type) != _key(product.product_type)
+    sold = [listing.item_id for listing in held if listing.item_id is not None]
+    if not sold:
+        return
+    found = await db.exec(
+        select(Product)
+        .join(Variation, col(Variation.product_id) == col(Product.id))
+        .where(col(Variation.id).in_(sold))
+        .distinct()
+    )
+    owners = [owner for owner in found.all() if changed or owner.category_id is None]
+    if not owners:
+        return
+    category_id = await category_of(db, product.product_type)
+    for owner in owners:
+        if owner.category_id != category_id:
+            owner.category_id = category_id
+            db.add(owner)
+
+
 async def _listings(db: WriteSession, store: Store, product_id: str) -> list[Listing]:
     found = await db.exec(
         select(Listing)
@@ -218,6 +279,7 @@ async def match(db: WriteSession, store: Store, products: Iterable[StoreProduct]
             kept.extend(held_listings)
             continue
         held = {listing.variant_id: listing for listing in held_listings}
+        mine: list[Listing] = []
         variants: list[StoreVariant | None] = [
             variant for variant in product.variants if variant.id is not None
         ]
@@ -240,9 +302,11 @@ async def match(db: WriteSession, store: Store, products: Iterable[StoreProduct]
                 if matched is not None:
                     listing.item_id, listing.matched_by = matched
                     await note_changed(db, listing.item_id)
-            kept.append(listing)
+            mine.append(listing)
         for gone in held.values():
             await db.delete(gone)
+        await _categorize(db, product, copy, mine)
+        kept.extend(mine)
         _keep_copy(db, store, product, copy)
     await db.flush()
     return kept
@@ -281,7 +345,14 @@ async def _take(db: WriteSession, product: StoreProduct, held: list[Listing]) ->
             continue
         if owner is None:
             status = ItemStatus.ARCHIVED if product.status == "archived" else ItemStatus.ACTIVE
-            owner, spare = await stock.add_product(db, Product(name=product.title, status=status))
+            owner, spare = await stock.add_product(
+                db,
+                Product(
+                    name=product.title,
+                    status=status,
+                    category_id=await category_of(db, product.product_type),
+                ),
+            )
         variation = spare or await stock.add_variation(db, Variation(product_id=owner.id))
         spare = None
         fill(variation, listing)
