@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import type { UseLineRead, UseRead } from "@/api/generated/hoard.schemas";
 import { deleteUse, getListUsesQueryKey, useReadUse } from "@/api/generated/uses/uses";
+import { DataTable } from "@/components/DataTable";
 import { RecordColumns } from "@/components/RecordColumns";
 import { toast } from "@/components/Toaster";
 import { useMovementLabels } from "@/features/adjustments/labels";
@@ -22,7 +23,6 @@ import { useSession } from "@/session";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
-import { DataTable } from "@/ui/data-table";
 import { ReadField } from "@/ui/layouts/editing";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { StatusMessage } from "@/ui/status-message";
@@ -84,6 +84,7 @@ function LinesTable({ use }: { use: UseRead }) {
   );
   return (
     <DataTable
+      shownFrom={{ for: "sm" }}
       columns={columns}
       data={rows}
       // A use's lines are read in order, and never move.

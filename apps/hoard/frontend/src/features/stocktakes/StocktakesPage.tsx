@@ -6,13 +6,13 @@ import { useTranslation } from "react-i18next";
 
 import type { StocktakeListed, StocktakeRead } from "@/api/generated/hoard.schemas";
 import { useListStocktakes } from "@/api/generated/stocktakes/stocktakes";
+import { DataTable } from "@/components/DataTable";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { pagedTable, usePaging } from "@/features/items/ItemList";
 import { StocktakeDialog } from "@/features/stocktakes/StocktakeDialog";
 import { useSession } from "@/session";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
-import { DataTable } from "@/ui/data-table";
 import { numberFormat } from "@/ui/lib/intl";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { StatusMessage } from "@/ui/status-message";
@@ -127,6 +127,7 @@ export function StocktakesPage() {
   else
     body = (
       <DataTable
+        shownFrom={{ kind: "sm", location: "sm" }}
         columns={columns}
         data={stocktakes.data.items}
         getRowId={(stocktake) => String(stocktake.id)}

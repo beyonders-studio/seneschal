@@ -14,6 +14,7 @@ import {
   useReadPurchase,
   useUnreceivePurchaseLine,
 } from "@/api/generated/purchases/purchases";
+import { DataTable } from "@/components/DataTable";
 import { RecordColumns } from "@/components/RecordColumns";
 import { toast } from "@/components/Toaster";
 import { useMovementLabels } from "@/features/adjustments/labels";
@@ -30,7 +31,6 @@ import { useSession } from "@/session";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
-import { DataTable } from "@/ui/data-table";
 import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { ReadField } from "@/ui/layouts/editing";
 import type { AppColumnDef } from "@/ui/lib/table";
@@ -347,7 +347,14 @@ function LinesTable({
     ],
     [t, seesCosts, read_only, purchaseId, onAction]
   );
-  return <DataTable columns={columns} data={rows} getRowId={(row) => String(row.line.id)} />;
+  return (
+    <DataTable
+      shownFrom={{ sku: "md", category: "md", totalCost: "sm", landedCost: "md", lot: "sm" }}
+      columns={columns}
+      data={rows}
+      getRowId={(row) => String(row.line.id)}
+    />
+  );
 }
 
 /** Editing, unreceiving or removing a purchase's line. */

@@ -29,6 +29,7 @@ import {
   useListProperties,
 } from "@/api/generated/properties/properties";
 import { useListSettingsTypes } from "@/api/generated/settings/settings";
+import { DataTable, type ShownFrom } from "@/components/DataTable";
 import { toast } from "@/components/Toaster";
 import { useInitiativeFiles } from "@/features/documents/files";
 import { FACT_ROWS } from "@/features/items/ItemHeader";
@@ -38,7 +39,6 @@ import { errorMessage } from "@/lib/errors";
 import { useIsAdmin, useSeesCosts } from "@/lib/permissions";
 import { useSession } from "@/session";
 import { Button } from "@/ui/button";
-import { DataTable } from "@/ui/data-table";
 import { Dialog, DialogContent, DialogTitle } from "@/ui/dialog";
 import { fieldColumn } from "@/ui/layouts/columns";
 import { type DetailKind, DetailLayoutView, type ItemHome } from "@/ui/layouts/DetailLayoutView";
@@ -369,6 +369,20 @@ const treeRegions = (tree: LayoutNode): StoredRegions => ({
  *  holds it. While the table is laid out, each column is marked for the
  *  editor. With `paged`, the table is a list the server pages, and searches
  *  in the table's own search box. */
+/** The narrowest width each built-in column of a kind's table shows at,
+ *  where a phone has no room for it: what the record is, how much is on
+ *  hand and what it costs stay. A property's column shows from `md`. */
+const SHOWN_FROM: ShownFrom = {
+  status: "sm",
+  type: "sm",
+  sku: "md",
+  category: "md",
+  low_stock_limit: "md",
+  location: "sm",
+  dated_on: "md",
+  notes: "md",
+};
+
 function Rows<I extends HoardRecord>({
   items,
   columns,
@@ -425,7 +439,29 @@ function Rows<I extends HoardRecord>({
       }),
     [columns, fields, env, laidOut, items]
   );
-  return <DataTable columns={shown} data={items} getRowId={(item) => String(item.id)} {...paged} />;
+  // The layout editor shows every column it lays out, however narrow.
+  const shownFrom = useMemo(
+    (): ShownFrom | undefined =>
+      laidOut
+        ? undefined
+        : Object.fromEntries(
+            columns.flatMap((id) => {
+              const least =
+                SHOWN_FROM[id] ?? (fields.get(id)?.source === "property" ? "md" : undefined);
+              return least ? [[id, least]] : [];
+            })
+          ),
+    [columns, fields, laidOut]
+  );
+  return (
+    <DataTable
+      columns={shown}
+      data={items}
+      getRowId={(item) => String(item.id)}
+      shownFrom={shownFrom}
+      {...paged}
+    />
+  );
 }
 
 /** A kind's records in its table, its columns as its layout says. With

@@ -2,12 +2,12 @@ import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ProductDetail, SalesGroupRead } from "@/api/generated/hoard.schemas";
+import { DataTable } from "@/components/DataTable";
 import { useQuantity, useShare } from "@/features/items/format";
 import { FACT_ROWS } from "@/features/items/ItemHeader";
 import { useMoney } from "@/lib/money";
 import { useSeesCosts } from "@/lib/permissions";
 import { Badge } from "@/ui/badge";
-import { DataTable } from "@/ui/data-table";
 import { ReadField } from "@/ui/layouts/editing";
 import { Section } from "@/ui/layouts/section";
 import type { AppColumnDef } from "@/ui/lib/table";
@@ -167,6 +167,7 @@ export function Profitability({ product }: { product: ProductDetail }) {
     <div className="flex flex-col gap-3">
       {profit && <p className="text-sm text-muted-foreground">{t("products.profit.hint")}</p>}
       <DataTable
+        shownFrom={{ revenue: "sm", share: "sm" }}
         columns={columns}
         data={groups}
         getRowId={(row) => row.label}

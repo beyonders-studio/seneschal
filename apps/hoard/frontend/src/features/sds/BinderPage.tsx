@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import type { SdsEntryRead } from "@/api/generated/hoard.schemas";
 import { useReadSdsBinder } from "@/api/generated/sds/sds";
+import { DataTable } from "@/components/DataTable";
 import { ConsentNotice } from "@/features/documents/DocumentsSection";
 import { useQuantity } from "@/features/items/format";
 import { SdsMissingBadge } from "@/features/sds/SdsSection";
@@ -12,7 +13,6 @@ import { useSettingsNames } from "@/features/settings/names";
 import { errorMessage } from "@/lib/errors";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
-import { DataTable } from "@/ui/data-table";
 import { formatDate } from "@/ui/lib/formatDate";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { StatusMessage } from "@/ui/status-message";
@@ -140,6 +140,11 @@ function BinderTable({ entries }: { entries: SdsEntryRead[] }) {
     [t, names, quantity]
   );
   return (
-    <DataTable columns={columns} data={entries} getRowId={(entry) => String(entry.material_id)} />
+    <DataTable
+      shownFrom={{ category: "md", on_hand: "sm", stocked_at: "md" }}
+      columns={columns}
+      data={entries}
+      getRowId={(entry) => String(entry.material_id)}
+    />
   );
 }

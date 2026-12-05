@@ -13,6 +13,7 @@ import {
   useReadMassBalanceReport,
 } from "@/api/generated/reports/reports";
 import { useReadSettings } from "@/api/generated/settings/settings";
+import { DataTable, type ShownFrom } from "@/components/DataTable";
 import { today } from "@/features/adjustments/labels";
 import { useQuantity } from "@/features/items/format";
 import { DrawnAgainstCountedReport } from "@/features/reports/UsesReports";
@@ -20,7 +21,6 @@ import { errorMessage } from "@/lib/errors";
 import { useFeatures } from "@/lib/features";
 import { useMoney } from "@/lib/money";
 import { useSeesCosts } from "@/lib/permissions";
-import { DataTable } from "@/ui/data-table";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
 import type { AppColumnDef } from "@/ui/lib/table";
@@ -327,11 +327,18 @@ function BalanceRows({
     ],
     [t, quantity, split, columns]
   );
+  // A phone shows where each item started and ended; what moved between, from `sm`.
+  const shownFrom = useMemo(
+    (): ShownFrom =>
+      Object.fromEntries(columns.slice(1, -1).map((column) => [column, "sm"] as const)),
+    [columns]
+  );
   return (
     <DataTable
       columns={table}
       data={rows}
       getRowId={(row) => `${row.item_id}-${row.option ?? NONE}`}
+      shownFrom={shownFrom}
     />
   );
 }

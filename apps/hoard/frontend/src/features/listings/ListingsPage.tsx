@@ -11,13 +11,13 @@ import {
   useListListings,
 } from "@/api/generated/listings/listings";
 import { getListStoresQueryKey } from "@/api/generated/stores/stores";
+import { DataTable } from "@/components/DataTable";
 import { toast } from "@/components/Toaster";
 import { ItemField } from "@/features/adjustments/fields";
 import { type PagedTable, pagedTable, usePaging } from "@/features/items/ItemList";
 import { errorMessage } from "@/lib/errors";
 import { useSession } from "@/session";
 import { Button } from "@/ui/button";
-import { DataTable } from "@/ui/data-table";
 import {
   Dialog,
   DialogBody,
@@ -178,6 +178,7 @@ function ListingsTable({
   );
   return (
     <DataTable
+      shownFrom={{ sku: "sm", store: "sm", matched_by: "md" }}
       columns={columns}
       data={listings}
       getRowId={(listing) => String(listing.id)}

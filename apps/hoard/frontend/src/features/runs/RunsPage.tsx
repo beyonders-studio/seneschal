@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { RunStatus, type RunSummary } from "@/api/generated/hoard.schemas";
 import { useListRuns } from "@/api/generated/runs/runs";
+import { DataTable } from "@/components/DataTable";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { type PagedTable, pagedTable, usePaging } from "@/features/items/ItemList";
 import { RunDialog } from "@/features/runs/RunDialog";
@@ -15,7 +16,6 @@ import { useSeesCosts } from "@/lib/permissions";
 import { useSession } from "@/session";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
-import { DataTable } from "@/ui/data-table";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { StatusMessage } from "@/ui/status-message";
@@ -112,7 +112,15 @@ export function RunsTable({ runs, paged }: { runs: RunSummary[]; paged?: PagedTa
     ],
     [t, seesCosts, money, date, item, quantity, memberName]
   );
-  return <DataTable columns={columns} data={runs} getRowId={(run) => String(run.id)} {...paged} />;
+  return (
+    <DataTable
+      shownFrom={{ planned: "md", actual: "sm", deadline: "sm", assignee: "md", cost: "md" }}
+      columns={columns}
+      data={runs}
+      getRowId={(run) => String(run.id)}
+      {...paged}
+    />
+  );
 }
 
 /** The production runs list, under Production: those not completed first,

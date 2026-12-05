@@ -9,13 +9,13 @@ import {
   JobState,
 } from "@/api/generated/hoard.schemas";
 import { useCheckImport, useStartImport } from "@/api/generated/imports/imports";
+import { DataTable } from "@/components/DataTable";
 import { JobProgress } from "@/components/JobProgress";
 import { errorMessage } from "@/lib/errors";
 import { useJob } from "@/lib/jobs";
 import { useSession } from "@/session";
 import { Alert, AlertDescription } from "@/ui/alert";
 import { Button } from "@/ui/button";
-import { DataTable } from "@/ui/data-table";
 import { Field } from "@/ui/field";
 import { FileDropArea } from "@/ui/file-drop";
 import { Input } from "@/ui/input";
@@ -445,6 +445,7 @@ function CheckFound({ checked, importer }: { checked: ImportCheckRead; importer:
             {t("changes.title")}
           </h3>
           <DataTable
+            shownFrom={{ where: "sm" }}
             columns={changeColumns}
             data={checked.changes}
             getRowId={(change) => `${change.file}-${change.row}-${change.field}`}

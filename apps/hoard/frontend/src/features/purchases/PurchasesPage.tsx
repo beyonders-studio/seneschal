@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import type { PurchaseSummary } from "@/api/generated/hoard.schemas";
 import { useListPurchases } from "@/api/generated/purchases/purchases";
+import { DataTable } from "@/components/DataTable";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { useSupplierNames } from "@/features/contacts/SupplierPicker";
 import { type PagedTable, pagedTable, usePaging } from "@/features/items/ItemList";
@@ -15,7 +16,6 @@ import { useSeesCosts } from "@/lib/permissions";
 import { useSession } from "@/session";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
-import { DataTable } from "@/ui/data-table";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { StatusMessage } from "@/ui/status-message";
 
@@ -104,6 +104,7 @@ export function PurchasesTable({
   );
   return (
     <DataTable
+      shownFrom={{ date: "sm", location: "md", expected: "md" }}
       columns={columns}
       data={purchases}
       getRowId={(purchase) => String(purchase.id)}

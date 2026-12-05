@@ -10,6 +10,7 @@ import {
   useListAdjustments,
 } from "@/api/generated/adjustments/adjustments";
 import { AdjustmentKind, type AdjustmentRead } from "@/api/generated/hoard.schemas";
+import { DataTable } from "@/components/DataTable";
 import { toast } from "@/components/Toaster";
 import { AdjustmentDialog } from "@/features/adjustments/AdjustmentDialog";
 import { ItemField } from "@/features/adjustments/fields";
@@ -21,7 +22,6 @@ import { useMoney } from "@/lib/money";
 import { useSeesCosts } from "@/lib/permissions";
 import { useSession } from "@/session";
 import { Button } from "@/ui/button";
-import { DataTable } from "@/ui/data-table";
 import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { Field } from "@/ui/field";
 import type { AppColumnDef } from "@/ui/lib/table";
@@ -290,6 +290,7 @@ export function AdjustmentsTable({
   );
   return (
     <DataTable
+      shownFrom={{ unit_cost: "md", why: "sm", location: "md", by: "md" }}
       columns={columns}
       data={adjustments}
       getRowId={(adjustment) => String(adjustment.id)}

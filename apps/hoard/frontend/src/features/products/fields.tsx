@@ -10,6 +10,7 @@ import type {
 } from "@/api/generated/hoard.schemas";
 import { deleteProductVariation, getReadProductQueryKey } from "@/api/generated/products/products";
 import { useListSettingsTypes } from "@/api/generated/settings/settings";
+import { DataTable } from "@/components/DataTable";
 import { toast } from "@/components/Toaster";
 import { AutoManufactureField } from "@/features/automanufacture/AutoManufactureField";
 import {
@@ -57,7 +58,6 @@ import { useSeesCosts } from "@/lib/permissions";
 import { useSession } from "@/session";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
-import { DataTable } from "@/ui/data-table";
 import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { at } from "@/ui/layouts/detailLayout";
 import type { AppColumnDef } from "@/ui/lib/table";
@@ -620,6 +620,7 @@ function Variations({ product }: { product: ProductDetail }) {
   return (
     <div className="flex flex-col gap-2">
       <DataTable
+        shownFrom={{ sku: "sm", gtin: "md", available: "sm", average_cost: "md" }}
         columns={columns}
         data={variations}
         getRowId={(variation) => String(variation.id)}

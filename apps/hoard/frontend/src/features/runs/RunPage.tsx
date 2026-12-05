@@ -19,6 +19,7 @@ import {
   useUpdateRunLine,
 } from "@/api/generated/runs/runs";
 import { scanCode } from "@/api/generated/scans/scans";
+import { DataTable } from "@/components/DataTable";
 import { RecordColumns } from "@/components/RecordColumns";
 import { toast } from "@/components/Toaster";
 import { today, useMovementLabels } from "@/features/adjustments/labels";
@@ -39,7 +40,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/ui/alert";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
-import { DataTable } from "@/ui/data-table";
 import {
   Dialog,
   DialogBody,
@@ -467,7 +467,14 @@ function LinesTable({ run }: { run: RunRead }) {
     ],
     [t, costed, choosing, runId]
   );
-  return <DataTable columns={columns} data={rows} getRowId={(row) => String(row.line.id)} />;
+  return (
+    <DataTable
+      shownFrom={{ sku: "md", unitCost: "sm" }}
+      columns={columns}
+      data={rows}
+      getRowId={(row) => String(row.line.id)}
+    />
+  );
 }
 
 /** How a lot is named where one is chosen: its number, when it expires and
@@ -505,7 +512,10 @@ function LotChoice({ runId, line }: { runId: number; line: RunLineRead }) {
         )
       }
     >
-      <SelectTrigger aria-label={t("runs.lines.lot")} className="min-w-48">
+      <SelectTrigger
+        aria-label={t("runs.lines.lot")}
+        className="min-w-36 text-left whitespace-normal"
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -621,7 +631,14 @@ function ShippedTable({ shipped }: { shipped: RunShipped[] }) {
   );
   if (shipped.length === 0)
     return <p className="text-sm text-muted-foreground">{t("runs.shipped.empty")}</p>;
-  return <DataTable columns={columns} data={rows} getRowId={(row) => String(row.shipped.id)} />;
+  return (
+    <DataTable
+      shownFrom={{ orderedOn: "md", shippedOn: "sm", total: "sm" }}
+      columns={columns}
+      data={rows}
+      getRowId={(row) => String(row.shipped.id)}
+    />
+  );
 }
 
 /** The lot a line consumes, and whether Hoard assumed it. */

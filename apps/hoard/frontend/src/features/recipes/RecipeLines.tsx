@@ -10,6 +10,7 @@ import type {
   RecipeLineWriteInput,
 } from "@/api/generated/hoard.schemas";
 import { previewRecipe } from "@/api/generated/recipes/recipes";
+import { DataTable } from "@/components/DataTable";
 import { ItemField } from "@/features/adjustments/fields";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { fromField, inField, useQuantity, useRatio, useShare } from "@/features/items/format";
@@ -20,7 +21,6 @@ import { useSettingsNames } from "@/features/settings/names";
 import { useMoney } from "@/lib/money";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
-import { DataTable } from "@/ui/data-table";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
 import { ReadField } from "@/ui/layouts/editing";
@@ -332,6 +332,7 @@ export function RecipeLinesTable({
 
   return (
     <DataTable
+      shownFrom={{ ratio: "sm", share: "sm", on_hand: "md" }}
       columns={columns}
       data={rows}
       getRowId={(row) => (row.kind === "line" ? String(row.line.item.id) : "labour")}

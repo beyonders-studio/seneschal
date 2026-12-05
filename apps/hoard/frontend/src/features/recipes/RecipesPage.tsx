@@ -6,11 +6,11 @@ import { useTranslation } from "react-i18next";
 
 import type { RecipeRead } from "@/api/generated/hoard.schemas";
 import { useListRecipes } from "@/api/generated/recipes/recipes";
+import { DataTable } from "@/components/DataTable";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { useQuantity } from "@/features/items/format";
 import { ItemList, useItemSearch } from "@/features/items/ItemList";
 import { useSettingsNames } from "@/features/settings/names";
-import { DataTable } from "@/ui/data-table";
 import type { AppColumnDef } from "@/ui/lib/table";
 
 /** What a recipe makes, as a link to its page. */
@@ -103,6 +103,7 @@ export function RecipesPage() {
     >
       {(table) => (
         <DataTable
+          shownFrom={{ kind: "sm", lines: "sm" }}
           columns={columns}
           data={recipes.data?.items ?? []}
           getRowId={(recipe) => String(recipe.id)}
