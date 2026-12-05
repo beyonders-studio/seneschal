@@ -24,16 +24,18 @@ lost resumes at the step it was on; each can run twice to the same result.
    made, and every product's values of them read in bulk and kept
    (``hoard.store_fields.take``): a property filled, and a field Hoard works
    out recorded as what the store holds, not sent.
-4. **Orders**: the orders of the window the store keeps are copied in
-   (``hoard.sync.import_history``). What the store already sent moves no
-   stock.
+4. **Orders**: the orders of the window the store keeps are copied in, and
+   what its open draft orders reserve kept (``hoard.sync.import_history``).
+   What the store already sent moves no stock.
 5. **Stock**: each linked item is set, at each Hoard location a store
    location is mapped into, so that what Hoard has available there is what
    the store has available: an item Hoard holds no stock of there starts with
    it at the store's cost, and any other gets a manual adjustment for the
-   difference, for the "synced from store" reason.
+   difference, for the "synced from store" reason. An item the store doesn't
+   count stock of, as step 2 read, keeps Hoard's figure.
 6. **Finish**: the pushes the earlier steps left are dropped, each listing
    recorded as already pushed what is available (``hoard.push.baseline``),
+   or, where the store doesn't count it, held back,
    the store's webhooks subscribed to, and ``imported_at`` stamped with when
    step 4 began.
 
@@ -312,7 +314,8 @@ async def _targets(
     """What the store has available of each linked item, by item and the
     Hoard location its store locations are mapped into, with what one cost
     in the store: the sum over those store locations, and, for an item
-    several listings sell, the most any of them has."""
+    several listings sell, the most any of them has. A listing the store
+    doesn't count gives none, and Hoard keeps its own figure."""
     located = await db.exec(
         select(StoreLocation).where(
             StoreLocation.store_id == store.id, col(StoreLocation.location_id).is_not(None)
@@ -330,7 +333,8 @@ async def _targets(
     targets: dict[tuple[int, int], tuple[int, Decimal | None]] = {}
     for listing in sold.all():
         level = levels.get(_store_key(listing))
-        if level is None or listing.item_id is None:
+        # What the store has of an item it doesn't count says nothing.
+        if level is None or listing.item_id is None or not listing.tracked:
             continue
         for location_id, external_ids in into.items():
             available = sum(level.available.get(external_id, 0) for external_id in external_ids)

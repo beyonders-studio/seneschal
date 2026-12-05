@@ -64,6 +64,7 @@ JOB_HANDLERS: dict[str, jobs.Handler] = {
     imports.IMPORT_JOB: imports.handler(IMPORTERS),
     store_sync.STORE_SYNC_JOB: store_sync.run,
     store_fields.STORE_FIELDS_JOB: store_sync.run_fields,
+    sync.RECONCILE_JOB: sync.run_reconcile,
     **parts.handlers(backups.PART),
 }
 

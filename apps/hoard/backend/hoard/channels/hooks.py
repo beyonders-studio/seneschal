@@ -24,22 +24,24 @@ in ``body["connection"]``:
 
 and the schedules, by ``body["schedule"]``, for each synced store:
 
-* ``reconcile``: what changed since the last reconcile copied in
-  (``hoard.sync``) and what is available pushed where the store holds
-  something else (``hoard.push``);
+* ``reconcile``: each synced store's reconcile queued as a job, and the call
+  answered at once: what changed since the store's last reconcile copied in
+  (``hoard.sync``), and Hoard's stock put back and pushed where the store
+  holds something else (``hoard.push``). Each reads on from the store's own
+  marks, not from the schedule's ``since``;
 * ``upkeep``: each synced store's subscriptions finished, the push log
   pruned (``hoard.push``), the holds whose ready date has come noted
   (``hoard.holds``), the lots come to expire soon or expired noted
   (``hoard.expiry``), the jobs finished a week ago pruned
-  (``seneschal_core.jobs``), and the backups' parts past their deadline
-  (``seneschal_core.parts``).
+  (``seneschal_core.jobs``), the backups' parts past their deadline
+  (``seneschal_core.parts``), and the deliveries of store orders come due
+  made where auto-manufacture says so (``hoard.automanufacture``).
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from datetime import datetime
 from typing import Any
 
 from fastapi import HTTPException
@@ -48,6 +50,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import col, select
 
 from hoard import (
+    automanufacture,
     channels,
     expiry,
     holds,
@@ -60,7 +63,7 @@ from hoard import (
 )
 from hoard.channels import Connected, ConnectError, ConnectRefused
 from hoard.records import Channel, Store, StoreNudge
-from seneschal_core import jobs, parts
+from seneschal_core import jobs, organizations, parts
 from seneschal_core.api import ErrorCode
 from seneschal_core.db import OrganizationSession, WriteSession
 from seneschal_core.platform import (
@@ -355,37 +358,55 @@ def hooks(address: str) -> dict[str, HookHandler]:
         name = call.body.get("schedule")
         if name not in ("reconcile", "upkeep"):
             raise HookBodyInvalid("schedule is not one Hoard declares")
-        since = _since(call.body.get("since"))
         async with organization_session(call) as db:
             organization_id = db.organization_id
             found = await db.exec(select(Store).where(push.synced()).order_by(col(Store.id)))
             stores = list(found.all())
         if organization_id is None:
             return
-        if name == "upkeep":
+        if name == "reconcile":
+            # A community that may not change has nothing copied in or put back.
+            async with call.plugin.database.session() as db:
+                organization = await organizations.get(db, organization_id)
+            if (
+                organization is None
+                or organization.read_only
+                or call.claims.community_status in organizations.READ_ONLY
+            ):
+                return
+            # A large store's reconcile takes minutes: longer than Initiative
+            # waits for the call's answer.
             async with write_session(call) as db:
-                await push.prune(db)
-                await holds.upkeep(db)
-                await expiry.upkeep(db)
-                await jobs.prune(db)
-                await parts.prune(db)
+                for store in stores:
+                    await sync.queue_reconcile(db, store)
                 await db.commit()
+            return
+        async with write_session(call) as db:
+            await push.prune(db)
+            await holds.upkeep(db)
+            await expiry.upkeep(db)
+            await jobs.prune(db)
+            await parts.prune(db)
+            await db.commit()
+        try:
+            async with write_session(call) as db:
+                await automanufacture.upkeep(db)
+                await db.commit()
+        except Exception:
+            # Kept apart, so that the stores' subscriptions are still finished.
+            logger.exception("could not make the deliveries of store orders come due")
         for store in stores:
             connector = await channels.connect(
                 call.plugin, call.claims.community_ref, store.channel
             )
             if connector is None:
                 continue
-            if name == "upkeep":
-                try:
-                    await connector.subscribe(address)
-                except ConnectRefused as refused:
-                    async with write_session(call) as db:
-                        await _keep(db, store.channel, refused=refused)
-                        await db.commit()
-                continue
-            await sync.reconcile(call.plugin, organization_id, store, connector, since)
-            await push.reconcile(call.plugin, organization_id, store, connector)
+            try:
+                await connector.subscribe(address)
+            except ConnectRefused as refused:
+                async with write_session(call) as db:
+                    await _keep(db, store.channel, refused=refused)
+                    await db.commit()
 
     return {
         "after_connect": after_connect,
@@ -394,12 +415,3 @@ def hooks(address: str) -> dict[str, HookHandler]:
         "webhook": webhook,
         "schedule": schedule,
     }
-
-
-def _since(value: object) -> datetime | None:
-    if value is None:
-        return None
-    try:
-        return datetime.fromisoformat(str(value))
-    except ValueError:
-        raise HookBodyInvalid("since is not a moment") from None

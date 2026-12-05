@@ -271,6 +271,35 @@ async def test_what_comes_back_is_restocked_or_written_off(
     assert await on_hand(db, chai.id) == 16
 
 
+async def test_what_comes_back_elsewhere_shares_its_lot_there(
+    db: WriteSession, main: Location, lot, sell
+):
+    _, chai = await add_product(db, Product(name="Chai"))
+    picked = await lot(chai.id, "C-1", "10", unit_cost="3")
+    back_room = Location(organization_id=db.organization_id, name="Back room")
+    db.add(back_room)
+    await db.flush()
+    shipment = await shipments.add(db, await sell((chai.id, "4", "9")), main.id, [])
+    await shipments.ship(db, shipment, SHIPPED_ON)
+    [line] = await shipments.lines(db, shipment.id)
+
+    for _ in range(2):
+        await shipments.record_return(
+            db, line, Decimal(1), date(2026, 11, 7), damaged=False, location_id=back_room.id
+        )
+
+    came_back = (
+        await db.exec(select(Adjustment).where(Adjustment.kind == AdjustmentKind.RETURN))
+    ).all()
+    [there] = {adjustment.lot_id for adjustment in came_back}
+    assert there != picked.id
+    assert {adjustment.location_id for adjustment in came_back} == {back_room.id}
+    assert (await on_hand(db, chai.id, main.id), await on_hand(db, chai.id, back_room.id)) == (
+        6,
+        2,
+    )
+
+
 async def test_a_held_lot_does_not_ship_and_a_recorded_one_is_named(
     db: WriteSession, main: Location, lot, sell, hold
 ):

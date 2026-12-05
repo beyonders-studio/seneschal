@@ -2016,7 +2016,7 @@ export interface OrderLot {
 }
 
 /**
- * Where an order stands. Only an open order commits stock.
+ * Where an order stands. Only an open or a pending order commits stock.
  */
 export type OrderStatus = (typeof OrderStatus)[keyof typeof OrderStatus];
 

@@ -23,8 +23,8 @@ adjustments, the search index, jobs, outboxes and sign-ins.
   recipes, kits, pictures and bins;
 * the purchases, orders, production runs and uses made from the initiative,
   and every row belonging to one of them (:attr:`Kept.owners`): their lines,
-  shipments and returns, the adjustments they made, their holds, task links,
-  documents and property values;
+  scheduled deliveries and routes, shipments and returns, the adjustments
+  they made, their holds, task links, documents and property values;
 * the lots those rows name, and the rows belonging to those lots.
 
 Nothing made from another initiative is held, nor what the organization did
@@ -45,6 +45,9 @@ its new id:
   optional one is cleared, and a row that needs it is skipped, with the rows
   belonging to it, and counted in the report. In an initiative's part, a row
   needs its initiative.
+* A row naming a later row of its own table, such as a delivery's order line
+  the line of a plan copied in after it, names it once the table is written;
+  one naming a row the part doesn't hold names none.
 * A store comes back unconnected, its connection to be made again, and a lot
   comes back holding nothing until its adjustments are written.
 """
@@ -165,6 +168,9 @@ KEPT: dict[str, Kept] = {
     "listings": Kept(
         shared=True, keys=(("store_id", "product_id", "variant_id"),), owners=("store_id",)
     ),
+    "reservations": Kept(
+        shared=True, keys=(("store_id", "external_id", "item_id"),), owners=("store_id",)
+    ),
     "recipes": Kept(
         shared=True, keys=(("variation_id",), ("base_id",), ("product_id",), ("kit_id",))
     ),
@@ -186,6 +192,8 @@ KEPT: dict[str, Kept] = {
         initiative_ids={"customer_contact_id": CONTACT, "initiative_id": INITIATIVE},
     ),
     "order_lines": Kept(owners=("order_id",)),
+    "order_line_deliveries": Kept(owners=("order_line_id",)),
+    "order_line_routes": Kept(owners=("order_line_id",)),
     "shipments": Kept(
         keys=(("order_id", "external_id"),),
         owners=("order_id",),
@@ -556,6 +564,9 @@ class _Writer:
         self.codes: set[str] = set()
         #: The rows waiting to be inserted, by their ids in the part.
         self.waiting: dict[int, dict[str, Any]] = {}
+        #: Each row naming a row of its own table not yet read, by their ids
+        #: in the part, and the column: named once the table is written.
+        self.forward: list[tuple[int, str, int]] = []
 
     @classmethod
     async def start(cls, restore: _Restore, table: Table, columns: list[str]) -> _Writer:
@@ -615,6 +626,8 @@ class _Writer:
                 # A row it needs, or belongs to, was skipped.
                 restore.skipped[table.name] += 1
                 return
+            elif row[column] is None and target == table.name:
+                self.forward.append((old, column, named))
         matched = self._match(row)
         if matched is not None or belongs_to_kept:
             if matched is not None:
@@ -704,6 +717,23 @@ class _Writer:
         for old, new in zip(waiting, written.scalars(), strict=True):
             mapped[old] = new
 
+    async def finish(self) -> None:
+        """Insert the rows waiting, then name in each row written the later
+        rows of its own table it names."""
+        await self.flush()
+        mapped, kept = self.restore.mapped[self.table.name], self.restore.kept[self.table.name]
+        named: defaultdict[str, list[dict[str, int]]] = defaultdict(list)
+        for old, column, target in self.forward:
+            if old in mapped and old not in kept and target in mapped:
+                named[column].append({"forward_row": mapped[old], "forward_to": mapped[target]})
+        for column, pairs in named.items():
+            await self.restore.db.execute(
+                sa.update(self.table)
+                .where(self.table.c.id == sa.bindparam("forward_row"))
+                .values({column: sa.bindparam("forward_to")}),
+                pairs,
+            )
+
 
 async def restore(db: WriteSession, source: BinaryIO, restoring: Restoring) -> Mapping[str, int]:
     """Write the part ``source`` holds into the organization, and answer how
@@ -718,11 +748,11 @@ async def restore(db: WriteSession, source: BinaryIO, restoring: Restoring) -> M
                     await writer.row(read)
                     continue
                 if writer is not None:
-                    await writer.flush()
+                    await writer.finish()
                 table, columns = _header(read, None if writer is None else writer.table)
                 writer = await _Writer.start(restored, table, columns)
     if writer is not None:
-        await writer.flush()
+        await writer.finish()
     return dict(restored.skipped)
 
 

@@ -1,4 +1,4 @@
-"""What open orders commit, and what is available beside it; a hand order's
+"""What open and pending orders commit, and what is available beside it; a hand order's
 lines, bundles split into their parts; and an order shipped, cancelled and
 reopened."""
 
@@ -17,6 +17,7 @@ from hoard.records import (
     Location,
     Order,
     OrderLine,
+    OrderLineRoute,
     OrderStatus,
     Product,
     Recipe,
@@ -46,7 +47,9 @@ async def test_open_orders_commit_what_they_have_not_shipped(
 
     order = await sell((chai.id, "5", "4"))
     await sell((chai.id, "3", "4"), location_id=market.id)
-    for status in (OrderStatus.PENDING, OrderStatus.SHIPPED, OrderStatus.CANCELLED):
+    # One not yet paid commits too, as the store does from the moment it is placed.
+    await sell((chai.id, "1", "4"), status=OrderStatus.PENDING)
+    for status in (OrderStatus.SHIPPED, OrderStatus.CANCELLED):
         await sell((chai.id, "100", "4"), status=status)
     # A bundle's own line commits nothing; its part does.
     boxed = await sell((box.id, "1", "12"))
@@ -61,10 +64,10 @@ async def test_open_orders_commit_what_they_have_not_shipped(
     )
     await db.flush()
 
-    assert (await summary.stock_at(db, chai.id)).committed == 10
-    assert (await summary.stock_at(db, chai.id, main.id)).committed == 7
+    assert (await summary.stock_at(db, chai.id)).committed == 11
+    assert (await summary.stock_at(db, chai.id, main.id)).committed == 8
     assert (await summary.stock_at(db, box.id)).committed == 0
-    assert (await summary.stock_at(db, chai.id, main.id)).available == 13
+    assert (await summary.stock_at(db, chai.id, main.id)).available == 12
 
     # What a pending shipment holds is still committed; once shipped, it is
     # neither committed nor on hand.
@@ -81,11 +84,11 @@ async def test_open_orders_commit_what_they_have_not_shipped(
         )
     )
     await db.flush()
-    assert (await summary.stock_at(db, chai.id, main.id)).committed == 7
+    assert (await summary.stock_at(db, chai.id, main.id)).committed == 8
 
     await shipments.post(db, shipment, date(2026, 11, 3))
-    assert (await summary.stock_at(db, chai.id, main.id)).committed == 3
-    assert (await summary.stock_at(db, chai.id, main.id)).available == 13
+    assert (await summary.stock_at(db, chai.id, main.id)).committed == 4
+    assert (await summary.stock_at(db, chai.id, main.id)).available == 12
 
 
 async def _refused(making) -> OrderError:
@@ -244,6 +247,34 @@ async def test_an_open_order_is_short_of_what_its_location_lacks(
     assert await orders.short(db, order) == {chai_line.id: 3}
     order.status = OrderStatus.CANCELLED
     assert await orders.short(db, order) == {}
+
+
+async def test_routes_hold_no_more_than_the_line_commits(db: WriteSession, main: Location, sell):
+    _, chai = await add_product(db, Product(name="Chai"))
+    shop, stall = (Location(organization_id=db.organization_id, name=name) for name in "AB")
+    db.add_all([shop, stall])
+    await db.flush()
+    order = await sell((chai.id, "3", "4"))
+    line = await _line(db, order)
+    # As a copy of the order behind the store might have them: four routed of three.
+    for external_id, at in (("fo-1", shop), ("fo-2", stall)):
+        db.add(
+            OrderLineRoute(
+                organization_id=db.organization_id,
+                order_line_id=line.id,
+                external_id=external_id,
+                location_id=at.id,
+                quantity=Decimal(2),
+            )
+        )
+    await db.flush()
+
+    held = await summary.stock(db, [chai.id])
+    assert {at: stock.committed for at, stock in held[chai.id].items()} == {
+        main.id: 0,
+        shop.id: 2,
+        stall.id: 1,
+    }
 
 
 async def test_a_deleted_order_leaves_its_holds_naming_none(

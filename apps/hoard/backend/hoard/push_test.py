@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
@@ -11,8 +12,8 @@ import pytest
 from sqlalchemy import update
 from sqlmodel import col, select
 
-from hoard import channels, orders, push, recipes, runs
-from hoard.channels import ConnectError
+from hoard import channels, listings, orders, push, recipes, runs
+from hoard.channels import ConnectError, StoreProduct, StoreVariant
 from hoard.channels.fake import FakeConnector
 from hoard.records import (
     Channel,
@@ -382,6 +383,47 @@ async def test_the_log_keeps_recent_pushes_and_the_last_one_taken(
     assert kept.all() == ["taken-last", "waiting", "given-up-lately"]
 
 
+async def test_the_log_keeps_the_push_that_holds_a_listing_back(
+    db: WriteSession, listing: Listing, shop_location: StoreLocation
+):
+    now = datetime(2026, 11, 12, tzinfo=UTC)
+    long_ago = now - push.KEEP_FINISHED - timedelta(days=1)
+
+    def logged(key: str, status: PushStatus, days: int, error: str | None = None) -> StockPush:
+        at = long_ago - timedelta(days=days)
+        return StockPush(
+            organization_id=db.organization_id,
+            listing_id=listing.id,
+            store_location_id=shop_location.id,
+            quantity=1,
+            idempotency_key=key,
+            status=status,
+            error=error,
+            created_at=at,
+            pushed_at=at if status is PushStatus.PUSHED else None,
+        )
+
+    bundle = Listing(organization_id=db.organization_id, store_id=listing.store_id, product_id="p2")
+    db.add(bundle)
+    await db.flush()
+    refused = logged("refused", PushStatus.FAILED, 0, "NON_MUTABLE_INVENTORY_ITEM: bundle")
+    refused.listing_id = bundle.id
+    db.add_all(
+        [
+            logged("held-before", PushStatus.FAILED, 2, "UNTRACKED_IN_STORE"),
+            logged("taken", PushStatus.PUSHED, 1),
+            logged("holding", PushStatus.FAILED, 0, "NOT_STOCKED_IN_STORE"),
+            refused,
+        ]
+    )
+    await db.flush()
+
+    await push.prune(db, now)
+
+    kept = await db.exec(select(StockPush.idempotency_key).order_by(col(StockPush.id)))
+    assert kept.all() == ["taken", "holding", "refused"]
+
+
 async def test_a_push_sends_what_is_available_when_it_is_sent(
     db: WriteSession,
     plugin,
@@ -485,6 +527,40 @@ async def test_a_store_already_holding_what_is_pushed_counts_it_pushed(
     assert sent.status is PushStatus.PUSHED
 
 
+async def test_a_put_back_refused_for_an_order_keeps_what_the_store_held(
+    db: WriteSession,
+    plugin,
+    serving_database,
+    shop: FakeConnector,
+    listing,
+    shop_location,
+    chai,
+    lot,
+):
+    await lot(chai.id, "L1", "6")
+    [queued] = await push.queue(db, [chai.id])
+    queued.compare_quantity = 9
+    queued.error = "STORE_CHANGED: 9"
+    await db.commit()
+    # An order took one since the store was read.
+    shop.stock[("i1", "loc-1")] = 8
+
+    await push.send(plugin, db.organization_id)
+
+    [refused] = await _pushes(serving_database, db.organization_id)
+    assert (refused.status, refused.compare_quantity, refused.error) == (
+        PushStatus.QUEUED,
+        8,
+        "STORE_CHANGED: 9",
+    )
+    await _due_now(db)
+    await push.send(plugin, db.organization_id)
+
+    [taken] = await _pushes(serving_database, db.organization_id)
+    assert (taken.status, taken.error) == (PushStatus.PUSHED, "STORE_CHANGED: 9")
+    assert shop.stock == {("i1", "loc-1"): 6}
+
+
 async def test_a_refused_push_waits_longer_each_time_then_is_given_up(
     db: WriteSession,
     plugin,
@@ -516,6 +592,71 @@ async def test_a_refused_push_waits_longer_each_time_then_is_given_up(
 
     [failed] = await _pushes(serving_database, db.organization_id)
     assert (failed.status, failed.attempts) == (PushStatus.FAILED, push.MAX_ATTEMPTS)
+
+
+async def test_a_push_the_store_never_takes_is_given_up_at_once(
+    db: WriteSession,
+    plugin,
+    serving_database,
+    shop: FakeConnector,
+    listing,
+    shop_location,
+    chai,
+    lot,
+):
+    await lot(chai.id, "L1", "6")
+    await push.queue(db, [chai.id])
+    await db.commit()
+    shop.computed = {"i1"}
+
+    await push.send(plugin, db.organization_id)
+
+    [failed] = await _pushes(serving_database, db.organization_id)
+    assert (failed.status, failed.attempts, failed.error) == (
+        PushStatus.FAILED,
+        1,
+        "NON_MUTABLE_INVENTORY_ITEM: computed",
+    )
+
+
+async def test_a_listing_the_store_refuses_for_good_is_held_back_a_while(
+    db: WriteSession,
+    plugin,
+    serving_database,
+    shop: FakeConnector,
+    listing,
+    shop_location,
+    store,
+    chai,
+    lot,
+):
+    async def queued() -> list[StockPush]:
+        async with serving_database.write_session(db.organization_id, actor=None) as other:
+            made = await push.queue(other, [chai.id])
+            await other.commit()
+            return made
+
+    await lot(chai.id, "L1", "6")
+    await push.queue(db, [chai.id])
+    await db.commit()
+    shop.computed = {"i1"}
+    shop.stock[("i1", "loc-1")] = 3
+    await push.send(plugin, db.organization_id)
+    await lot(chai.id, "L2", "1")
+    await db.commit()
+
+    assert await queued() == []
+    await push.reconcile(plugin, db.organization_id, store, shop)
+    assert len(shop.pushes) == 1
+
+    # Tried again once a while has passed.
+    async with serving_database.write_session(db.organization_id, actor=None) as other:
+        await other.execute(
+            update(StockPush).values(created_at=datetime.now(UTC) - push.TRY_AGAIN_AFTER)
+        )
+        await other.commit()
+    [again] = await queued()
+    assert again.quantity == 7
 
 
 async def test_a_push_to_a_cleared_store_is_given_up(
@@ -624,6 +765,189 @@ async def test_reconcile_reads_the_locations_and_pushes_what_differs(
     await push.reconcile(plugin, db.organization_id, store, shop)
 
     assert len(await _pushes(serving_database, db.organization_id)) == 1
+
+
+def test_the_reconcile_reads_every_level_at_first_and_once_a_day():
+    noon = datetime(2026, 11, 3, 12, tzinfo=UTC)
+    later = noon + timedelta(minutes=15)
+    assert push.read_from(None, None, later, 1) is None
+    assert push.read_from(noon, None, later, 1) is None
+    whole = datetime(2026, 11, 3, 2, 30, tzinfo=UTC)
+    assert push.read_from(noon, whole, later, 1) == noon - push.OVERLAP
+    # The first organization's day turns at 01:01 UTC, the second's at 02:02.
+    next_day = datetime(2026, 11, 4, 1, 5, tzinfo=UTC)
+    assert push.read_from(noon, whole, next_day, 1) is None
+    assert push.read_from(noon, whole, next_day, 2) == noon - push.OVERLAP
+
+
+async def test_reconcile_puts_back_what_was_changed_in_the_store(
+    db: WriteSession,
+    plugin,
+    serving_database,
+    shop: FakeConnector,
+    listing,
+    shop_location,
+    store,
+    chai,
+    lot,
+):
+    await lot(chai.id, "L1", "6")
+    await push.baseline(db, store)
+    await db.commit()
+    # Changed in the store a moment ago: perhaps by an order Hoard hasn't copied in yet.
+    shop.stock[("i1", "loc-1")] = 9
+    shop.stock_changed[("i1", "loc-1")] = datetime.now(UTC)
+
+    await push.reconcile(plugin, db.organization_id, store, shop)
+
+    assert (shop.pushes, shop.level_reads) == ([], [(["loc-1"], None)])
+    async with serving_database.organization_session(db.organization_id) as served:
+        marked = await served.get_one(Store, store.id)
+    assert marked.stock_since is not None and marked.stock_whole_at == marked.stock_since
+
+    shop.stock_changed[("i1", "loc-1")] -= push.SETTLE
+    await push.reconcile(plugin, db.organization_id, store, shop)
+
+    # Read on from the first read, less the overlap.
+    assert shop.level_reads[1] == (["loc-1"], marked.stock_since - push.OVERLAP)
+
+    _, put_back = await _pushes(serving_database, db.organization_id)
+    assert (
+        put_back.status,
+        put_back.quantity,
+        put_back.compare_quantity,
+        put_back.error,
+    ) == (PushStatus.PUSHED, 6, 9, "STORE_CHANGED: 9")
+    assert shop.stock == {("i1", "loc-1"): 6}
+
+
+async def test_a_store_that_sold_past_none_is_left_there_while_hoard_has_none(
+    db: WriteSession,
+    plugin,
+    serving_database,
+    shop: FakeConnector,
+    listing,
+    shop_location,
+    store,
+    chai,
+    lot,
+    sell,
+):
+    await lot(chai.id, "L1", "3")
+    await push.baseline(db, store)
+    await sell((chai.id, "3", "4"))
+    await push.queue(db, [chai.id])
+    await db.commit()
+    # The store sold one more than it had.
+    shop.stock[("i1", "loc-1")] = -1
+
+    await push.reconcile(plugin, db.organization_id, store, shop)
+    await push.reconcile(plugin, db.organization_id, store, shop)
+
+    _, taken = await _pushes(serving_database, db.organization_id)
+    assert (taken.status, taken.quantity, taken.error) == (PushStatus.PUSHED, 0, None)
+    assert (len(shop.pushes), shop.stock) == (1, {("i1", "loc-1"): -1})
+
+
+async def test_a_listing_the_store_does_not_track_is_held_back_until_it_does(
+    db: WriteSession,
+    plugin,
+    serving_database,
+    shop: FakeConnector,
+    listing,
+    shop_location,
+    store,
+    chai,
+    lot,
+):
+    await lot(chai.id, "L1", "6")
+    await push.baseline(db, store)
+    await db.commit()
+    shop.stock[("i1", "loc-1")] = 6
+    shop.untracked = {"i1"}
+
+    await push.reconcile(plugin, db.organization_id, store, shop)
+
+    _, held = await _pushes(serving_database, db.organization_id)
+    assert (held.status, held.error) == (PushStatus.FAILED, "UNTRACKED_IN_STORE")
+    # As the reconcile left it.
+    await db.refresh(listing)
+    assert not listing.tracked
+    await lot(chai.id, "L2", "1")
+    assert await push.queue(db, [chai.id]) == []
+    await db.commit()
+    await push.reconcile(plugin, db.organization_id, store, shop)
+    assert (len(await _pushes(serving_database, db.organization_id)), shop.pushes) == (2, [])
+
+    shop.untracked = set()
+    await push.reconcile(plugin, db.organization_id, store, shop)
+
+    taken = (await _pushes(serving_database, db.organization_id))[-1]
+    assert (taken.status, taken.quantity, taken.compare_quantity) == (PushStatus.PUSHED, 7, 6)
+    assert shop.stock == {("i1", "loc-1"): 7}
+
+
+async def test_a_listing_its_product_says_the_store_does_not_track_is_never_pushed(
+    db: WriteSession,
+    plugin,
+    serving_database,
+    shop: FakeConnector,
+    listing,
+    shop_location,
+    store,
+    chai,
+    lot,
+):
+    await lot(chai.id, "L1", "6")
+    # Queued before a read of the product said the store doesn't count it.
+    [queued] = await push.queue(db, [chai.id])
+    variant = StoreVariant(id="v1", title="Tin", inventory_item_id="i1", tracked=False)
+    product = StoreProduct(id="p1", title="Chai", variants=[variant])
+    await listings.match(db, store, [product])
+    await db.commit()
+
+    await push.send(plugin, db.organization_id, {store.id: shop})
+    assert shop.pushes == []
+    # As the send left it.
+    await db.refresh(queued)
+    assert await push.baseline(db, store) == 0
+    await lot(chai.id, "L2", "1")
+    assert await push.queue(db, [chai.id]) == []
+    await db.commit()
+    [held] = await _pushes(serving_database, db.organization_id)
+    assert (held.id, held.status, held.error) == (
+        queued.id,
+        PushStatus.FAILED,
+        "UNTRACKED_IN_STORE",
+    )
+
+    # Counted again, it is pushed Hoard's figure.
+    await listings.match(db, store, [replace(product, variants=[replace(variant, tracked=True)])])
+    assert [again.quantity for again in await push.queue(db, [chai.id])] == [7]
+
+
+async def test_a_push_to_a_location_the_store_does_not_stock_is_given_up(
+    db: WriteSession,
+    plugin,
+    serving_database,
+    shop: FakeConnector,
+    listing,
+    shop_location,
+    store,
+    chai,
+    lot,
+):
+    await lot(chai.id, "L1", "6")
+    await push.queue(db, [chai.id])
+    await db.commit()
+    shop.stock[("i1", "loc-1")] = 0
+    shop.inactive = {("i1", "loc-1")}
+
+    await push.reconcile(plugin, db.organization_id, store, shop)
+
+    [given_up] = await _pushes(serving_database, db.organization_id)
+    assert (given_up.status, given_up.error) == (PushStatus.FAILED, "NOT_STOCKED_IN_STORE")
+    assert shop.pushes == []
 
 
 async def test_the_baseline_records_what_is_available_as_pushed_without_sending(

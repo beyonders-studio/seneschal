@@ -1,8 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { TriangleAlert } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { JobState, type StoreRead, StoreState } from "@/api/generated/hoard.schemas";
+import {
+  JobState,
+  type StoreLocationRead,
+  type StoreRead,
+  StoreState,
+} from "@/api/generated/hoard.schemas";
 import { useListSettingsLocations } from "@/api/generated/settings/settings";
 import {
   getListStoresQueryKey,
@@ -20,10 +26,11 @@ import { DifferingFields, StoreFieldsSettings } from "@/features/stores/StoreFie
 import { useStoreName, useStoreReason } from "@/features/stores/words";
 import { errorMessage } from "@/lib/errors";
 import { jobFinished, useJob } from "@/lib/jobs";
-import { Alert, AlertDescription } from "@/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/ui/alert";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { DataTable } from "@/ui/data-table";
+import { listFormat } from "@/ui/lib/intl";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { RelativeTime } from "@/ui/relative-time";
 import { Separator } from "@/ui/separator";
@@ -171,7 +178,7 @@ function StoreLocations({ store, changes }: { store: StoreRead; changes: boolean
   // Each row carries its choice, drawn here, so a choice keeps its place in
   // the table as the store is read again.
   const rows: LocationRow[] = store.locations.map((held) => {
-    const name = held.name ?? held.external_id;
+    const name = storeLocationName(held);
     return {
       id: held.id,
       name,
@@ -194,7 +201,12 @@ function StoreLocations({ store, changes }: { store: StoreRead; changes: boolean
       ),
     };
   });
-  return <DataTable columns={columns} data={rows} getRowId={(row) => String(row.id)} />;
+  return (
+    <div className="flex flex-col gap-3">
+      <SharedStock store={store} options={options} />
+      <DataTable columns={columns} data={rows} getRowId={(row) => String(row.id)} />
+    </div>
+  );
 }
 
 /** A store location's row: its name, and where it sells stock from. */
@@ -202,4 +214,53 @@ interface LocationRow {
   id: number;
   name: string;
   sellsFrom: ReactNode;
+}
+
+/** What a store location goes by: the store's name for it, else its id there. */
+function storeLocationName(held: StoreLocationRead): string {
+  return held.name ?? held.external_id;
+}
+
+/** A warning for each Hoard location that more than one of the store's
+ *  locations sells from. Hoard pushes each of them the whole of what is
+ *  available there, so between them they can sell it more than once; the
+ *  mapping still saves, as an owner may mean it. */
+function SharedStock({
+  store,
+  options,
+}: {
+  store: StoreRead;
+  /** Hoard's locations, each with its name. */
+  options: { id: number; name: string }[];
+}) {
+  const { t, i18n } = useTranslation("stores");
+  const sellers = new Map<number, string[]>();
+  for (const held of store.locations) {
+    if (held.location_id === null) continue;
+    sellers.set(held.location_id, [
+      ...(sellers.get(held.location_id) ?? []),
+      storeLocationName(held),
+    ]);
+  }
+  // A Hoard location is named once Hoard's locations are read.
+  const shared = options.flatMap((option) => {
+    const names = sellers.get(option.id) ?? [];
+    return names.length > 1 ? [{ location: option, names }] : [];
+  });
+  if (shared.length === 0) return null;
+  const list = listFormat(i18n.resolvedLanguage, { type: "conjunction" });
+  return (
+    <Alert>
+      <TriangleAlert aria-hidden />
+      <AlertTitle>{t("section.sharedTitle")}</AlertTitle>
+      <AlertDescription>
+        {shared.map(({ location, names }) => (
+          <p key={location.id}>
+            {t("section.shared", { storeLocations: list.format(names), location: location.name })}
+          </p>
+        ))}
+        <p>{t("section.sharedBody")}</p>
+      </AlertDescription>
+    </Alert>
+  );
 }

@@ -1,6 +1,7 @@
-"""Store orders in, against a store kept in memory: orders copied, claiming
-stock once paid; refunds; older copies skipped; bundles split; fulfillments
-shipped; cancellations; the history import; the nudge worker, with the
+"""Store orders in, against a store kept in memory: orders copied,
+committing stock once placed and claiming it once paid; deliveries scheduled
+for later; refunds; restocks and returns; older copies skipped; bundles
+split; fulfillments shipped; cancellations; the history import; the nudge worker, with the
 webhook's body for an order the store no longer returns; and the
 reconcile."""
 
@@ -16,29 +17,44 @@ import pytest
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import col, select
 
-from hoard import channels, listings, shipments, summary, sync
-from hoard.channels import StoreFulfillment, StoreLine, StoreOrder, StoreProduct, StoreVariant
+from hoard import channels, listings, orders, push, recipes, shipments, summary, sync
+from hoard.channels import (
+    StoreDraft,
+    StoreFulfillment,
+    StoreLine,
+    StoreOrder,
+    StoreProduct,
+    StoreVariant,
+)
 from hoard.channels.fake import FakeConnector
 from hoard.records import (
+    AutoManufacture,
     Channel,
     Listing,
     Location,
     MatchedBy,
     Order,
     OrderLine,
+    OrderLineDelivery,
+    OrderLineRoute,
     OrderStatus,
     Product,
+    ProductionRun,
     Recipe,
     RecipeLine,
+    Reservation,
+    ReturnLine,
     Shipment,
     ShipmentLine,
     ShipmentStatus,
     Store,
+    StoreLocation,
     StoreNudge,
     StoreProductCopy,
     Variation,
 )
 from hoard.stock import add_product, on_hand
+from seneschal_core import jobs
 from seneschal_core.api import Plugin
 from seneschal_core.db import Database, WriteSession
 from seneschal_core.sessions import Sessions
@@ -143,6 +159,16 @@ def _sent(fulfillment_id: str, lines: dict[str, str], **fields: Any) -> StoreFul
     )
 
 
+def _due(fulfillment_id: str, lines: dict[str, str], due_on: date) -> StoreFulfillment:
+    """A part of an order the store has still to send, scheduled for ``due_on``."""
+    return StoreFulfillment(
+        id=fulfillment_id,
+        location_id="loc-1",
+        lines={line_id: Decimal(quantity) for line_id, quantity in lines.items()},
+        due_on=due_on,
+    )
+
+
 async def _shipments(db: WriteSession, order: Order) -> list[Shipment]:
     found = await db.exec(
         select(Shipment)
@@ -169,7 +195,7 @@ async def _lines(db: WriteSession, order: Order) -> list[OrderLine]:
     return list(found.all())
 
 
-async def test_a_store_order_commits_once_paid_and_ships_with_its_fulfillment(
+async def test_a_store_order_commits_once_placed_and_ships_with_its_fulfillment(
     db: WriteSession, main: Location, store: Store, fake: FakeConnector, sold: Sold, lot
 ):
     tea = await sold("Tea", "v-tea")
@@ -189,7 +215,8 @@ async def test_a_store_order_commits_once_paid_and_ships_with_its_fulfillment(
         5,
         "l-1",
     )
-    assert (await summary.stock_at(db, tea.id)).committed == 0
+    # Not paid yet, it commits its stock all the same, as the store does.
+    assert (await summary.stock_at(db, tea.id)).committed == 2
 
     paid = _order(_line("l-1", "v-tea", "2"), paid=True, shipping=Decimal(4))
     order = await sync.copy_order(db, store, fake, paid)
@@ -219,6 +246,344 @@ async def test_a_store_order_commits_once_paid_and_ships_with_its_fulfillment(
     [shipment] = await _shipments(db, order)
     assert (order.status, shipment.status) == (OrderStatus.OPEN, ShipmentStatus.CANCELLED)
     assert (await on_hand(db, tea.id), (await summary.stock_at(db, tea.id)).committed) == (10, 2)
+
+
+async def test_an_unpaid_store_order_makes_nothing_until_it_is_paid(
+    db: WriteSession, store: Store, fake: FakeConnector, sold: Sold, material, buy
+):
+    leaf = await material("Leaf")
+    await buy((leaf, "10", "1"))
+    tea = await sold("Tea", "v-tea", auto_manufacture=AutoManufacture.ALWAYS)
+    await recipes.save(db, Recipe(variation_id=tea.id), [recipes.Line(leaf.id, Decimal(1))])
+    unpaid = _order(_line("l-1", "v-tea", "2"))
+
+    await sync.copy_order(db, store, fake, unpaid)
+    assert (await summary.stock_at(db, tea.id)).committed == 2
+    assert (await db.exec(select(ProductionRun))).all() == []
+
+    order = await sync.copy_order(db, store, fake, replace(unpaid, paid=True))
+    [line] = await _lines(db, order)
+    assert line.production_run_id is not None
+    assert (await on_hand(db, tea.id), (await summary.stock_at(db, tea.id)).committed) == (2, 2)
+
+
+async def test_a_prepaid_subscription_commits_only_the_deliveries_that_are_due(
+    db: WriteSession, store: Store, fake: FakeConnector, sold: Sold, lot
+):
+    tea = await sold("Tea", "v-tea")
+    await lot(tea.id, "T-1", "1")
+    today, month = date.today(), timedelta(days=30)
+    # Three months of one tin each, the first due now.
+    prepaid = _order(
+        _line("l-1", "v-tea", "3", selling_plan="plan-1"),
+        paid=True,
+        fulfillments=[
+            _due("fo-1", {"l-1": "1"}, today),
+            _due("fo-2", {"l-1": "1"}, today + month),
+            _due("fo-3", {"l-1": "1"}, today + 2 * month),
+        ],
+        schedule_read=True,
+    )
+    for _ in range(2):
+        order = await sync.copy_order(db, store, fake, prepaid)
+    [line] = await _lines(db, order)
+    assert (await summary.stock_at(db, tea.id)).committed == 1
+    assert dict(await orders.short(db, order)) == {}
+
+    # Each commits once its day comes.
+    assert (await summary.stock_at(db, tea.id, today=today + month)).committed == 2
+    assert dict(await orders.short(db, order, today + 2 * month)) == {line.id: 2}
+
+    # The last is refunded, and the store no longer schedules it.
+    refunded = _line(
+        "l-1",
+        "v-tea",
+        "3",
+        selling_plan="plan-1",
+        current_quantity=Decimal(2),
+        refunded_quantity=Decimal(1),
+    )
+    cut = replace(prepaid, lines=[refunded], fulfillments=prepaid.fulfillments[:2])
+    await sync.copy_order(db, store, fake, cut)
+    held = await db.exec(select(OrderLineDelivery.external_id).order_by(col(OrderLineDelivery.id)))
+    assert held.all() == ["fo-1", "fo-2"]
+    assert (await summary.stock_at(db, tea.id)).committed == 1
+    assert (await summary.stock_at(db, tea.id, today=today + 2 * month)).committed == 2
+
+
+async def test_a_free_order_delivering_a_bundle_plan_holds_the_bundle_once(
+    db: WriteSession, store: Store, fake: FakeConnector, sold: Sold
+):
+    _, _, box = await _tea_set(db, sold)
+    today, month = date.today(), timedelta(days=30)
+    plan = _order(
+        _line("l-1", "v-set", "3", "30", selling_plan="plan-1"),
+        paid=True,
+        customer="c-7",
+        fulfillments=[_due("fo-2", {"l-1": "1"}, today), _due("fo-3", {"l-1": "2"}, today + month)],
+        schedule_read=True,
+    )
+    await sync.copy_order(db, store, fake, plan)
+    second = _order(
+        _line("l-2", "v-set", "1", "0", selling_plan="plan-1"),
+        order_id="o-2",
+        number="#1002",
+        paid=True,
+        customer="c-7",
+        prepaid_delivery=True,
+    )
+    await sync.copy_order(db, store, fake, second)
+
+    # The free order holds the second set; the plan no longer does.
+    sold_so_far = await summary.sales(db, [box.id])
+    assert sold_so_far[box.id].whole.bundles_committed == 1
+
+
+async def test_a_copy_that_did_not_read_the_schedule_keeps_it(
+    db: WriteSession, store: Store, fake: FakeConnector, sold: Sold
+):
+    tea = await sold("Tea", "v-tea")
+    later = date.today() + timedelta(days=30)
+    prepaid = _order(
+        _line("l-1", "v-tea", "2"),
+        paid=True,
+        fulfillments=[_due("fo-2", {"l-1": "1"}, later)],
+        schedule_read=True,
+    )
+    await sync.copy_order(db, store, fake, prepaid)
+
+    # As the history import, or a webhook's body, copies it.
+    await sync.copy_order(db, store, fake, replace(prepaid, fulfillments=[], schedule_read=False))
+    assert (await summary.stock_at(db, tea.id)).committed == 1
+
+    # Read again, the store schedules nothing more: all of it is due.
+    await sync.copy_order(db, store, fake, replace(prepaid, fulfillments=[]))
+    assert (await summary.stock_at(db, tea.id)).committed == 2
+
+
+async def test_a_free_order_delivering_a_prepaid_plan_commits_its_delivery_once(
+    db: WriteSession, store: Store, fake: FakeConnector, sold: Sold, lot
+):
+    tea = await sold("Tea", "v-tea")
+    await lot(tea.id, "T-1", "5")
+    today, month = date.today(), timedelta(days=30)
+    # Three months paid up front, the first sent, the second due today; the
+    # store still holds every delivery on it.
+    plan = _order(
+        _line("l-1", "v-tea", "3", selling_plan="plan-1"),
+        paid=True,
+        customer="c-7",
+        fulfillments=[
+            _sent("f-1", {"l-1": "1"}),
+            _due("fo-2", {"l-1": "1"}, today),
+            _due("fo-3", {"l-1": "1"}, today + month),
+        ],
+        schedule_read=True,
+    )
+    # A subscription app's free order for the second, read before the plan.
+    second = replace(
+        _order(
+            _line("l-2", "v-tea", "1", price="0", selling_plan="plan-1"),
+            order_id="o-2",
+            number="#1002",
+            paid=True,
+            customer="c-7",
+            prepaid_delivery=True,
+        ),
+        ordered_at=datetime(2026, 12, 1, 9, tzinfo=UTC),
+    )
+    delivering = await sync.copy_order(db, store, fake, second)
+    assert (await summary.stock_at(db, tea.id)).committed == 1
+    held = await sync.copy_order(db, store, fake, plan)
+    [plan_line], [delivery] = await _lines(db, held), await _lines(db, delivering)
+    assert delivery.delivers_line_id == plan_line.id
+    assert (await summary.stock_at(db, tea.id)).committed == 1
+
+    # The third, due next month and not yet made an order, is held on the plan.
+    assert (await summary.stock_at(db, tea.id, today=today + month)).committed == 2
+
+    # Cancelled, the free order delivers nothing, and the plan holds it again.
+    await sync.copy_order(db, store, fake, replace(second, cancelled=True))
+    [delivery] = await _lines(db, delivering)
+    assert delivery.delivers_line_id is None
+    assert (await summary.stock_at(db, tea.id)).committed == 1
+    assert (await summary.stock_at(db, tea.id, today=today + month)).committed == 2
+
+
+async def test_a_free_order_stands_in_only_for_a_later_delivery_of_its_customers_paid_plan(
+    db: WriteSession, store: Store, fake: FakeConnector, sold: Sold, lot
+):
+    tea = await sold("Tea", "v-tea")
+    await lot(tea.id, "T-1", "9")
+    today, month = date.today(), timedelta(days=30)
+    # Three months, the first not yet sent, and not yet paid.
+    plan = _order(
+        _line("l-1", "v-tea", "3", selling_plan="plan-1"),
+        customer="c-7",
+        fulfillments=[
+            _due("fo-2", {"l-1": "1"}, today + month),
+            _due("fo-3", {"l-1": "1"}, today + 2 * month),
+        ],
+        schedule_read=True,
+    )
+    held = await sync.copy_order(db, store, fake, plan)
+    # The second month's free order, made early, and another customer's.
+    free = _line("l-2", "v-tea", "1", price="0", selling_plan="plan-1")
+    second = _order(
+        free, order_id="o-2", number="#1002", paid=True, customer="c-7", prepaid_delivery=True
+    )
+    other = replace(second, id="o-9", number="#1009", customer="c-8")
+    delivering = await sync.copy_order(db, store, fake, second)
+    stranger = await sync.copy_order(db, store, fake, other)
+    [delivery] = await _lines(db, delivering)
+    assert delivery.delivers_line_id is None
+
+    # Paid, the plan's second month is the free order's; the first stays its own.
+    await sync.copy_order(db, store, fake, replace(plan, paid=True))
+    [plan_line], [delivery], [elsewhere] = (
+        await _lines(db, held),
+        await _lines(db, delivering),
+        await _lines(db, stranger),
+    )
+    assert delivery.delivers_line_id == plan_line.id and elsewhere.delivers_line_id is None
+    assert (await summary.stock_at(db, tea.id)).committed == 3
+    assert (await summary.stock_at(db, tea.id, today=today + month)).committed == 3
+    assert (await summary.stock_at(db, tea.id, today=today + 2 * month)).committed == 4
+
+    # Named no customer, it delivers nothing of the plan.
+    await sync.copy_order(db, store, fake, replace(second, customer=None))
+    [delivery] = await _lines(db, delivering)
+    assert delivery.delivers_line_id is None
+
+
+def _open(
+    part_id: str, lines: dict[str, str], location_id: str = "loc-1", due_on: date | None = None
+) -> StoreFulfillment:
+    """A part of an order the store has still to send from ``location_id``."""
+    return StoreFulfillment(
+        id=part_id,
+        location_id=location_id,
+        lines={line_id: Decimal(quantity) for line_id, quantity in lines.items()},
+        due_on=due_on,
+    )
+
+
+async def test_a_line_is_held_where_the_store_will_send_it_from(
+    db: WriteSession,
+    main: Location,
+    store: Store,
+    fake: FakeConnector,
+    sold: Sold,
+    lot,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    noted: list[int] = []
+
+    async def note_changed(_db: WriteSession, item_id: int) -> None:
+        noted.append(item_id)
+
+    monkeypatch.setattr(listings, "note_changed", note_changed)
+    back_room = Location(organization_id=db.organization_id, name="Back room")
+    db.add(back_room)
+    await db.flush()
+    await _store_location(db, store, "loc-1", main)
+    await _store_location(db, store, "loc-2", back_room)
+    await _store_location(db, store, "market", None)
+    tea = await sold("Tea", "v-tea")
+    await lot(tea.id, "T-1", "1")
+    today, month = date.today(), timedelta(days=30)
+    # Six: two from the shop, two from the back room, one from a location
+    # mapped nowhere, and one from the back room next month.
+    split = _order(
+        _line("l-1", "v-tea", "6"),
+        paid=True,
+        fulfillments=[
+            _open("fo-1", {"l-1": "2"}),
+            _open("fo-2", {"l-1": "2"}, "loc-2"),
+            _open("fo-3", {"l-1": "1"}, "market"),
+            _open("fo-4", {"l-1": "1"}, "loc-2", today + month),
+        ],
+        schedule_read=True,
+        parts_read_at=datetime.now(UTC) - timedelta(minutes=5),
+    )
+    order = await sync.copy_order(db, store, fake, split)
+    assert order.location_id == main.id
+    routes = await db.exec(select(OrderLineRoute.external_id, OrderLineRoute.location_id))
+    assert sorted(routes.all()) == [("fo-2", back_room.id), ("fo-4", back_room.id)]
+
+    async def committed(at: Location, on: date = today) -> Decimal:
+        return (await summary.stock_at(db, tea.id, at.id, on)).committed
+
+    assert (await committed(main), await committed(back_room)) == (3, 2)
+    assert (await committed(main, today + month), await committed(back_room, today + month)) == (
+        3,
+        3,
+    )
+    # Short where it is held: the shop's one tin for three, none for the back room's two.
+    [line] = await _lines(db, order)
+    assert dict(await orders.short(db, order)) == {line.id: 4}
+
+    # The store moves the shop's part to the back room: it is held there now,
+    # and the item is pushed again, at every location.
+    noted.clear()
+    moved = replace(
+        split,
+        fulfillments=[_open("fo-1", {"l-1": "2"}, "loc-2"), *split.fulfillments[1:]],
+        parts_read_at=datetime.now(UTC),
+    )
+    order = await sync.copy_order(db, store, fake, moved)
+    assert order.location_id == main.id
+    assert (await committed(main), await committed(back_room)) == (1, 4)
+    assert noted == [tea.id]
+
+    # A copy read before the move, as the reconcile's may be, though the move
+    # left the order's own stamp as it was, puts nothing back.
+    await sync.copy_order(db, store, fake, split)
+    assert (await committed(main), await committed(back_room)) == (1, 4)
+
+
+async def test_a_unit_refunded_once_sent_leaves_what_is_left_to_send(
+    db: WriteSession, main: Location, store: Store, fake: FakeConnector, sold: Sold, lot
+):
+    await _store_location(db, store, "loc-1", main)
+    tea = await sold("Tea", "v-tea")
+    await lot(tea.id, "T-1", "10")
+    part_sent = _order(
+        _line("l-1", "v-tea", "3"), paid=True, fulfillments=[_sent("f-1", {"l-1": "2"})]
+    )
+    order = await sync.copy_order(db, store, fake, part_sent)
+
+    async def figures() -> tuple[Decimal, Decimal]:
+        at = await summary.stock_at(db, tea.id, main.id)
+        return at.on_hand, at.committed
+
+    assert await figures() == (8, 1)
+
+    # One sent is refunded, and comes back into the store's stock: one is
+    # still to send, as the store has it.
+    back = _line(
+        "l-1",
+        "v-tea",
+        "3",
+        current_quantity=Decimal(2),
+        refunded_quantity=Decimal(1),
+        restocked={"loc-1": Decimal(1)},
+    )
+    await sync.copy_order(db, store, fake, replace(part_sent, lines=[back]))
+    assert await figures() == (9, 1)
+
+    # Another sent is refunded without coming back.
+    kept = replace(back, current_quantity=Decimal(1), refunded_quantity=Decimal(2))
+    await sync.copy_order(
+        db, store, fake, replace(part_sent, lines=[replace(kept, refunded_sent=Decimal(2))])
+    )
+    assert await figures() == (9, 1)
+
+    # What comes back by hand, refunded or not, leaves it as it was.
+    [shipment] = await _shipments(db, order)
+    [sent_line] = await shipments.lines(db, shipment.id)
+    await shipments.record_return(db, sent_line, Decimal(1), date.today(), damaged=False)
+    assert await figures() == (10, 1)
 
 
 async def test_a_refund_before_shipping_releases_what_the_line_committed(
@@ -320,9 +685,8 @@ async def test_a_line_of_a_product_new_to_hoard_makes_the_product(
     assert [line.item_id for line in await _lines(db, order)] == [tea.id, made.id]
 
 
-async def test_a_bundle_is_split_into_its_parts(
-    db: WriteSession, store: Store, fake: FakeConnector, sold: Sold
-):
+async def _tea_set(db: WriteSession, sold: Sold) -> tuple[Variation, Variation, Variation]:
+    """A cup, a saucer, and a tea set bundling one cup and two saucers."""
     cup, saucer = await sold("Cup", "v-cup"), await sold("Saucer", "v-saucer")
     box = await sold("Tea set", "v-set", bundle=True)
     recipe = Recipe(organization_id=db.organization_id, product_id=box.product_id)
@@ -339,6 +703,13 @@ async def test_a_bundle_is_split_into_its_parts(
             )
         )
     await db.flush()
+    return cup, saucer, box
+
+
+async def test_a_bundle_is_split_into_its_parts(
+    db: WriteSession, store: Store, fake: FakeConnector, sold: Sold
+):
+    cup, saucer, box = await _tea_set(db, sold)
 
     # Sold whole: Hoard splits it as its recipe holds it.
     whole = _order(_line("l-1", "v-set", "3", "30"), paid=True)
@@ -378,22 +749,34 @@ async def test_a_bundle_is_split_into_its_parts(
     assert await _sent_lines(db, shipment) == [(cup.id, 2), (saucer.id, 4)]
 
 
-async def test_cancelling_a_shipped_order_takes_back_what_it_moved(
-    db: WriteSession,
-    store: Store,
-    fake: FakeConnector,
-    sold: Sold,
-    lot,
-    monkeypatch: pytest.MonkeyPatch,
+async def test_a_bundles_parts_follow_its_deliveries(
+    db: WriteSession, store: Store, fake: FakeConnector, sold: Sold
 ):
-    returned: list[tuple[int, Decimal, date, bool]] = []
+    cup, saucer, box = await _tea_set(db, sold)
+    today = date.today()
+    # Two sets, one now and one next month.
+    prepaid = _order(
+        _line("l-1", "v-set", "2", "30"),
+        paid=True,
+        fulfillments=[
+            _due("fo-1", {"l-1": "1"}, today),
+            _due("fo-2", {"l-1": "1"}, today + timedelta(days=30)),
+        ],
+        schedule_read=True,
+    )
 
-    async def record_return(
-        _db: WriteSession, line: ShipmentLine, quantity: Decimal, dated_on: date, *, damaged: bool
-    ) -> None:
-        returned.append((line.item_id, quantity, dated_on, damaged))
+    await sync.copy_order(db, store, fake, prepaid)
 
-    monkeypatch.setattr(shipments, "record_return", record_return)
+    assert (
+        (await summary.stock_at(db, cup.id)).committed,
+        (await summary.stock_at(db, saucer.id)).committed,
+        (await summary.summarise(db, [box.id]))[box.id].committed,
+    ) == (1, 2, 1)
+
+
+async def test_cancelling_a_shipped_order_brings_nothing_back(
+    db: WriteSession, store: Store, fake: FakeConnector, sold: Sold, lot
+):
     tea = await sold("Tea", "v-tea")
     await lot(tea.id, "T-1", "10")
     shipped = _order(
@@ -409,8 +792,186 @@ async def test_cancelling_a_shipped_order_takes_back_what_it_moved(
         db, store, fake, replace(shipped, cancelled=True, updated_at=later)
     )
 
+    # As in the store: what was sent comes back only when the store restocks it.
     assert order.status is OrderStatus.CANCELLED
-    assert returned == [(tea.id, 3, date(2026, 11, 20), False)]
+    assert await on_hand(db, tea.id) == 7
+    assert (await db.exec(select(ReturnLine))).all() == []
+
+
+async def _store_location(
+    db: WriteSession, store: Store, external_id: str, location: Location | None
+) -> None:
+    db.add(
+        StoreLocation(
+            organization_id=db.organization_id,
+            store_id=store.id,
+            external_id=external_id,
+            location_id=None if location is None else location.id,
+        )
+    )
+    await db.flush()
+
+
+async def test_what_the_store_restocks_of_what_it_sent_comes_back_once(
+    db: WriteSession, main: Location, store: Store, fake: FakeConnector, sold: Sold, lot
+):
+    back_room = Location(organization_id=db.organization_id, name="Back room")
+    db.add(back_room)
+    await db.flush()
+    await _store_location(db, store, "loc-1", main)
+    await _store_location(db, store, "loc-2", back_room)
+    await _store_location(db, store, "loc-9", None)
+    tea = await sold("Tea", "v-tea")
+    await lot(tea.id, "T-1", "10")
+    shipped = _order(
+        _line("l-1", "v-tea", "3"),
+        paid=True,
+        fulfilled=True,
+        fulfillments=[_sent("f-1", {"l-1": "3"})],
+    )
+    await sync.copy_order(db, store, fake, shipped)
+    assert await on_hand(db, tea.id, main.id) == 7
+
+    # One goes back into the shop's stock, and a webhook delivers it twice.
+    one_back = _line(
+        "l-1",
+        "v-tea",
+        "3",
+        current_quantity=Decimal(2),
+        refunded_quantity=Decimal(1),
+        restocked={"loc-1": Decimal(1)},
+    )
+    for _ in range(2):
+        await sync.copy_order(db, store, fake, replace(shipped, lines=[one_back]))
+    assert await on_hand(db, tea.id, main.id) == 8
+
+    # Another goes back into the back room, and one into a location mapped nowhere.
+    more_back = replace(
+        one_back,
+        current_quantity=Decimal(0),
+        refunded_quantity=Decimal(3),
+        restocked={"loc-1": Decimal(1), "loc-2": Decimal(1), "loc-9": Decimal(1)},
+    )
+    order = await sync.copy_order(db, store, fake, replace(shipped, lines=[more_back]))
+    assert (await on_hand(db, tea.id, main.id), await on_hand(db, tea.id, back_room.id)) == (8, 1)
+    [shipment] = await _shipments(db, order)
+    [sent_line] = await shipments.lines(db, shipment.id)
+    assert (await shipments.returned(db, [sent_line.id]))[sent_line.id] == 2
+
+
+async def _returned(db: WriteSession, order: Order) -> list[tuple[Decimal, bool]]:
+    """What came back of the order's one shipment: each return's quantity,
+    and whether it was written off as damaged."""
+    [shipment] = await _shipments(db, order)
+    [sent_line] = await shipments.lines(db, shipment.id)
+    found = await db.exec(
+        select(ReturnLine.quantity, ReturnLine.damaged)
+        .where(ReturnLine.shipment_line_id == sent_line.id)
+        .order_by(col(ReturnLine.id))
+    )
+    return [(quantity, damaged) for quantity, damaged in found.all()]
+
+
+async def test_what_a_return_put_back_into_stock_comes_back_once_and_the_rest_is_written_off(
+    db: WriteSession, main: Location, store: Store, fake: FakeConnector, sold: Sold, lot
+):
+    await _store_location(db, store, "loc-1", main)
+    tea = await sold("Tea", "v-tea")
+    await lot(tea.id, "T-1", "10")
+    shipped = _order(
+        _line("l-1", "v-tea", "3"),
+        paid=True,
+        fulfilled=True,
+        fulfillments=[_sent("f-1", {"l-1": "3"})],
+    )
+    order = await sync.copy_order(db, store, fake, shipped)
+    assert await on_hand(db, tea.id, main.id) == 7
+
+    # One comes back into the shop's stock, and the order is read again.
+    restocked = _line("l-1", "v-tea", "3", returned_restocked={"loc-1": Decimal(1)})
+    for _ in range(2):
+        await sync.copy_order(db, store, fake, replace(shipped, lines=[restocked]))
+    assert await on_hand(db, tea.id, main.id) == 8
+
+    # Another comes back unsellable: written off, kept for tracing its lot.
+    unsellable = replace(restocked, returned_not_restocked=Decimal(1))
+    for _ in range(2):
+        await sync.copy_order(db, store, fake, replace(shipped, lines=[unsellable]))
+    assert await on_hand(db, tea.id, main.id) == 8
+    assert await _returned(db, order) == [(1, False), (1, True)]
+
+
+async def test_a_unit_restocked_by_a_refund_then_by_its_return_comes_back_once(
+    db: WriteSession, main: Location, store: Store, fake: FakeConnector, sold: Sold, lot
+):
+    await _store_location(db, store, "loc-1", main)
+    tea = await sold("Tea", "v-tea")
+    await lot(tea.id, "T-1", "10")
+    shipped = _order(
+        _line("l-1", "v-tea", "2"),
+        paid=True,
+        fulfilled=True,
+        fulfillments=[_sent("f-1", {"l-1": "2"})],
+    )
+    order = await sync.copy_order(db, store, fake, shipped)
+
+    # Read before the store let Hoard read its returns: the refund says it.
+    by_refund = _line(
+        "l-1",
+        "v-tea",
+        "2",
+        current_quantity=Decimal(1),
+        refunded_quantity=Decimal(1),
+        restocked={"loc-1": Decimal(1)},
+    )
+    await sync.copy_order(db, store, fake, replace(shipped, lines=[by_refund]))
+    # Read since: the return says it of the same unit, and the refund made
+    # through it no longer does.
+    by_return = replace(by_refund, restocked={}, returned_restocked={"loc-1": Decimal(1)})
+    await sync.copy_order(db, store, fake, replace(shipped, lines=[by_return]))
+
+    assert await on_hand(db, tea.id, main.id) == 9
+    assert await _returned(db, order) == [(1, False)]
+
+
+async def test_a_return_into_a_location_mapped_nowhere_takes_nothing(
+    db: WriteSession, main: Location, store: Store, fake: FakeConnector, sold: Sold, lot
+):
+    await _store_location(db, store, "loc-1", main)
+    await _store_location(db, store, "loc-9", None)
+    tea = await sold("Tea", "v-tea")
+    await lot(tea.id, "T-1", "10")
+    shipped = _order(
+        _line("l-1", "v-tea", "2"),
+        paid=True,
+        fulfilled=True,
+        fulfillments=[_sent("f-1", {"l-1": "2"})],
+    )
+    order = await sync.copy_order(db, store, fake, shipped)
+
+    elsewhere = _line("l-1", "v-tea", "2", returned_restocked={"loc-9": Decimal(1)})
+    await sync.copy_order(db, store, fake, replace(shipped, lines=[elsewhere]))
+
+    assert await on_hand(db, tea.id, main.id) == 8
+    assert await _returned(db, order) == []
+
+
+async def test_a_fulfillment_from_a_location_mapped_nowhere_moves_no_stock(
+    db: WriteSession, store: Store, fake: FakeConnector, sold: Sold, lot
+):
+    await _store_location(db, store, "market", None)
+    tea = await sold("Tea", "v-tea")
+    await lot(tea.id, "T-1", "10")
+    sold_at_market = _order(
+        _line("l-1", "v-tea", "2"),
+        paid=True,
+        fulfilled=True,
+        fulfillments=[replace(_sent("f-1", {"l-1": "2"}), location_id="market")],
+    )
+    order = await sync.copy_order(db, store, fake, sold_at_market)
+    [shipment] = await _shipments(db, order)
+    assert (order.status, shipment.status) == (OrderStatus.SHIPPED, ShipmentStatus.SHIPPED)
+    assert (await on_hand(db, tea.id), (await summary.stock_at(db, tea.id)).committed) == (10, 0)
 
 
 async def test_the_history_import_copies_orders_moving_no_stock_but_what_is_open(
@@ -431,6 +992,9 @@ async def test_the_history_import_copies_orders_moving_no_stock_but_what_is_open
         _order(_line("l-2", "v-tea", "1"), order_id="o-2", number="#1002", paid=True),
         _order(_line("l-3", "v-tea", "2"), order_id="o-3", number="#1003"),
     ]
+    # A draft reserving stock as the store is synced holds it from the start.
+    reserving = datetime.now(UTC) + timedelta(days=1)
+    fake.shop_drafts["d-1"] = StoreDraft("d-1", [_line("dl-1", "v-tea", "1")], reserving)
 
     await sync.import_history(plugin, organization_id, store, fake)
 
@@ -445,8 +1009,9 @@ async def test_the_history_import_copies_orders_moving_no_stock_but_what_is_open
     ]
     [shipment] = await _shipments(db, copied[0])
     assert (shipment.status, shipment.shipped_on) == (ShipmentStatus.SHIPPED, LONG_AGO.date())
-    # What was sent before the store was connected moved nothing.
-    assert (await on_hand(db, tea.id), (await summary.stock_at(db, tea.id)).committed) == (10, 1)
+    # What was sent before the store was connected moved nothing; the open
+    # and the unpaid orders commit theirs, and the draft its.
+    assert (await on_hand(db, tea.id), (await summary.stock_at(db, tea.id)).committed) == (10, 4)
     await db.refresh(store)
     assert store.orders_since is not None
 
@@ -666,6 +1231,87 @@ async def test_an_order_the_store_no_longer_returns_is_kept_from_its_webhook(
     assert (await summary.stock_at(db, tea.id)).committed == 0
 
 
+async def _work(
+    db: WriteSession, plugin: Plugin, organization_id: int, store: Store, *nudges: tuple[str, str]
+) -> None:
+    """Leave a nudge for each topic and record, and work them."""
+    for topic, record in nudges:
+        db.add(
+            StoreNudge(
+                organization_id=db.organization_id,
+                store_id=store.id,
+                topic=topic,
+                external_id=record,
+            )
+        )
+    await db.commit()
+    await sync.work(plugin, organization_id)
+
+
+async def test_a_parts_nudge_refetches_its_order(
+    db: WriteSession,
+    store: Store,
+    fake: FakeConnector,
+    sold: Sold,
+    plugin: Plugin,
+    organization_id: int,
+    initiative_stand_in: InitiativeStandIn,
+    community_ref: str,
+):
+    initiative_stand_in.connections[community_ref] = {"shopify": {"shop": "tea.myshopify.com"}}
+    await sold("Tea", "v-tea")
+    fake.shop_orders["o-1"] = _order(_line("l-1", "v-tea", "1"), paid=True)
+    fake.part_orders["fo-1"] = "o-1"
+
+    await _work(db, plugin, organization_id, store, ("order_part", "fo-1"), ("order_part", "x"))
+
+    assert (await db.exec(select(Order.external_id))).all() == ["o-1"]
+
+
+async def test_a_draft_holds_what_it_reserves_until_its_order_does(
+    db: WriteSession,
+    main: Location,
+    store: Store,
+    fake: FakeConnector,
+    sold: Sold,
+    plugin: Plugin,
+    organization_id: int,
+    initiative_stand_in: InitiativeStandIn,
+    community_ref: str,
+):
+    initiative_stand_in.connections[community_ref] = {"shopify": {"shop": "tea.myshopify.com"}}
+    tea = await sold("Tea", "v-tea")
+    until = datetime.now(UTC) + timedelta(days=1)
+    fake.shop_drafts["d-1"] = StoreDraft("d-1", [_line("dl-1", "v-tea", "2")], until)
+    fake.shop_drafts["d-2"] = StoreDraft("d-2", [_line("dl-2", "v-tea", "1")], until)
+    # One that reserves nothing holds nothing.
+    fake.shop_drafts["d-3"] = StoreDraft("d-3", [_line("dl-3", "v-tea", "4")])
+    await _work(
+        db, plugin, organization_id, store, ("draft", "d-1"), ("draft", "d-2"), ("draft", "d-3")
+    )
+
+    async def committed() -> Decimal:
+        return (await summary.stock_at(db, tea.id, main.id)).committed
+
+    assert await committed() == 3
+
+    # The first is completed: its order is copied in with it, and holds its
+    # stock alone from then on.
+    fake.shop_drafts["d-1"] = replace(fake.shop_drafts["d-1"], open=False, order_id="o-1")
+    fake.shop_orders["o-1"] = _order(_line("l-1", "v-tea", "2"), from_draft=True)
+    await _work(db, plugin, organization_id, store, ("draft", "d-1"))
+    assert (await db.exec(select(Order.external_id))).all() == ["o-1"]
+    assert await committed() == 3
+
+    # The second's order is heard of first: its draft holds nothing more once
+    # the order is copied in.
+    fake.shop_drafts["d-2"] = replace(fake.shop_drafts["d-2"], open=False, order_id="o-2")
+    made = _order(_line("l-2", "v-tea", "1"), order_id="o-2", number="#1002", from_draft=True)
+    await sync.copy_order(db, store, fake, made)
+    assert await committed() == 3
+    assert (await db.exec(select(Reservation).where(Reservation.quantity > 0))).all() == []
+
+
 async def test_the_reconcile_copies_in_what_changed(
     db: WriteSession,
     store: Store,
@@ -683,23 +1329,23 @@ async def test_the_reconcile_copies_in_what_changed(
     monkeypatch.setattr(listings, "adopt", adopt)
     await sold("Tea", "v-tea")
     since = datetime(2026, 11, 1, tzinfo=UTC)
-    store.orders_since = since - timedelta(days=7)
+    store.orders_since = store.products_since = since
     await db.commit()
-    for number in range(3):
+    # Changed a day before the store's stamps, a moment before, and a day after.
+    moments = [since - timedelta(days=1), since - timedelta(minutes=5), since + timedelta(days=1)]
+    for number, moment in enumerate(moments):
         fake.shop_products[f"p-{number}"] = StoreProduct(
-            id=f"p-{number}", title="Tea", updated_at=since + timedelta(days=number - 1)
+            id=f"p-{number}", title="Tea", updated_at=moment
         )
-    fake.shop_orders["o-1"] = _order(_line("l-1", "v-tea", "1"), paid=True, updated_at=since)
+    fake.shop_orders["o-1"] = _order(_line("l-1", "v-tea", "1"), paid=True, updated_at=moments[0])
     fake.shop_orders["o-2"] = _order(
-        _line("l-2", "v-tea", "1"),
-        order_id="o-2",
-        number="#1002",
-        updated_at=since + timedelta(days=1),
+        _line("l-2", "v-tea", "1"), order_id="o-2", number="#1002", updated_at=moments[1]
     )
 
-    await sync.reconcile(plugin, organization_id, store, fake, since)
+    await sync.reconcile(plugin, organization_id, store, fake)
 
-    assert matched == ["p-2"]
+    # What changed just before the stamps, as the last reconcile read, is read again.
+    assert matched == ["p-1", "p-2"]
     found = await db.exec(select(Order.external_id))
     assert found.all() == ["o-2"]
     await db.refresh(store)
@@ -709,9 +1355,97 @@ async def test_the_reconcile_copies_in_what_changed(
     # A store whose orders were never stamped as read reads every one again.
     store.orders_since = None
     await db.commit()
-    await sync.reconcile(plugin, organization_id, store, fake, since)
+    await sync.reconcile(plugin, organization_id, store, fake)
     found = await db.exec(select(Order.external_id).order_by(col(Order.external_id)))
     assert found.all() == ["o-1", "o-2"]
+
+
+async def test_the_reconcile_keeps_the_drafts_changed_and_ends_lapsed_reservations(
+    db: WriteSession,
+    main: Location,
+    store: Store,
+    fake: FakeConnector,
+    sold: Sold,
+    plugin: Plugin,
+    organization_id: int,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    noted: list[int] = []
+
+    async def note_changed(_db: WriteSession, item_id: int) -> None:
+        noted.append(item_id)
+
+    monkeypatch.setattr(listings, "note_changed", note_changed)
+    tea, mug = await sold("Tea", "v-tea"), await sold("Mug", "v-mug")
+    now = datetime.now(UTC)
+    store.orders_since = store.products_since = now - timedelta(hours=1)
+    # One run out since the last reconcile.
+    db.add(
+        Reservation(
+            organization_id=db.organization_id,
+            store_id=store.id,
+            external_id="d-old",
+            item_id=mug.id,
+            location_id=main.id,
+            quantity=Decimal(1),
+            reserved_until=now - timedelta(minutes=1),
+        )
+    )
+    await db.commit()
+    later = now + timedelta(days=1)
+    fake.shop_drafts["d-1"] = StoreDraft(
+        "d-1", [_line("dl-1", "v-tea", "2")], later, updated_at=now - timedelta(minutes=30)
+    )
+    # Changed before the last reconcile read: not read again.
+    fake.shop_drafts["d-0"] = StoreDraft(
+        "d-0", [_line("dl-0", "v-tea", "5")], later, updated_at=now - timedelta(days=1)
+    )
+
+    await sync.reconcile(plugin, organization_id, store, fake)
+
+    found = await db.exec(
+        select(Reservation.external_id, Reservation.quantity).execution_options(
+            populate_existing=True
+        )
+    )
+    assert found.all() == [("d-1", 2)]
+    assert sorted(noted) == [tea.id, mug.id]
+
+
+async def test_the_reconcile_job_copies_in_then_reconciles_the_stock(
+    db: WriteSession,
+    store: Store,
+    fake: FakeConnector,
+    plugin: Plugin,
+    organization_id: int,
+    initiative_stand_in: InitiativeStandIn,
+    community_ref: str,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    ran: list[tuple[str, int, FakeConnector]] = []
+
+    def recording(name: str):
+        async def step(_plugin, _organization_id, kept: Store, connector) -> None:
+            ran.append((name, kept.id, connector))
+
+        return step
+
+    monkeypatch.setattr(sync, "reconcile", recording("orders"))
+    monkeypatch.setattr(push, "reconcile", recording("stock"))
+    handlers = {sync.RECONCILE_JOB: sync.run_reconcile}
+    await sync.queue_reconcile(db, store)
+    await db.commit()
+
+    # Without the connection's values, it is left alone.
+    await jobs.work(plugin, organization_id, handlers)
+    assert ran == []
+
+    initiative_stand_in.connections[community_ref] = {"shopify": {"shop": "tea.myshopify.com"}}
+    await sync.queue_reconcile(db, store)
+    await db.commit()
+    await jobs.work(plugin, organization_id, handlers)
+
+    assert ran == [("orders", store.id, fake), ("stock", store.id, fake)]
 
 
 async def test_a_nudge_left_wakes_the_worker_for_its_organization(

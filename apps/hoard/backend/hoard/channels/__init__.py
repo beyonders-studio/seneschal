@@ -19,8 +19,17 @@ A connector:
 * lists the store's locations, and sets what is available at each;
 * reads, in bulk, what each inventory item cost and what is available of it
   at each location (:meth:`Connector.stock_levels`), for a store's sync;
-* reads the store's orders, with their fulfillments and whether a company
-  bought them, and pushes a shipment back as a fulfillment;
+* reads what is available at some of the store's locations, of every item
+  or of those whose available changed since a moment, with whether the
+  store stocks each item there and counts its stock
+  (:meth:`Connector.levels`), for the reconcile;
+* reads the store's orders, with their fulfillments, what the store took
+  back into stock of what it sent, what came back through its returns and
+  whether that went back into stock, and whether a company bought them, and
+  pushes a shipment back as a fulfillment;
+* reads the store's draft orders that reserve stock (:class:`StoreDraft`),
+  where the store lets Hoard read them, and which order a part of an order
+  still to send belongs to (:meth:`Connector.order_of`);
 * reads a webhook delivery Initiative checked and forwarded as a
   :class:`Nudge`: which record changed, which Hoard refetches, with the body
   of an order's delivery, and reads that body as the order it describes, for
@@ -96,6 +105,11 @@ class NudgeTopic(StrEnum):
     PRODUCT = "product"
     #: The stock of an inventory item, changed in the store.
     INVENTORY = "inventory"
+    #: A part of an order still to send, moved to another location, routed or
+    #: rescheduled: its order is refetched.
+    ORDER_PART = "order_part"
+    #: A draft order, made, changed or deleted.
+    DRAFT = "draft"
 
 
 @dataclass(frozen=True)
@@ -150,6 +164,10 @@ class StoreVariant:
     options: Mapping[str, str] = field(default_factory=dict)
     #: What the store keeps its stock under, where that is not the variant.
     inventory_item_id: str | None = None
+    #: Whether the store counts its stock: one it doesn't sells without
+    #: limit, whatever it is set. None where the read didn't say. Hoard never
+    #: writes it, so it is no part of whether a variant changed.
+    tracked: bool | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -187,6 +205,24 @@ class StoreStock:
 
 
 @dataclass(frozen=True)
+class StoreLevel:
+    """What is available of one inventory item at one of the store's
+    locations, by the store's ids."""
+
+    inventory_item_id: str
+    location_id: str
+    available: int
+    #: Whether the store stocks the item at the location: it sells none of
+    #: what an inactive level holds.
+    active: bool = True
+    #: Whether the store counts the item's stock: it sells one it doesn't
+    #: without limit, whatever it is set.
+    tracked: bool = True
+    #: When the store last changed what is available there.
+    updated_at: datetime | None = None
+
+
+@dataclass(frozen=True)
 class StoreLine:
     """A line of a store's order."""
 
@@ -208,6 +244,19 @@ class StoreLine:
     current_quantity: Decimal | None = None
     #: How many the store refunded.
     refunded_quantity: Decimal = Decimal(0)
+    #: How many of those refunded the store had sent already. They leave what
+    #: it sells now but stay sent, so they are no part of what it still has
+    #: to send.
+    refunded_sent: Decimal = Decimal(0)
+    #: How many of it the store took back into stock after sending it, by the
+    #: store's location it went back into, through a refund.
+    restocked: Mapping[str, Decimal] = field(default_factory=dict)
+    #: How many of it came back through a return and went back into stock, by
+    #: the store's location: never one ``restocked`` counts too.
+    returned_restocked: Mapping[str, Decimal] = field(default_factory=dict)
+    #: How many of it came back through a return and were not put back into
+    #: stock, as unsellable.
+    returned_not_restocked: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True)
@@ -252,7 +301,42 @@ class StoreOrder:
     customer: str | None = None
     #: Whether the store's buyer is a company, which buys wholesale.
     company: bool = False
+    #: Whether it looks like one delivery of a subscription paid for on an
+    #: earlier order: its goods came to nothing, and the store marks it a
+    #: subscription's. Some subscription apps make one for each delivery of
+    #: a prepaid plan, beside the paid order, which may still hold every
+    #: delivery; Hoard holds each once (``hoard.sync``).
+    prepaid_delivery: bool = False
     fulfillments: Sequence[StoreFulfillment] = ()
+    #: Whether the parts still to send were read with it, so that
+    #: ``fulfillments`` holds every one the store scheduled for a later day;
+    #: a store that doesn't let Hoard read them has none. A copy that did not
+    #: read them, as the history import's, leaves Hoard's deliveries and
+    #: routes as they are.
+    schedule_read: bool = False
+    #: When the copy began reading the parts still to send. Moving or
+    #: rescheduling one leaves the order's ``updated_at`` as it was, so a
+    #: copy read before the one Hoard kept them from leaves them as they are.
+    parts_read_at: datetime | None = None
+    updated_at: datetime | None = None
+    #: Whether the store made it from a draft order, which may have reserved
+    #: its stock until then.
+    from_draft: bool = False
+
+
+@dataclass(frozen=True)
+class StoreDraft:
+    """A store's draft order, as far as it reserves stock: its lines, and the
+    moment the store reserves their stock until; None for a draft that
+    reserves none. A draft completed into an order is no longer ``open``,
+    and names that order."""
+
+    id: str
+    lines: Sequence[StoreLine] = ()
+    reserved_until: datetime | None = None
+    open: bool = True
+    #: The store's id for the order completing it made.
+    order_id: str | None = None
     updated_at: datetime | None = None
 
 
@@ -316,6 +400,12 @@ class StockSet:
     idempotency_key: str
 
 
+#: The codes a connector gives the refusals a store never gets past
+#: (:attr:`PushResult.final`): the store works out the item's stock itself,
+#: as for a bundle made of its products.
+NEVER_SET = frozenset({"NON_MUTABLE_INVENTORY_ITEM"})
+
+
 @dataclass(frozen=True)
 class PushResult:
     """What the store did with one :class:`StockSet`, by its key."""
@@ -327,6 +417,8 @@ class PushResult:
     store_quantity: int | None = None
     #: Why it refused, otherwise.
     error: str | None = None
+    #: The store will never take it, as for stock it works out itself.
+    final: bool = False
 
 
 @dataclass(frozen=True)
@@ -386,6 +478,14 @@ class Connector(Protocol):
         location, read in bulk."""
         ...
 
+    async def levels(
+        self, location_ids: Sequence[str], since: datetime | None = None
+    ) -> list[StoreLevel]:
+        """What is available at each of ``location_ids``, inactive levels
+        included: of every inventory item, or of those whose available the
+        store changed since ``since``."""
+        ...
+
     async def push_available(self, sets: Sequence[StockSet]) -> list[PushResult]:
         """Set what is available, at most ``capabilities.batch_size`` at a time."""
         ...
@@ -401,6 +501,26 @@ class Connector(Protocol):
     async def push_fulfillment(self, order_id: str, fulfillment: StoreFulfillment) -> str:
         """Record a shipment at the store as a fulfillment of the order's lines,
         and answer the store's id for it."""
+        ...
+
+    async def order_of(self, part_id: str) -> str | None:
+        """The store's id for the order a part still to send belongs to, by
+        the store's id for the part; None when the store has none by it."""
+        ...
+
+    def draft_orders(self, since: datetime | None = None) -> AsyncIterator[StoreDraft]:
+        """The draft orders changed since ``since``, or, for None, those still
+        open; none where the store doesn't let Hoard read them."""
+        ...
+
+    async def draft_order(self, draft_id: str) -> StoreDraft | None:
+        """One draft order, or None when the store has none by that id, or
+        doesn't let Hoard read them."""
+        ...
+
+    async def completed_drafts(self, draft_ids: Sequence[str]) -> dict[str, str]:
+        """Of the draft orders ``draft_ids`` names, those completed into an
+        order, each with the store's id for that order."""
         ...
 
     def parse_webhook(self, headers: Mapping[str, str], body: str) -> Nudge | None:

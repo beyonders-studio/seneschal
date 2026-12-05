@@ -53,7 +53,7 @@ from hoard.records import (
     ShipmentLine,
     ShipmentStatus,
 )
-from hoard.stock import assume_lots, draw_lots, lot_scan
+from hoard.stock import assume_lots, draw_lots, lot_at, lot_scan
 from seneschal_core.db import WriteSession
 
 
@@ -467,10 +467,18 @@ async def _returned_damaged(db: WriteSession) -> int:
 
 
 async def record_return(
-    db: WriteSession, line: ShipmentLine, quantity: Decimal, dated_on: date, *, damaged: bool
+    db: WriteSession,
+    line: ShipmentLine,
+    quantity: Decimal,
+    dated_on: date,
+    *,
+    damaged: bool,
+    location_id: int | None = None,
 ) -> ReturnLine:
     """Record ``quantity`` of a shipped line coming back on ``dated_on``: in,
-    at what it shipped at, or, ``damaged``, written off as returned damaged."""
+    at what it shipped at, or, ``damaged``, written off as returned damaged.
+    It comes in where it went out from, or at ``location_id``, in its lot's
+    lot there."""
     shipment = await db.get_one(Shipment, line.shipment_id)
     if shipment.status is not ShipmentStatus.SHIPPED:
         raise ShipmentRefused(ShipmentError.SHIPMENT_NOT_SHIPPED)
@@ -479,6 +487,13 @@ async def record_return(
         raise ShipmentRefused(ShipmentError.SHIPMENT_FROM_HISTORY)
     if quantity > line.quantity - (await returned(db, [line.id]))[line.id]:
         raise ShipmentRefused(ShipmentError.RETURN_OVER_SHIPPED)
+    location_id = shipment.location_id if location_id is None else location_id
+    lot_id = line.lot_id
+    if lot_id is not None and location_id != shipment.location_id:
+        lot_id = (
+            await _returned_into(db, line, location_id)
+            or (await lot_at(db, await db.get_one(Lot, lot_id), location_id)).id
+        )
     back = ReturnLine(
         organization_id=db.organization_id,
         shipment_line_id=line.id,
@@ -496,8 +511,8 @@ async def record_return(
             Adjustment(
                 organization_id=db.organization_id,
                 item_id=line.item_id,
-                location_id=shipment.location_id,
-                lot_id=line.lot_id,
+                location_id=location_id,
+                lot_id=lot_id,
                 kind=kind,
                 dated_on=dated_on,
                 change=change,
@@ -510,6 +525,22 @@ async def record_return(
         await db.flush()
     await costing.rederive(db, line.item_id)
     return back
+
+
+async def _returned_into(db: WriteSession, line: ShipmentLine, location_id: int) -> int | None:
+    """The lot an earlier return of ``line`` came into at ``location_id``,
+    so that its returns there share one."""
+    found = await db.exec(
+        select(Adjustment.lot_id)
+        .join(ReturnLine, col(ReturnLine.id) == Adjustment.return_line_id)
+        .where(
+            ReturnLine.shipment_line_id == line.id,
+            Adjustment.kind == AdjustmentKind.RETURN,
+            Adjustment.location_id == location_id,
+        )
+        .limit(1)
+    )
+    return found.first()
 
 
 async def remove_return(db: WriteSession, back: ReturnLine) -> None:

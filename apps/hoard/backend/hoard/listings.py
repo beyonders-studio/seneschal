@@ -18,8 +18,9 @@ A listing linked by hand keeps its link until someone changes it, and no
 listing loses its link when the store's product changes.
 
 Matching keeps the store product's copy (:class:`~hoard.records.StoreProductCopy`)
-as the store answered it, each variant's price on its listing. A product read
-as the store had it before the copy held, by the store's ``updated_at``,
+as the store answered it, each variant's price on its listing, with whether
+the store counts its stock, which decides whether it is pushed any. A product
+read as the store had it before the copy held, by the store's ``updated_at``,
 changes nothing.
 
 **Taking a store's products into Hoard** (:func:`adopt`), as a store's sync
@@ -295,6 +296,12 @@ async def match(db: WriteSession, store: Store, products: Iterable[StoreProduct]
             listing.inventory_item_id = None if variant is None else variant.inventory_item_id
             listing.price = None if variant is None else variant.price
             listing.title = title_of(product, variant)
+            tracked = None if variant is None else variant.tracked
+            if tracked is not None and tracked != listing.tracked:
+                listing.tracked = tracked
+                if listing.item_id is not None:
+                    # Pushed again once counted, held back once not.
+                    await note_changed(db, listing.item_id)
             db.add(listing)
             await db.flush()
             if listing.item_id is None:

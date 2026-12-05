@@ -3,9 +3,12 @@ product's variation, for as many of them as a page shows at once. Nothing
 else works these figures out.
 
 * **Stock** at each location (:func:`stock`): what is on hand; what open
-  orders **commit** and have not shipped (``hoard.orders``); what held lots
-  hold (``hoard.holds``); and what lots past their expiry date hold, but for
-  those on hold. What is **consigned** is what sits at a consignee's
+  and pending orders **commit** and have not shipped, but for the deliveries
+  a store scheduled for a later day, at the location the store will send
+  each part from (``hoard.orders``), and what a store's draft orders reserve
+  until the moment they reserve it until, as the store commits it
+  (``hoard.reservations``); what held lots hold (``hoard.holds``); and what
+  lots past their expiry date hold, but for those on hold. What is **consigned** is what sits at a consignee's
   location (:attr:`hoard.records.Location.consignee`) for it to sell, less
   what the consignee's own orders there commit and its lots on hold hold.
   What is **available** is on hand less what is committed, on hold and
@@ -42,8 +45,9 @@ else works these figures out.
   none. A recipe is costed from these (:func:`recipe_cost`), with its labour.
 * **A bundle's variation** holds no stock of its own: what is **available**
   of it is its potential, how many its contents make together from what is
-  usable of them, and what is **committed** is how many bundles open orders
-  still need. Its contents' own figures count what the bundles need of them.
+  usable of them, and what is **committed** is how many bundles open and
+  pending orders still need, as for any line. Its contents' own figures count
+  what the bundles need of them.
 * **Sales** (:func:`sales`), from its order lines, a bundle's parts included:
   what was **sold**, less what was refunded before it shipped, and what
   **shipped**, less what came back. Of the lines that charge for it, which
@@ -72,7 +76,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from enum import StrEnum
 
 from sqlalchemy import and_, func, or_
@@ -101,6 +105,7 @@ from hoard.records import (
     PurchaseLine,
     Recipe,
     RecipeLine,
+    Reservation,
     ReturnLine,
     RunStatus,
     Shipment,
@@ -154,7 +159,10 @@ async def stock(
     db: AsyncSession, item_ids: Iterable[int], today: date | None = None
 ) -> dict[int, dict[int, Stock]]:
     """Each item's stock at each location it has any at, by item and then by
-    location; with ``today``, what is expired too."""
+    location; with ``today``, what is expired too. What orders commit leaves
+    out the deliveries scheduled for after ``today``, or, without it, after
+    the day it is read; what draft orders reserve counts until the moment the
+    store reserves it until, as the transaction reads the time."""
     ids = list(set(item_ids))
     found: dict[int, dict[int, Stock]] = {item_id: defaultdict(Stock) for item_id in ids}
     if not ids:
@@ -166,31 +174,20 @@ async def stock(
     )
     for item_id, location_id, quantity in levels:
         found[item_id][location_id].on_hand += quantity
-    shipped = (
-        select(func.coalesce(func.sum(ShipmentLine.quantity), 0))
-        .join(Shipment, col(Shipment.id) == ShipmentLine.shipment_id)
-        .where(
-            ShipmentLine.order_line_id == OrderLine.id,
-            Shipment.status == ShipmentStatus.SHIPPED,
+    held_at = orders.commitments(today or date.today(), col(OrderLine.item_id).in_(ids))
+    committed = await db.execute(
+        sa_select(held_at.c.item_id, held_at.c.location_id, func.sum(held_at.c.quantity)).group_by(
+            held_at.c.item_id, held_at.c.location_id
         )
-        .correlate(OrderLine)
-        .scalar_subquery()
     )
-    committed = await db.exec(
-        select(
-            OrderLine.item_id,
-            Order.location_id,
-            func.sum(func.greatest(orders.SELLING - shipped, 0)),
-        )
-        .join(Order, col(Order.id) == OrderLine.order_id)
-        .where(
-            col(OrderLine.item_id).in_(ids),
-            Order.status == OrderStatus.OPEN,
-            orders.ships_itself(),
-        )
-        .group_by(col(OrderLine.item_id), col(Order.location_id))
+    for item_id, location_id, quantity in committed.all():
+        found[item_id][location_id].committed += Decimal(quantity)
+    reserved = await db.exec(
+        select(Reservation.item_id, Reservation.location_id, func.sum(Reservation.quantity))
+        .where(col(Reservation.item_id).in_(ids), Reservation.reserved_until > func.now())
+        .group_by(col(Reservation.item_id), col(Reservation.location_id))
     )
-    for item_id, location_id, quantity in committed:
+    for item_id, location_id, quantity in reserved:
         found[item_id][location_id].committed += Decimal(quantity)
     held = col(Lot.id).in_(held_lots())
     lots = select(Lot.item_id, Lot.location_id, func.sum(func.greatest(Lot.balance, 0))).group_by(
@@ -226,8 +223,8 @@ def _consign(found: dict[int, dict[int, Stock]], consignees: set[int]) -> None:
 async def stock_at(
     db: AsyncSession, item_id: int, location_id: int | None = None, today: date | None = None
 ) -> Stock:
-    """An item's stock at one location, or at all of them; with ``today``,
-    what is expired too."""
+    """An item's stock at one location, or at all of them, as :func:`stock`
+    has it."""
     at = (await stock(db, [item_id], today))[item_id]
     if location_id is not None:
         return at.get(location_id, Stock())
@@ -653,7 +650,8 @@ class Sales:
 
     sold: Decimal = Decimal(0)
     shipped: Decimal = Decimal(0)
-    #: How many bundles open orders still need, for a bundle's variation.
+    #: How many bundles the orders committing stock still need, for a
+    #: bundle's variation.
     bundles_committed: Decimal = Decimal(0)
     revenue: Decimal = Decimal(0)
     cost: Decimal = Decimal(0)
@@ -710,8 +708,11 @@ class _Sent:
     uncosted: int = 0
 
 
-async def sales(db: AsyncSession, item_ids: Iterable[int]) -> dict[int, SalesGroups]:
-    """Each item's sales in each group, in the organization's currency."""
+async def sales(
+    db: AsyncSession, item_ids: Iterable[int], today: date | None = None
+) -> dict[int, SalesGroups]:
+    """Each item's sales in each group, in the organization's currency, with
+    the bundles still needed as they stand ``today``."""
     ids = list(set(item_ids))
     found = {item_id: SalesGroups() for item_id in ids}
     if not ids:
@@ -777,6 +778,15 @@ async def sales(db: AsyncSession, item_ids: Iterable[int]) -> dict[int, SalesGro
     ):
         sent[line_id].returned += quantity
         sent[line_id].cost -= (change or 0) * (unit_cost or 0)
+    later = await orders.scheduled(db, line_ids, today or date.today())
+
+    def later_of(line: OrderLine) -> Decimal:
+        """What of a bundle's line commits nothing yet: as many whole bundles
+        as its parts don't, so that what an order of its own delivers of a
+        plan, which only the parts name, counts once. Multiplied before it is
+        divided, so that a whole number of bundles stays whole."""
+        bundles = min(later[part.id] * line.quantity / part.quantity for part in parts[line.id])
+        return bundles.quantize(PLACES, rounding=ROUND_DOWN)
 
     def sent_of(line: OrderLine) -> _Sent:
         """What was sent of ``line``: a bundle's, as many whole bundles as its
@@ -803,8 +813,9 @@ async def sales(db: AsyncSession, item_ids: Iterable[int]) -> dict[int, SalesGro
         figures = groups.wholesale if order.wholesale else groups.retail
         figures.sold += min(line.quantity, max(selling, of.shipped))
         figures.shipped += of.shipped - of.returned
-        if order.status is OrderStatus.OPEN and line.id in parts:
-            figures.bundles_committed += max(selling - of.shipped, Decimal(0))
+        if orders.commits(order) and line.id in parts:
+            due = orders.to_send(line) - of.shipped - later_of(line)
+            figures.bundles_committed += max(due, Decimal(0))
         if line.bundle_line_id is not None:
             continue
         if (order.currency or currency) != currency:
@@ -961,7 +972,7 @@ async def summarise(
     ordered = await on_order(db, ids, today)
     usage = await _usage(db, ids, today)
     used_in = await _used_in(db, ids)
-    sold = await sales(db, ids)
+    sold = await sales(db, ids, today)
     made = dict(
         (
             await db.exec(

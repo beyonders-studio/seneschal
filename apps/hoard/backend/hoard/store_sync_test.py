@@ -5,6 +5,7 @@ failed sync leaving the store pending."""
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -341,6 +342,31 @@ async def test_a_sync_reads_the_store_into_hoard_and_sends_it_nothing(
     assert shop.pushes == []
     queued = await db.exec(select(StockPush).where(StockPush.status == PushStatus.QUEUED))
     assert queued.all() == []
+
+
+async def test_a_sync_takes_no_stock_from_an_item_the_store_does_not_count_nor_pushes_it(
+    db: WriteSession,
+    store: Store,
+    main: Location,
+    chai: Variation,
+    shop: FakeConnector,
+    plugin: Plugin,
+    sync_store: Sync,
+):
+    mug = shop.shop_products["p-mug"]
+    shop.shop_products["p-mug"] = replace(mug, variants=[replace(mug.variants[0], tracked=False)])
+    shop.untracked = {"i-mug"}
+    job = await sync_store()
+
+    assert job.state is JobState.DONE
+    outcome = await _outcome(db, store, main)
+    # Hoard keeps its own figure: none, less the open order's two.
+    assert [outcome["stock"][("v-mug", where)] for where in ("main", "Warehouse")] == [-2, 0]
+    assert outcome["adjustments"] == EXPECTED["adjustments"][:3]
+    assert outcome["pushes"][4:6] == [(PushStatus.FAILED, 0)] * 2
+
+    await push.reconcile(plugin, db.organization_id, store, shop)
+    assert shop.pushes == []
 
 
 async def test_a_sync_whose_worker_is_lost_resumes_at_its_step(

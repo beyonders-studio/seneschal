@@ -130,6 +130,31 @@ describe("StoresSection", () => {
     await waitFor(() => expect(shop.textContent).toBe("ShopMain location"));
   });
 
+  it("warns when store locations sell from one Hoard location", async () => {
+    await openSignedIn(
+      "/settings/connections",
+      admin,
+      answers({
+        ...SYNCED,
+        last_check_error: null,
+        locations: [
+          { id: 5, external_id: "loc-1", name: "Shop", location_id: 4 },
+          { id: 6, external_id: "loc-2", name: "Market", location_id: 3 },
+          { id: 7, external_id: "loc-3", name: null, location_id: 4 },
+        ],
+      })
+    );
+
+    const store = await screen.findByRole("article", { name: "Tea House" });
+    const warning = await within(store).findByRole("alert");
+    within(warning).getByText("Some store locations sell the same stock");
+    within(warning).getByText("Shop and loc-3 each sell stock from Back room.");
+    within(warning).getByText(
+      "Hoard tells each of them it may sell everything there, so together they can sell more than you have. Map each store location to its own location in Hoard, or set all but one of them to Nothing."
+    );
+    expect(warning.textContent).not.toContain("Market");
+  });
+
   it("leaves a store's sync to Initiative: an admin maps its locations here", async () => {
     await openSignedIn("/settings/connections", admin, answers(SYNCED));
 

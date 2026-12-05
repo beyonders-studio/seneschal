@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import update
 from sqlmodel import col, select
 
-from hoard import channels, push, store_sync, sync
+from hoard import automanufacture, channels, push, store_sync, sync
 from hoard.channels import ConnectError, ConnectRefused, StoreOrder
 from hoard.channels.fake import FakeConnector
 from hoard.channels.hooks import (
@@ -312,36 +312,26 @@ async def test_the_schedules_reconcile_each_synced_store_and_keep_it_subscribed(
     organization_id,
     monkeypatch: pytest.MonkeyPatch,
 ):
-    ran: list[tuple[str, int, Any]] = []
+    async def reconciles() -> list[tuple[dict[str, Any], str | None]]:
+        async with serving_database.organization_session(organization_id) as db:
+            found = await db.exec(select(Job).where(Job.kind == sync.RECONCILE_JOB))
+            return [(job.args, job.unique_key) for job in found.all()]
 
-    def recording(name: str):
-        async def step(_plugin, _organization_id, kept: Store, connector, *since: Any) -> None:
-            assert connector is store
-            ran.append((name, kept.id, since))
-
-        return step
-
-    for module, name in ((sync, "reconcile"), (push, "reconcile")):
-        monkeypatch.setattr(module, name, recording(f"{module.__name__}.{name}"))
     await call("after_connect", {"connection": "shopify", "values": TYPED})
     initiative_stand_in.connections[community_ref] = {"shopify": TYPED}
 
     # A pending store is left alone by both schedules.
     for name in ("reconcile", "upkeep"):
         assert (await call("schedule", {"schedule": name, "since": None})).status_code == 204
-    assert (ran, store.subscriptions) == ([], set())
+    assert (await reconciles(), store.subscriptions) == ([], set())
 
-    # So is a synced one without its values in the install's configuration.
+    # A synced one's reconcile is queued, and answered at once; one queued is enough.
     await _synced(serving_database, organization_id)
-    del initiative_stand_in.connections[community_ref]
-    assert (await call("schedule", {"schedule": "reconcile", "since": None})).status_code == 204
-    assert ran == []
-
-    initiative_stand_in.connections[community_ref] = {"shopify": TYPED}
-    since = "2026-11-12T08:00:00+00:00"
-    assert (await call("schedule", {"schedule": "reconcile", "since": since})).status_code == 204
-    assert [name for name, _, _ in ran] == ["hoard.sync.reconcile", "hoard.push.reconcile"]
-    assert ran[0][2][0].isoformat() == since
+    [kept] = await _stores(serving_database, organization_id)
+    for _ in range(2):
+        answer = await call("schedule", {"schedule": "reconcile", "since": None})
+        assert answer.status_code == 204
+    assert await reconciles() == [({"store_id": kept.id}, str(kept.id))]
 
     pruned: list[tuple[str, int | None]] = []
 
@@ -353,8 +343,9 @@ async def test_the_schedules_reconcile_each_synced_store_and_keep_it_subscribed(
 
     monkeypatch.setattr(push, "prune", pruning("push"))
     monkeypatch.setattr(jobs, "prune", pruning("jobs"))
+    monkeypatch.setattr(automanufacture, "upkeep", pruning("deliveries"))
     assert (await call("schedule", {"schedule": "upkeep", "since": None})).status_code == 204
     assert store.subscriptions == {ADDRESS}
-    assert [name for name, _ in pruned] == ["push", "jobs"]
+    assert [name for name, _ in pruned] == ["push", "jobs", "deliveries"]
     assert all(organization_id is not None for _, organization_id in pruned)
     assert (await call("schedule", {"schedule": "nightly", "since": None})).status_code == 400

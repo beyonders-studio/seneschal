@@ -36,10 +36,13 @@
   **copy of each store product**, the **stock pushes** sent to it, the
   **nudges** its webhooks leave for Hoard to refetch a record, and the
   **store fields** mapped to what they fill in Hoard, with the last value the
-  store holds of each field Hoard works out.
+  store holds of each field Hoard works out, and the **reservations** its
+  draft orders hold.
 * **Orders**, by hand for a customer among the community's contacts or copied
-  in from a store, with lines; **shipments** of their lines, which record the
-  lots they draw; and **returns** of what was shipped.
+  in from a store, with lines, the **deliveries** a store scheduled of a
+  line for later days, and the **routes** that send part of a line from
+  another location; **shipments** of their lines, which record the lots
+  they draw; and **returns** of what was shipped.
 * **Holds**: a lot kept from use, for a reason among the **hold reasons**,
   until it is released or discarded.
 * **Document links**: an Initiative file linked to a lot, a product, a
@@ -341,9 +344,11 @@ class AutoManufacture(StrEnum):
 
 
 class OrderStatus(StrEnum):
-    """Where an order stands. Only an open order commits stock."""
+    """Where an order stands. Only an open or a pending order commits stock."""
 
-    #: Copied in from a store and not paid yet: it commits nothing.
+    #: Copied in from a store and not paid yet. Its lines not yet shipped are
+    #: committed, as the store commits them from the moment the order is
+    #: placed, but nothing is made for it until it is paid.
     PENDING = "pending"
     #: Its lines not yet shipped are committed.
     OPEN = "open"
@@ -1853,10 +1858,11 @@ class Store(OrganizationRow, Stamped, table=True):
 
     ``last_check_error`` keeps why saving the connection was last refused,
     until it is saved again. The ``*_since`` stamps say how far the store's
-    orders and products have been read. ``imported_at`` says the store is
-    synced (``hoard.store_sync``): it is when its sync began reading the
-    store's orders, and a fulfillment the store sent before then is history.
-    A connected store without it is pending."""
+    orders, products and stock have been read, and ``stock_whole_at`` when
+    its stock was last read whole (``hoard.push``). ``imported_at`` says the
+    store is synced (``hoard.store_sync``): it is when its sync began reading
+    the store's orders, and a fulfillment the store sent before then is
+    history. A connected store without it is pending."""
 
     __tablename__ = "stores"
     __table_args__ = (
@@ -1877,6 +1883,8 @@ class Store(OrganizationRow, Stamped, table=True):
     last_check_error: str | None = None
     orders_since: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     products_since: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    stock_since: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    stock_whole_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     imported_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
 
 
@@ -1939,6 +1947,10 @@ class Listing(OrganizationRow, Stamped, table=True):
     matched_by: MatchedBy | None = Field(
         default=None, sa_column=enum_column(MatchedBy, "matched_by", nullable=True)
     )
+    #: Whether the store counts the variant's stock, as its product and its
+    #: levels were last read: one it doesn't sells without limit, so Hoard
+    #: pushes it nothing (``hoard.push``).
+    tracked: bool = True
 
 
 class StoreProductCopy(OrganizationRow, Stamped, table=True):
@@ -2192,9 +2204,16 @@ class Order(OrganizationRow, Stamped, table=True):
     store_customer: str | None = None
     #: When the store last changed it, as of the copy Hoard holds.
     store_updated_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    #: When the copy that last kept the parts still to send began reading
+    #: them (:attr:`hoard.channels.StoreOrder.parts_read_at`).
+    parts_read_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     #: The ISO 4217 code a store's order is in, when the store said; None
     #: for an order in the organization's currency, as one made by hand is.
     currency: str | None = None
+    #: Whether the store's order looks like one delivery of a subscription
+    #: paid for on an earlier order (:attr:`hoard.channels.StoreOrder.prepaid_delivery`):
+    #: its lines may deliver part of that order's (``OrderLine.delivers_line_id``).
+    prepaid_delivery: bool = False
     #: Whether the store says a company bought it, which makes it wholesale;
     #: never for an order made by hand.
     wholesale: bool = False
@@ -2214,12 +2233,16 @@ class OrderLine(OrganizationRow, Stamped, table=True):
         reference("order_lines", "item_id", "items"),
         reference("order_lines", "bundle_line_id", "order_lines", ondelete="CASCADE"),
         reference("order_lines", "production_run_id", "production_runs"),
+        reference("order_lines", "delivers_line_id", "order_lines"),
         Index("ix_order_lines_order", "organization_id", "order_id"),
         Index("ix_order_lines_item", "organization_id", "item_id"),
+        Index("ix_order_lines_delivers", "organization_id", "delivers_line_id"),
         CheckConstraint(
             "quantity > 0 AND price >= 0 AND current_quantity >= 0 AND refunded_quantity >= 0",
             name="ck_order_lines_amounts",
         ),
+        CheckConstraint("claimed_quantity >= 0", name="ck_order_lines_claimed"),
+        CheckConstraint("refunded_sent >= 0", name="ck_order_lines_refunded_sent"),
     )
 
     id: int = identity()
@@ -2232,6 +2255,10 @@ class OrderLine(OrganizationRow, Stamped, table=True):
     current_quantity: Decimal | None = amount(None)
     #: How many the store refunded.
     refunded_quantity: Decimal = amount()
+    #: How many of those refunded the store had sent already: they are no
+    #: longer sold, but stay shipped, so they are no part of what is left to
+    #: send.
+    refunded_sent: Decimal = amount()
     #: What one sold for.
     price: Decimal = amount()
     #: The store's id for the line.
@@ -2240,6 +2267,121 @@ class OrderLine(OrganizationRow, Stamped, table=True):
     production_run_id: int | None = Field(default=None, sa_type=BigInteger)
     #: The store's selling plan, for a subscription's order.
     selling_plan: str | None = None
+    #: For a store's line with deliveries scheduled for later days when its
+    #: order claimed its stock: how much of it auto-manufacture has seen to
+    #: so far, what was due then and each delivery since as it came due
+    #: (``hoard.automanufacture``). None for every other line, seen to whole.
+    claimed_quantity: Decimal | None = amount(None)
+    #: For a line of a store's order that is one delivery of a prepaid plan
+    #: (:attr:`Order.prepaid_delivery`): the earlier order's line that holds
+    #: that plan's deliveries. It stands in for the earliest of them not
+    #: stood in for already, so each delivery commits once (``hoard.sync``).
+    delivers_line_id: int | None = Field(default=None, sa_type=BigInteger)
+    #: For a store's line on a selling plan whose deliveries the store
+    #: scheduled for later days: how much of it its own order sends before
+    #: them, as when they were first read, which no other order delivers.
+    first_delivery: Decimal | None = amount(None)
+
+
+class OrderLineDelivery(OrganizationRow, Stamped, table=True):
+    """A delivery of a store's order line that the store scheduled for a later
+    day, such as a month of a prepaid subscription: so many of the line, in
+    the store's part of the order still to send (``external_id``). Until its
+    day it commits nothing. A bundle's line has the whole of it, and each of
+    the parts Hoard split from it its share. Each copy of the order keeps
+    these as the store has them then (``hoard.sync``), so one sent is gone."""
+
+    __tablename__ = "order_line_deliveries"
+    __table_args__ = (
+        referable("order_line_deliveries"),
+        reference("order_line_deliveries", "order_line_id", "order_lines", ondelete="CASCADE"),
+        reference("order_line_deliveries", "production_run_id", "production_runs"),
+        UniqueConstraint(
+            "organization_id",
+            "order_line_id",
+            "external_id",
+            name="uq_order_line_deliveries_external",
+        ),
+        Index("ix_order_line_deliveries_production_run", "organization_id", "production_run_id"),
+        CheckConstraint("quantity > 0", name="ck_order_line_deliveries_quantity"),
+    )
+
+    id: int = identity()
+    order_line_id: int = Field(sa_type=BigInteger)
+    #: The store's id for its part of the order still to send.
+    external_id: str
+    due_on: date
+    quantity: Decimal = amount()
+    #: The run auto-manufacture made it by, once it came due.
+    production_run_id: int | None = Field(default=None, sa_type=BigInteger)
+
+
+class OrderLineRoute(OrganizationRow, Stamped, table=True):
+    """Where the store will send part of a store's order line from, when that
+    is not the order's own location: so many of the line, in the store's part
+    of the order still to send (``external_id``), assigned to a store location
+    mapped to another Hoard location. What the line commits is held there, the
+    rest at the order's location; a scheduled part's (``due_on``) once its day
+    comes. A bundle's parts Hoard split from it each have their share. Each
+    copy of the order keeps these as the store has them then (``hoard.sync``)."""
+
+    __tablename__ = "order_line_routes"
+    __table_args__ = (
+        referable("order_line_routes"),
+        reference("order_line_routes", "order_line_id", "order_lines", ondelete="CASCADE"),
+        reference("order_line_routes", "location_id", "locations", ondelete="CASCADE"),
+        UniqueConstraint(
+            "organization_id", "order_line_id", "external_id", name="uq_order_line_routes_external"
+        ),
+        Index("ix_order_line_routes_location", "organization_id", "location_id"),
+        CheckConstraint("quantity > 0", name="ck_order_line_routes_quantity"),
+    )
+
+    id: int = identity()
+    order_line_id: int = Field(sa_type=BigInteger)
+    #: The store's id for its part of the order still to send.
+    external_id: str
+    location_id: int = Field(sa_type=BigInteger)
+    #: The day a scheduled part is due; None for one due now.
+    due_on: date | None = None
+    quantity: Decimal = amount()
+
+
+class Reservation(OrganizationRow, Stamped, table=True):
+    """What one of a store's draft orders (``external_id``) reserves of an
+    item until a moment, at the Hoard location the store sells it from: a
+    bundle's parts, each their share. Until then it is committed, as the
+    store commits it, and past it nothing (``hoard.reservations``). One the
+    draft no longer makes stays, at none, until its moment, keeping when the
+    store last changed the draft, so that an older copy of it changes
+    nothing."""
+
+    __tablename__ = "reservations"
+    __table_args__ = (
+        referable("reservations"),
+        reference("reservations", "store_id", "stores", ondelete="CASCADE"),
+        reference("reservations", "item_id", "items", ondelete="CASCADE"),
+        reference("reservations", "location_id", "locations", ondelete="CASCADE"),
+        UniqueConstraint(
+            "organization_id", "store_id", "external_id", "item_id", name="uq_reservations_item"
+        ),
+        Index("ix_reservations_item", "organization_id", "item_id"),
+        Index("ix_reservations_location", "organization_id", "location_id"),
+        Index("ix_reservations_until", "organization_id", "store_id", "reserved_until"),
+        CheckConstraint("quantity >= 0", name="ck_reservations_quantity"),
+    )
+
+    id: int = identity()
+    store_id: int = Field(sa_type=BigInteger)
+    #: The store's id for the draft order.
+    external_id: str
+    item_id: int = Field(sa_type=BigInteger)
+    location_id: int = Field(sa_type=BigInteger)
+    quantity: Decimal = amount()
+    reserved_until: datetime = Field(sa_type=DateTime(timezone=True))
+    #: When the store last changed the draft as kept here, or when Hoard saw
+    #: it end; None when the store didn't say.
+    store_updated_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
 
 
 class Shipment(OrganizationRow, Stamped, table=True):
