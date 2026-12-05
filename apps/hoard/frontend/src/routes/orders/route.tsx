@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
-import { type LucideIcon, Receipt, Store } from "lucide-react";
+import { type LucideIcon, ShoppingCart, Store } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { HoardPage } from "@/components/HoardPage";
@@ -16,7 +16,7 @@ type Section = keyof typeof SECTIONS;
 
 /** Each section's icon. */
 const ICONS: Record<Section, LucideIcon> = {
-  orders: Receipt,
+  orders: ShoppingCart,
   listings: Store,
 };
 

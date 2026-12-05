@@ -1,6 +1,6 @@
 import { keepPreviousData } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Plus, ShoppingCart } from "lucide-react";
+import { Plus, Receipt } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -139,7 +139,7 @@ export function PurchasesPage() {
   else if (purchases.data.total === 0)
     body = (
       <StatusMessage
-        icon={<ShoppingCart />}
+        icon={<Receipt />}
         title={t("purchases.emptyTitle")}
         description={t("purchases.emptyBody")}
         action={add}
