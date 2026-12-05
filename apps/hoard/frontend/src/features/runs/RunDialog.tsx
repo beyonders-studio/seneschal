@@ -11,7 +11,8 @@ import {
   useUpdateRun,
 } from "@/api/generated/runs/runs";
 import { toast } from "@/components/Toaster";
-import { ItemField, LocationField } from "@/features/adjustments/fields";
+import { ItemField } from "@/features/adjustments/fields";
+import { LocationField } from "@/features/adjustments/LocationField";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { fromField, inField, useQuantity } from "@/features/items/format";
 import { IdSelect } from "@/features/items/IdSelect";

@@ -1,11 +1,12 @@
 import { ScanButton, useScanTarget } from "@seneschal/app/scan";
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { PurchaseLineRead, PurchaseRead } from "@/api/generated/hoard.schemas";
+import type { LastCost, PurchaseLineRead, PurchaseRead } from "@/api/generated/hoard.schemas";
 import { setItemGtin } from "@/api/generated/items/items";
 import {
+  readLastCost,
   useCreatePurchaseLine,
   useReceivePurchaseLine,
   useUpdatePurchaseLine,
@@ -135,8 +136,10 @@ function LineForm({
   const seesCosts = useSeesCosts();
   const names = useSettingsNames();
   const currencyPlaces = useCurrencyPlaces();
-  const { item: itemName } = useMovementLabels();
+  const { item: itemName, date } = useMovementLabels();
   const [itemId, setItemId] = useState(line?.item.id ?? null);
+  // The item picked last, so the last cost of one picked before it is dropped.
+  const picked = useRef(itemId);
   const [units, setUnits] = useState<ItemUnits>({
     purchase: line?.purchase_unit_id ?? null,
     tracking: line?.tracking_unit_id ?? null,
@@ -144,8 +147,9 @@ function LineForm({
   const [quantity, setQuantity] = useState(inField(line?.purchase_quantity));
   const [tracking, setTracking] = useState(inField(line?.tracking_quantity));
   // The cost as typed: of one purchase unit, or of the whole line. The other
-  // is worked out from it and the quantity bought.
-  const [cost, setCost] = useState<{ of: "unit" | "total"; value: string }>({
+  // is worked out from it and the quantity bought. `from` is the purchase it
+  // was filled in from, until it is typed over.
+  const [cost, setCost] = useState<{ of: "unit" | "total"; value: string; from?: LastCost }>({
     of: "unit",
     value: inField(line?.unit_cost),
   });
@@ -153,6 +157,8 @@ function LineForm({
   const create = useCreatePurchaseLine();
   const update = useUpdatePurchaseLine();
 
+  // What the unit cost field opened with, or was filled in with, exactly.
+  const storedCost = cost.from?.unit_cost ?? line?.unit_cost;
   // Worked out from what each field holds exactly: a field left as it opened
   // stands for the amount Hoard keeps, not its rounding.
   const quantityBought = typedNumber(fromField(quantity, line?.purchase_quantity));
@@ -161,9 +167,29 @@ function LineForm({
   const totalCost =
     cost.of === "total"
       ? cost.value
-      : shown(typedNumber(fromField(cost.value, line?.unit_cost)) * quantityBought, currencyPlaces);
+      : shown(typedNumber(fromField(cost.value, storedCost)) * quantityBought, currencyPlaces);
   const purchaseUnit = names.unit(units.purchase);
   const trackingUnit = names.unit(units.tracking);
+
+  /** Pick `id`, filling in what it cost the last time it was bought, unless
+   *  a cost has been typed. */
+  const chooseItem = async (id: number | null) => {
+    setItemId(id);
+    picked.current = id;
+    if (!seesCosts || (cost.value && !cost.from)) return;
+    let last: LastCost | null = null;
+    if (id !== null) {
+      try {
+        last = await readLastCost({ item_id: id });
+      } catch {
+        // Only a convenience: the cost is left to be typed.
+      }
+    }
+    if (picked.current !== id) return;
+    setCost(
+      last ? { of: "unit", value: inField(last.unit_cost), from: last } : { of: "unit", value: "" }
+    );
+  };
 
   const submit = async () => {
     if (itemId === null) return;
@@ -175,7 +201,7 @@ function LineForm({
       ...(seesCosts
         ? cost.of === "total" && cost.value
           ? { total_cost: cost.value }
-          : { unit_cost: (cost.of === "unit" && fromField(cost.value, line?.unit_cost)) || "0" }
+          : { unit_cost: (cost.of === "unit" && fromField(cost.value, storedCost)) || "0" }
         : {}),
     };
     try {
@@ -208,7 +234,7 @@ function LineForm({
         label={t("purchases.lines.item")}
         value={itemId}
         chosen={line ? itemName(line.item) : null}
-        onChange={setItemId}
+        onChange={(id) => void chooseItem(id)}
         onUnits={setUnits}
       />
       <div className="grid grid-cols-pair gap-4">
@@ -249,7 +275,14 @@ function LineForm({
                 ? t("purchases.lines.unitCostPer", { unit: purchaseUnit })
                 : t("hoard:common.unitCost")
             }
-            hint={t("purchases.lines.unitCostHint")}
+            hint={
+              cost.from
+                ? t("purchases.lines.lastCost", {
+                    code: cost.from.code,
+                    date: date(cost.from.dated_on),
+                  })
+                : t("purchases.lines.unitCostHint")
+            }
           >
             <Input
               inputMode="decimal"

@@ -55,11 +55,14 @@ import { Label } from "@/ui/label";
  */
 export function ProductDialog({
   product,
+  name,
   open,
   onOpenChange,
   onSaved,
 }: {
   product?: ProductDetail;
+  /** The name a new product starts with, such as what was searched for. */
+  name?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved?: (product: ProductDetail) => void;
@@ -70,6 +73,7 @@ export function ProductDialog({
         {open && (
           <ProductForm
             product={product}
+            name={name}
             onSaved={(saved) => {
               onOpenChange(false);
               onSaved?.(saved);
@@ -83,16 +87,18 @@ export function ProductDialog({
 
 function ProductForm({
   product,
+  name: startName,
   onSaved,
 }: {
   product?: ProductDetail;
+  name?: string;
   onSaved: (product: ProductDetail) => void;
 }) {
   const { t } = useTranslation("catalog");
   const queryClient = useQueryClient();
   const seesCosts = useSeesCosts();
   const { categoriesOf } = useSettingsNames();
-  const [name, setName] = useState(product?.name ?? "");
+  const [name, setName] = useState(product?.name ?? startName ?? "");
   const [status, setStatus] = useState<ItemStatus>(product?.status ?? ItemStatus.active);
   const [categoryId, setCategoryId] = useState(product?.category_id ?? null);
   const [lowStockLimit, setLowStockLimit] = useState(inField(product?.low_stock_limit));

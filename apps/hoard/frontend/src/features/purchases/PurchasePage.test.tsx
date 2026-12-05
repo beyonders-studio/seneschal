@@ -213,6 +213,99 @@ describe("PurchasePage", () => {
     });
   });
 
+  it("starts a new line from what its item last cost", async () => {
+    const asked = await openSignedIn(
+      "/stock/purchases/5",
+      signedIn({ permissions: ["use", "costs"] }),
+      {
+        "GET /api/v1/purchases/5": { status: 200, data: purchase([]) },
+        "GET /api/v1/materials": { status: 200, data: { items: [material()], total: 1 } },
+        "GET /api/v1/products": { status: 200, data: { items: [], total: 0 } },
+        "GET /api/v1/purchases/last-cost": {
+          status: 200,
+          data: { unit_cost: "2.333333", purchase_id: 3, code: "P-0003", dated_on: "2026-10-20" },
+        },
+        "POST /api/v1/purchases/5/lines": { status: 201, data: purchase([]) },
+        ...SETTINGS,
+        "GET /api/v1/contacts": { status: 200, data: [] },
+        "GET /api/v1/members": { status: 200, data: [] },
+      }
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add a line" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a line" });
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Material or product" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Oolong/ }));
+    await waitFor(() =>
+      expect(within(dialog).getByLabelText("Cost per g")).toHaveProperty("value", "2.33")
+    );
+    within(dialog).getByText(/What it cost on P-0003, on Oct 20, 2026/);
+    fireEvent.change(within(dialog).getByLabelText("Quantity bought (g)"), {
+      target: { value: "3" },
+    });
+    expect(within(dialog).getByLabelText("Total cost")).toHaveProperty("value", "7");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      const sent = asked.find((request) => request.url === "/api/v1/purchases/5/lines");
+      // Left as it was filled in, the cost goes as exactly as it was kept.
+      expect(JSON.parse(sent?.data)).toEqual({
+        item_id: material().id,
+        purchase_quantity: "3",
+        unit_cost: "2.333333",
+      });
+    });
+  });
+
+  it("adds a material from the search and picks it", async () => {
+    const rooibos = { ...material({ id: 12, name: "Rooibos" }), stock: [], lots: [] };
+    const asked = await openSignedIn(
+      "/stock/purchases/5",
+      signedIn({ permissions: ["use", "costs"] }),
+      {
+        "GET /api/v1/purchases/5": { status: 200, data: purchase([]) },
+        "GET /api/v1/materials": { status: 200, data: { items: [], total: 0 } },
+        "GET /api/v1/products": { status: 200, data: { items: [], total: 0 } },
+        "POST /api/v1/materials": { status: 201, data: rooibos },
+        "POST /api/v1/purchases/5/lines": { status: 201, data: purchase([]) },
+        ...SETTINGS,
+        "GET /api/v1/contacts": { status: 200, data: [] },
+        "GET /api/v1/members": { status: 200, data: [] },
+      }
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add a line" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a line" });
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Material or product" }));
+    fireEvent.change(await screen.findByPlaceholderText("Search"), {
+      target: { value: "Rooibos" },
+    });
+    fireEvent.click(await screen.findByRole("option", { name: "Add “Rooibos”" }));
+    // A purchase buys either kind, so the search asks which.
+    await screen.findByText("Add “Rooibos” as a:");
+    fireEvent.click(screen.getByRole("button", { name: "Material" }));
+    const adding = await screen.findByRole("dialog", { name: "Add material" });
+    expect(within(adding).getByLabelText("Name")).toHaveProperty("value", "Rooibos");
+    // It opens above the line's dialog, which takes no clicks from it: its
+    // words loading the first time it opens leave the page where it was.
+    await waitFor(() => expect(adding.style.pointerEvents).not.toBe("none"));
+    fireEvent.click(within(adding).getByRole("combobox", { name: "Counted in" }));
+    fireEvent.click(await screen.findByRole("option", { name: /^g/ }));
+    fireEvent.click(within(adding).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add material" })).toBeNull());
+    // Picked, with its units.
+    within(dialog).getByText("Rooibos");
+    fireEvent.change(within(dialog).getByLabelText("Quantity bought (g)"), {
+      target: { value: "100" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      const sent = asked.find((request) => request.url === "/api/v1/purchases/5/lines");
+      expect(JSON.parse(sent?.data)).toMatchObject({ item_id: 12, purchase_quantity: "100" });
+    });
+  });
+
   it("moves a received line's day, and the day the purchase is expected", async () => {
     const received = line({
       received_on: "2026-11-04",

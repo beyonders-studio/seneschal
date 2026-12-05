@@ -10,7 +10,7 @@ import {
   useUpdateOrder,
 } from "@/api/generated/orders/orders";
 import { toast } from "@/components/Toaster";
-import { LocationField } from "@/features/adjustments/fields";
+import { LocationField } from "@/features/adjustments/LocationField";
 import { today } from "@/features/adjustments/labels";
 import { ContactPicker } from "@/features/contacts/ContactPicker";
 import { fromField, inField } from "@/features/items/format";

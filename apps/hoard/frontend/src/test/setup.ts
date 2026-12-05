@@ -9,6 +9,10 @@ import { beforeEach, vi } from "vitest";
 // testTimeout, so a wait that is really stuck still reports as that wait.
 configure({ asyncUtilTimeout: 5_000 });
 
+// A search's list scrolls to the option it marks, which jsdom can't do. Every
+// item picker marks one, its offer to add an item, even with nothing listed.
+Element.prototype.scrollIntoView ??= () => {};
+
 // Hoard opens framed by Initiative, never as its phone app, unless a test opens it at its own address,
 // and never leaves the page: a test reads where it was sent.
 beforeEach(() => {

@@ -151,6 +151,33 @@ async def test_a_line_names_its_units_and_takes_its_cost_as_a_total(
     assert both.status_code == 422
 
 
+async def test_a_new_line_starts_from_what_the_item_last_cost(
+    client, sign_in, db: WriteSession, material
+):
+    flour = await material("Flour")
+    salt = await material("Salt")
+    await db.commit()
+    await sign_in(client, (plugin_manifest.SEE_COSTS,))
+    last_cost = f"/api/v1/purchases/last-cost?item_id={flour.id}"
+
+    assert (await client.get(last_cost)).json() is None
+    await _buy(client, flour.id, "10", "2", dated_on="2026-11-05")
+    latest = await _buy(client, flour.id, "4", "3", dated_on="2026-11-09")
+    # Bought later, but dated earlier; and one bought at no cost.
+    await _buy(client, flour.id, "1", "9", dated_on="2026-11-01")
+    await _buy(client, flour.id, "1", "0", dated_on="2026-11-20")
+    await _buy(client, salt.id, "1", "7", dated_on="2026-11-30")
+
+    assert (await client.get(last_cost)).json() == {
+        "unit_cost": "3.000000",
+        "purchase_id": latest["id"],
+        "code": latest["code"],
+        "dated_on": "2026-11-09",
+    }
+    unknown = await client.get("/api/v1/purchases/last-cost?item_id=999999")
+    assert unknown.status_code == 404
+
+
 async def test_costs_are_neither_sent_nor_taken_without_the_permission(
     client, sign_in, db: WriteSession, material
 ):
@@ -177,6 +204,8 @@ async def test_costs_are_neither_sent_nor_taken_without_the_permission(
     refused = await client.patch(line, json={"unit_cost": "3"})
     assert (refused.status_code, refused.json()) == (403, {"detail": "COSTS_HIDDEN"})
     refused = await client.patch(line, json={"total_cost": "3"})
+    assert (refused.status_code, refused.json()) == (403, {"detail": "COSTS_HIDDEN"})
+    refused = await client.get(f"/api/v1/purchases/last-cost?item_id={flour.id}")
     assert (refused.status_code, refused.json()) == (403, {"detail": "COSTS_HIDDEN"})
     assert (await client.patch(line, json={"purchase_quantity": "4"})).json()["lines"][0][
         "tracking_quantity"

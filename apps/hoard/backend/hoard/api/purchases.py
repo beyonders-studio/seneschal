@@ -342,6 +342,51 @@ async def list_purchases(
     )
 
 
+class LastCost(BaseModel):
+    """What an item cost the last time it was bought: the latest line buying
+    it at a cost, on the latest purchase by date."""
+
+    #: What one purchase unit cost on that line, before discount and shipping.
+    unit_cost: Decimal
+    purchase_id: int
+    #: The purchase's code.
+    code: str
+    #: The purchase's date.
+    dated_on: date
+
+
+@router.get(
+    "/last-cost",
+    responses={**NOT_FOUND, 403: {"description": "COSTS_HIDDEN"}},
+)
+async def read_last_cost(
+    db: OrganizationSessionDep, sees_costs: SeesCostsDep, item_id: int
+) -> LastCost | None:
+    """What ``item_id`` cost the last time it was bought, which a new line
+    buying it starts from; none when no line has bought it at a cost."""
+    if not sees_costs:
+        raise refuse(status.HTTP_403_FORBIDDEN, PurchaseError.COSTS_HIDDEN)
+    await known(db, Item, item_id)
+    found = (
+        await db.exec(
+            select(PurchaseLine, Purchase)
+            .join(Purchase, col(Purchase.id) == col(PurchaseLine.purchase_id))
+            .where(PurchaseLine.item_id == item_id, col(PurchaseLine.unit_cost) > 0)
+            .order_by(col(Purchase.dated_on).desc(), col(PurchaseLine.id).desc())
+            .limit(1)
+        )
+    ).first()
+    if found is None:
+        return None
+    line, purchase = found
+    return LastCost(
+        unit_cost=line.unit_cost,
+        purchase_id=purchase.id,
+        code=purchase.code,
+        dated_on=purchase.dated_on,
+    )
+
+
 @router.get("/{purchase_id}", response_model_exclude_unset=True, responses=NOT_FOUND)
 async def read_purchase(
     db: OrganizationSessionDep, sees_costs: SeesCostsDep, purchase_id: int

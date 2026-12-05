@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import type { ItemBin, ItemStart } from "@/api/generated/hoard.schemas";
 import { toast } from "@/components/Toaster";
-import { LocationField } from "@/features/adjustments/fields";
+import { LocationField } from "@/features/adjustments/LocationField";
 import { BinFields, NO_BIN, trimmedBin } from "@/features/items/bins";
 import { orNull } from "@/features/items/format";
 import { IMAGE_TYPES, pictureRefused } from "@/features/items/ItemPicture";

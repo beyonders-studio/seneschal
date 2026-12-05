@@ -53,11 +53,14 @@ import { Textarea } from "@/ui/textarea";
  */
 export function MaterialDialog({
   material,
+  name,
   open,
   onOpenChange,
   onSaved,
 }: {
   material?: MaterialDetail;
+  /** The name a new material starts with, such as what was searched for. */
+  name?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved?: (material: MaterialDetail) => void;
@@ -68,6 +71,7 @@ export function MaterialDialog({
         {open && (
           <MaterialForm
             material={material}
+            name={name}
             onSaved={(saved) => {
               onOpenChange(false);
               onSaved?.(saved);
@@ -81,9 +85,11 @@ export function MaterialDialog({
 
 function MaterialForm({
   material,
+  name: startName,
   onSaved,
 }: {
   material?: MaterialDetail;
+  name?: string;
   onSaved: (material: MaterialDetail) => void;
 }) {
   const { t } = useTranslation("catalog");
@@ -95,7 +101,7 @@ function MaterialForm({
   const places = usePagePlaces(MATERIALS);
   const [gtin, setGtin] = useState(material?.gtin ?? "");
   const asksGtin = Boolean(material?.gtin) || places(type.typeId ?? undefined, "gtin");
-  const [name, setName] = useState(material?.name ?? "");
+  const [name, setName] = useState(material?.name ?? startName ?? "");
   const [status, setStatus] = useState<ItemStatus>(material?.status ?? ItemStatus.active);
   const [notes, setNotes] = useState(material?.notes ?? "");
   const [start, setStart] = useState(NO_START);

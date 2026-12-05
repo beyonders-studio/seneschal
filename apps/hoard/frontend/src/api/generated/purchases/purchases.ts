@@ -22,6 +22,7 @@ import type {
 
 import type {
   HTTPValidationError,
+  LastCost,
   ListPurchasesParams,
   PagePurchaseSummary,
   PurchaseCreate,
@@ -30,6 +31,7 @@ import type {
   PurchaseLineUpdate,
   PurchaseRead,
   PurchaseUpdate,
+  ReadLastCostParams,
 } from "../hoard.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -277,6 +279,142 @@ export const useCreatePurchase = <TError = ErrorType<void>, TContext = unknown>(
 > => {
   return useMutation(getCreatePurchaseMutationOptions(options), queryClient);
 };
+/**
+ * What ``item_id`` cost the last time it was bought, which a new line
+ * buying it starts from; none when no line has bought it at a cost.
+ * @summary Read Last Cost
+ */
+export const readLastCost = (
+  params: ReadLastCostParams,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<LastCost | null>(
+    { url: `/api/v1/purchases/last-cost`, method: "GET", params, signal },
+    options
+  );
+};
+
+export const getReadLastCostQueryKey = (params?: ReadLastCostParams) => {
+  return [`/api/v1/purchases/last-cost`, ...(params ? [params] : [])] as const;
+};
+
+export const getReadLastCostQueryOptions = <
+  TData = Awaited<ReturnType<typeof readLastCost>>,
+  TError = ErrorType<void | HTTPValidationError>,
+>(
+  params: ReadLastCostParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readLastCost>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getReadLastCostQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof readLastCost>>> = ({ signal }) =>
+    readLastCost(params, requestOptions, signal);
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof readLastCost>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ReadLastCostQueryResult = NonNullable<Awaited<ReturnType<typeof readLastCost>>>;
+export type ReadLastCostQueryError = ErrorType<void | HTTPValidationError>;
+
+/**
+ * What ``item_id`` cost the last time it was bought, which a new line
+ * buying it starts from; none when no line has bought it at a cost.
+ * @summary Read Last Cost
+ */
+export function useReadLastCost<
+  TData = Awaited<ReturnType<typeof readLastCost>>,
+  TError = ErrorType<void | HTTPValidationError>,
+>(
+  params: ReadLastCostParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readLastCost>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readLastCost>>,
+          TError,
+          Awaited<ReturnType<typeof readLastCost>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * What ``item_id`` cost the last time it was bought, which a new line
+ * buying it starts from; none when no line has bought it at a cost.
+ * @summary Read Last Cost
+ */
+export function useReadLastCost<
+  TData = Awaited<ReturnType<typeof readLastCost>>,
+  TError = ErrorType<void | HTTPValidationError>,
+>(
+  params: ReadLastCostParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readLastCost>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readLastCost>>,
+          TError,
+          Awaited<ReturnType<typeof readLastCost>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * What ``item_id`` cost the last time it was bought, which a new line
+ * buying it starts from; none when no line has bought it at a cost.
+ * @summary Read Last Cost
+ */
+export function useReadLastCost<
+  TData = Awaited<ReturnType<typeof readLastCost>>,
+  TError = ErrorType<void | HTTPValidationError>,
+>(
+  params: ReadLastCostParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readLastCost>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * What ``item_id`` cost the last time it was bought, which a new line
+ * buying it starts from; none when no line has bought it at a cost.
+ * @summary Read Last Cost
+ */
+export function useReadLastCost<
+  TData = Awaited<ReturnType<typeof readLastCost>>,
+  TError = ErrorType<void | HTTPValidationError>,
+>(
+  params: ReadLastCostParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readLastCost>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getReadLastCostQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 /**
  * A purchase, its lines, and the lots received from them.
  * @summary Read Purchase

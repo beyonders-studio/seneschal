@@ -1680,6 +1680,17 @@ export interface KitWrite {
 }
 
 /**
+ * What an item cost the last time it was bought: the latest line buying
+ * it at a cost, on the latest purchase by date.
+ */
+export interface LastCost {
+  unit_cost: string;
+  purchase_id: number;
+  code: string;
+  dated_on: string;
+}
+
+/**
  * The item a listing sells, or null to unlink it.
  */
 export interface ListingLink {
@@ -4010,6 +4021,10 @@ export type ListPurchasesParams = {
    * @maximum 200
    */
   limit?: number;
+};
+
+export type ReadLastCostParams = {
+  item_id: number;
 };
 
 export type ListAdjustmentsParams = {

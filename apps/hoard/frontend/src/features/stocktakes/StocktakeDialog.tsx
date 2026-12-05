@@ -9,7 +9,7 @@ import {
   useCreateStocktake,
 } from "@/api/generated/stocktakes/stocktakes";
 import { toast } from "@/components/Toaster";
-import { LocationField } from "@/features/adjustments/fields";
+import { LocationField } from "@/features/adjustments/LocationField";
 import { today } from "@/features/adjustments/labels";
 import { useSettingsNames } from "@/features/settings/names";
 import { errorMessage } from "@/lib/errors";

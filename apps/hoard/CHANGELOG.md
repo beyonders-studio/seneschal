@@ -9,6 +9,8 @@ All notable changes to Hoard are recorded here. The format follows
 ### Added
 
 - **A purchase's line shows its total cost**, and you can type the total in place of the unit cost: Hoard works out the unit cost from it and the quantity bought. Its quantities name their units, both in the line's dialog (**Quantity bought (drum)**, **Quantity in stock (kg)**, **Cost per drum**) and in the purchase's table.
+- **A new purchase line starts from what its item cost last time.** Pick a material or product and its cost per unit fills in from the latest purchase that bought it at a cost, with a note naming that purchase. Change it if the price has changed; a cost you've already typed is never replaced.
+- **Add a material or product from wherever you search for one**: purchases, adjustments, runs, recipes, orders and the rest. Type a name that isn't there and choose **Add “…”**; where both kinds fit, Hoard asks which. Its dialog opens with the name filled in, and once saved it's picked for you.
 
 ### Changed
 
