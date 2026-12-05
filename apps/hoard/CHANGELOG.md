@@ -22,6 +22,7 @@ All notable changes to Hoard are recorded here. The format follows
 
 ### Fixed
 
+- **Products from Shopify keep their category.** A store's product type now becomes the product's category in Hoard, made if you don't have one by that name, and follows the type when it changes in Shopify; emptying it there clears it. Products already synced take theirs the next time Shopify sends them, if they have no category yet. A category you choose in Hoard stays until the type changes in Shopify.
 - **A base or material without a picture shows where to add one.** Its page now always shows **Picture**, with a place to drop one in; before, the panel appeared only once it already had a picture, so one added later had nowhere to go.
 - **An order opens again when its shipment holds items picked in different ways**, such as a soap that goes out earliest expiry first beside a dish that goes out first in, first out. Planning that shipment left the order failing to load.
 

@@ -13,6 +13,7 @@ from sqlmodel import col, select
 from hoard import listings
 from hoard.channels import StoreImage, StoreProduct, StoreVariant
 from hoard.records import (
+    Category,
     CategoryKind,
     Channel,
     ItemStatus,
@@ -358,6 +359,96 @@ async def test_adopting_takes_only_products_not_listed_before_unless_asked(
 
     names = await db.exec(select(Product.name).order_by(col(Product.id)))
     assert names.all() == ["Chai", "Mug"]
+
+
+async def _category(db: WriteSession, product_id: int) -> str | None:
+    product = await db.get_one(Product, product_id)
+    await db.refresh(product)
+    if product.category_id is None:
+        return None
+    return (await db.get_one(Category, product.category_id)).name
+
+
+async def test_adopting_gives_products_the_stores_type_as_their_category(
+    db: WriteSession, store: Store
+):
+    db.add(Category(organization_id=db.organization_id, kind=CategoryKind.PRODUCT, name="Tea"))
+    db.add(Category(organization_id=db.organization_id, kind=CategoryKind.MATERIAL, name="Mugs"))
+    chai, small = await add_product(db, Product(name="Chai"))
+    small.sku = "C"
+    await db.flush()
+
+    await listings.adopt(
+        db,
+        store,
+        [
+            replace(_product("p1", "Chai", _variant("v1", sku="C")), product_type=" tea "),
+            replace(_product("p2", "Mug", _variant("v2")), product_type="Mugs"),
+            _product("p3", "Spoon", _variant("v3")),
+        ],
+    )
+
+    assert await _category(db, chai.id) == "Tea"
+    [mug, spoon] = (
+        await db.exec(select(Product).where(col(Product.id) != chai.id).order_by(col(Product.id)))
+    ).all()
+    assert await _category(db, mug.id) == "Mugs"
+    assert (await db.get_one(Category, mug.category_id)).kind is CategoryKind.PRODUCT
+    assert spoon.category_id is None
+    names = await db.exec(select(Category.name).where(Category.kind == CategoryKind.PRODUCT))
+    assert sorted(names.all()) == ["Mugs", "Tea"]
+
+
+async def test_a_change_to_the_stores_type_changes_the_category(db: WriteSession, store: Store):
+    at = datetime(2026, 12, 1, tzinfo=UTC)
+    tea = replace(_product("p1", "Chai", _variant("v1")), product_type="Tea", updated_at=at)
+    await listings.adopt(db, store, [tea])
+    [chai] = (await db.exec(select(Product))).all()
+    assert await _category(db, chai.id) == "Tea"
+
+    herbal = replace(tea, product_type="Herbal", updated_at=at + timedelta(minutes=1))
+    await listings.adopt(db, store, [herbal])
+    assert await _category(db, chai.id) == "Herbal"
+
+    emptied = replace(tea, product_type=None, updated_at=at + timedelta(minutes=2))
+    await listings.adopt(db, store, [emptied])
+    assert await _category(db, chai.id) is None
+
+
+async def test_an_unchanged_type_keeps_a_category_set_in_hoard_and_fills_an_empty_one(
+    db: WriteSession, store: Store
+):
+    tea = replace(_product("p1", "Chai", _variant("v1")), product_type="Tea")
+    await listings.adopt(db, store, [tea])
+    [chai] = (await db.exec(select(Product))).all()
+    chosen = Category(organization_id=db.organization_id, kind=CategoryKind.PRODUCT, name="Chai")
+    db.add(chosen)
+    await db.flush()
+    chai.category_id = chosen.id
+    db.add(chai)
+
+    await listings.adopt(db, store, [tea])
+    assert await _category(db, chai.id) == "Chai"
+
+    chai.category_id = None
+    db.add(chai)
+    await listings.adopt(db, store, [tea])
+    assert await _category(db, chai.id) == "Tea"
+
+
+async def test_a_product_first_seen_without_a_type_keeps_its_category(
+    db: WriteSession, store: Store
+):
+    soap = Category(organization_id=db.organization_id, kind=CategoryKind.PRODUCT, name="Soap")
+    db.add(soap)
+    await db.flush()
+    bar, variation = await add_product(db, Product(name="Bar", category_id=soap.id))
+    variation.sku = "B"
+    await db.flush()
+
+    await listings.match(db, store, [_product("p1", "Bar", _variant("v1", sku="B"))])
+
+    assert await _category(db, bar.id) == "Soap"
 
 
 def test_a_listing_is_titled_by_its_variant_where_it_has_several():
