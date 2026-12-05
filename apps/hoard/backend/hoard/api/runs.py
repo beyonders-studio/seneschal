@@ -55,6 +55,7 @@ from hoard.records import (
     Material,
     Order,
     OrderLine,
+    OrderLineDelivery,
     OrganizationSettings,
     ProductionRun,
     ProductionRunLine,
@@ -374,7 +375,13 @@ async def _read(db: OrganizationSession, run_id: int, sees_costs: bool) -> RunRe
         await db.exec(
             select(Order.id, Order.code)
             .join(OrderLine, col(OrderLine.order_id) == Order.id)
-            .where(OrderLine.production_run_id == run.id)
+            .outerjoin(OrderLineDelivery, col(OrderLineDelivery.order_line_id) == OrderLine.id)
+            .where(
+                or_(
+                    OrderLine.production_run_id == run.id,
+                    OrderLineDelivery.production_run_id == run.id,
+                )
+            )
         )
     ).first()
     return RunRead(

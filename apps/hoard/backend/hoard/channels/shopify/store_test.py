@@ -19,9 +19,11 @@ from hoard.channels import (
     NudgeTopic,
     PushResult,
     StockSet,
+    StoreDraft,
     StoreField,
     StoreFulfillment,
     StoreImage,
+    StoreLevel,
     StoreLine,
     StoreOrder,
     StoreProduct,
@@ -31,7 +33,15 @@ from hoard.channels import (
 )
 from hoard.channels.shopify import queries
 from hoard.channels.shopify.fake import FakeShop
-from hoard.channels.shopify.store import REQUIRED_SCOPES, TOPICS, ShopifyConnector
+from hoard.channels.shopify.store import (
+    DRAFT_ORDERS_SCOPE,
+    DRAFT_TOPICS,
+    PART_TOPICS,
+    REQUIRED_SCOPES,
+    RETURN_TOPICS,
+    TOPICS,
+    ShopifyConnector,
+)
 from hoard.records import Channel
 
 PRODUCT = "gid://shopify/Product/1"
@@ -137,6 +147,42 @@ async def test_subscribe_makes_only_the_missing_topics_and_unsubscribe_removes_t
     assert shop.variables("HoardWebhookDelete") == [{"id": held[0]["id"]}]
 
 
+async def test_returns_are_subscribed_to_only_where_permitted():
+    shop = FakeShop()
+    shop.answer("HoardWebhooks", {"webhookSubscriptions": _page([])})
+    shop.answer("HoardWebhookCreate", {"webhookSubscriptionCreate": {"userErrors": []}})
+    await shop.connector().subscribe("https://x.example/hooks")
+    made = {call["topic"] for call in shop.variables("HoardWebhookCreate")}
+    assert not made & set(RETURN_TOPICS)
+
+    shop.scopes = [*REQUIRED_SCOPES, "read_returns"]
+    shop.calls.clear()
+    await shop.connector().subscribe("https://x.example/hooks")
+    made = {call["topic"] for call in shop.variables("HoardWebhookCreate")}
+    assert made >= {"RETURNS_PROCESS", "RETURNS_CLOSE"}
+
+
+async def test_parts_and_drafts_are_subscribed_to_only_where_permitted():
+    shop = FakeShop()
+    shop.answer("HoardWebhooks", {"webhookSubscriptions": _page([])})
+    shop.answer("HoardWebhookCreate", {"webhookSubscriptionCreate": {"userErrors": []}})
+    await shop.connector().subscribe("https://x.example/hooks")
+    made = {call["topic"] for call in shop.variables("HoardWebhookCreate")}
+    assert not made & {*PART_TOPICS, *DRAFT_TOPICS}
+
+    shop.scopes = [*REQUIRED_SCOPES, "read_merchant_managed_fulfillment_orders"]
+    shop.calls.clear()
+    await shop.connector().subscribe("https://x.example/hooks")
+    made = {call["topic"] for call in shop.variables("HoardWebhookCreate")}
+    assert made >= set(PART_TOPICS) and not made & set(DRAFT_TOPICS)
+
+    shop.scopes = [*REQUIRED_SCOPES, DRAFT_ORDERS_SCOPE]
+    shop.calls.clear()
+    await shop.connector().subscribe("https://x.example/hooks")
+    made = {call["topic"] for call in shop.variables("HoardWebhookCreate")}
+    assert made >= set(DRAFT_TOPICS) and not made & set(PART_TOPICS)
+
+
 async def test_a_refused_subscription_says_which():
     shop = FakeShop()
     shop.answer("HoardWebhooks", {"webhookSubscriptions": _page([])})
@@ -200,6 +246,18 @@ async def test_a_product_is_read_with_every_variant():
     assert await shop.connector().product(PRODUCT) is None
 
 
+async def test_a_variant_says_whether_the_store_counts_its_stock():
+    shop = FakeShop()
+    counted = {"id": "gid://shopify/InventoryItem/11", "tracked": False}
+    variants = _page([{**_variant(11, "Small"), "inventoryItem": counted}, _variant(12, "Large")])
+    shop.answer("HoardProduct", {"product": _product_node(variants)})
+    product = await shop.connector().product(PRODUCT)
+    assert product is not None
+    assert [variant.tracked for variant in product.variants] == [False, None]
+    # The sync's bulk read asks too.
+    assert "inventoryItem { id tracked }" in queries.bulk_products()
+
+
 async def test_products_are_read_page_by_page_since_a_moment():
     shop = FakeShop()
     pages = [
@@ -211,8 +269,8 @@ async def test_products_are_read_page_by_page_since_a_moment():
     found = [product.id async for product in shop.connector().products(since)]
     assert found == [PRODUCT, "gid://shopify/Product/2"]
     assert shop.variables("HoardProducts") == [
-        {"query": "updated_at:>'2026-11-01T12:00:00Z'", "after": None},
-        {"query": "updated_at:>'2026-11-01T12:00:00Z'", "after": "p1"},
+        {"query": "updated_at:>='2026-11-01T12:00:00Z'", "after": None},
+        {"query": "updated_at:>='2026-11-01T12:00:00Z'", "after": "p1"},
     ]
 
 
@@ -482,6 +540,22 @@ async def test_a_listing_without_an_inventory_item_is_not_pushed():
     assert shop.calls == []
 
 
+async def test_a_listing_the_store_works_out_itself_is_refused_for_good():
+    shop = FakeShop()
+    shop.answer(
+        "HoardSetAvailable",
+        {
+            "inventorySetQuantities": {
+                "userErrors": [{"code": "NON_MUTABLE_INVENTORY_ITEM", "message": "bundle"}]
+            }
+        },
+    )
+    [result] = await shop.connector().push_available([_stock_set("push-1")])
+    assert result == PushResult(
+        "push-1", False, error="NON_MUTABLE_INVENTORY_ITEM: bundle", final=True
+    )
+
+
 # Orders.
 
 
@@ -602,7 +676,8 @@ def _orders(shop: FakeShop) -> None:
                         {
                             "id": "gid://shopify/FulfillmentOrder/20",
                             "status": "OPEN",
-                            "fulfillAt": None,
+                            # Scheduled for later, and opened early: due now.
+                            "fulfillAt": "2026-12-20T00:00:00Z",
                             "assignedLocation": {"location": {"id": "gid://shopify/Location/1"}},
                             "lineItems": _page(
                                 [
@@ -710,6 +785,301 @@ async def test_an_order_carries_its_parts_still_to_send_where_permitted():
             due_on=date(2026, 12, 1),
         ),
     ]
+    assert shop.variables("HoardFulfillmentOrders") == [{"id": ORDER, "after": None}]
+    # Stamped as they were read, which a copy read before them can't undo.
+    assert order.parts_read_at is not None
+
+
+def _fulfillment(number: int) -> dict[str, Any]:
+    return {
+        "id": f"gid://shopify/Fulfillment/{number}",
+        "status": "SUCCESS",
+        "createdAt": "2026-11-03T08:00:00Z",
+        "location": {"id": "gid://shopify/Location/1"},
+        "trackingInfo": [],
+        "fulfillmentLineItems": _page(
+            [{"quantity": 1, "lineItem": {"id": "gid://shopify/LineItem/1"}}]
+        ),
+    }
+
+
+async def test_fulfillments_past_the_first_ones_are_read_one_by_one():
+    # A prepaid subscription sends one a delivery, a year of them past the first ones read.
+    shop = FakeShop()
+    _orders(shop)
+    numbers = list(range(1, queries.FULFILLMENTS_AT_ONCE + 3))
+    shop.answer(
+        "HoardFulfillments",
+        {"order": {"fulfillments": [_fulfillment(n) for n in numbers[:-2]]}},
+    )
+    shop.answer(
+        "HoardFulfillmentIds",
+        {"order": {"fulfillments": [{"id": f"gid://shopify/Fulfillment/{n}"} for n in numbers]}},
+    )
+    shop.answer(
+        "HoardFulfillment",
+        lambda variables: {"fulfillment": _fulfillment(int(variables["id"].rsplit("/", 1)[1]))},
+    )
+    order = await shop.connector().order(ORDER)
+    assert order is not None
+    assert [fulfillment.id for fulfillment in order.fulfillments] == [
+        f"gid://shopify/Fulfillment/{n}" for n in numbers
+    ]
+    assert shop.variables("HoardFulfillment") == [
+        {"id": f"gid://shopify/Fulfillment/{n}"} for n in numbers[-2:]
+    ]
+
+
+async def test_a_line_carries_how_many_it_refunded_once_sent():
+    shop = FakeShop()
+    _orders(shop)
+    # Two of three sent; one sent and one not are refunded, neither restocked.
+    sent = _line(1, 3, currentQuantity=1, nonFulfillableQuantity=1)
+    shop.answer("HoardOrder", {"order": _order_node(_page([sent], cursor="l1"))})
+    shop.answer(
+        "HoardFulfillments",
+        {
+            "order": {
+                "fulfillments": [
+                    {
+                        **_fulfillment(8),
+                        "fulfillmentLineItems": _page(
+                            [{"quantity": 2, "lineItem": {"id": "gid://shopify/LineItem/1"}}]
+                        ),
+                    }
+                ]
+            }
+        },
+    )
+    unrestocked = {
+        "quantity": 1,
+        "restockType": "NO_RESTOCK",
+        "location": None,
+        "lineItem": {"id": "gid://shopify/LineItem/1"},
+    }
+    shop.answer("HoardRefundLinesPage", {"refund": {"refundLineItems": _page([unrestocked] * 2)}})
+
+    order = await shop.connector().order(ORDER)
+
+    # The store counts the unsent one as never to be sent: the other was sent.
+    assert order is not None and order.schedule_read
+    assert (order.lines[0].refunded_quantity, order.lines[0].refunded_sent) == (2, 1)
+    # Without that count, both are taken as sent, as both may have been.
+    shop.answer(
+        "HoardOrder",
+        {"order": _order_node(_page([{**sent, "nonFulfillableQuantity": None}], cursor="l1"))},
+    )
+    order = await shop.connector().order(ORDER)
+    assert order is not None and order.lines[0].refunded_sent == 2
+
+
+async def test_a_refund_carries_what_went_back_into_stock_and_where():
+    shop = FakeShop()
+    _orders(shop)
+    location = {"id": "gid://shopify/Location/1"}
+    line = {"id": "gid://shopify/LineItem/1"}
+    shop.answer(
+        "HoardRefundLinesPage",
+        {
+            "refund": {
+                "refundLineItems": _page(
+                    [
+                        # Sent, and taken back into stock.
+                        {
+                            "quantity": 1,
+                            "restockType": "RETURN",
+                            "location": location,
+                            "lineItem": line,
+                        },
+                        # Never sent: it never left the store's count.
+                        {
+                            "quantity": 1,
+                            "restockType": "CANCEL",
+                            "location": location,
+                            "lineItem": line,
+                        },
+                        {
+                            "quantity": 1,
+                            "restockType": "NO_RESTOCK",
+                            "location": None,
+                            "lineItem": line,
+                        },
+                    ]
+                )
+            }
+        },
+    )
+    order = await shop.connector().order(ORDER)
+    assert order is not None
+    first, second = order.lines
+    assert (first.restocked, second.restocked) == ({"gid://shopify/Location/1": Decimal(1)}, {})
+
+
+def _disposition(kind: str, quantity: int = 1, location: str | None = None) -> dict[str, Any]:
+    return {
+        "type": kind,
+        "quantity": quantity,
+        "location": None if location is None else {"id": location},
+    }
+
+
+def _sent_back(line: int, *dispositions: dict[str, Any]) -> dict[str, Any]:
+    """A line of a reverse fulfillment order: a unit of order line ``line``
+    sent back, and what became of it."""
+    return {
+        "dispositions": list(dispositions),
+        "fulfillmentLineItem": {"lineItem": {"id": f"gid://shopify/LineItem/{line}"}},
+    }
+
+
+async def test_an_orders_returns_say_what_came_back_where_permitted():
+    shop = FakeShop(scopes=[*REQUIRED_SCOPES, "read_returns"])
+    _orders(shop)
+    shop_floor, back_room = "gid://shopify/Location/1", "gid://shopify/Location/2"
+    restock = {
+        "quantity": 1,
+        "restockType": "RETURN",
+        "location": {"id": shop_floor},
+        "lineItem": {"id": "gid://shopify/LineItem/1"},
+    }
+    # Two refunds of line 1, each saying it restocked one; the first was made
+    # through a return.
+    shop.answer(
+        "HoardRefunds",
+        {
+            "order": {
+                "refunds": [
+                    {"id": "gid://shopify/Refund/5", "refundLineItems": _page([restock])},
+                    {
+                        "id": "gid://shopify/Refund/6",
+                        "refundLineItems": _page([{**restock, "location": {"id": back_room}}]),
+                    },
+                ]
+            }
+        },
+    )
+    returns = {
+        None: _page(
+            [
+                {
+                    "id": "gid://shopify/Return/1",
+                    "refunds": _page([], cursor="f1"),
+                    "reverseFulfillmentOrders": _page(
+                        [
+                            {
+                                "id": "gid://shopify/ReverseFulfillmentOrder/1",
+                                "lineItems": _page(
+                                    [
+                                        _sent_back(
+                                            1,
+                                            _disposition("RESTOCKED", location=shop_floor),
+                                            _disposition("NOT_RESTOCKED", location=shop_floor),
+                                        )
+                                    ],
+                                    cursor="l1",
+                                ),
+                            }
+                        ]
+                    ),
+                }
+            ],
+            cursor="r1",
+        ),
+        "r1": _page(
+            [
+                {
+                    "id": "gid://shopify/Return/2",
+                    "refunds": _page([]),
+                    "reverseFulfillmentOrders": _page([], cursor="o1"),
+                }
+            ]
+        ),
+    }
+    shop.answer(
+        "HoardReturns", lambda variables: {"order": {"returns": returns[variables["after"]]}}
+    )
+    shop.answer(
+        "HoardReturnRefundsPage",
+        {"return": {"refunds": _page([{"id": "gid://shopify/Refund/5"}])}},
+    )
+    shop.answer(
+        "HoardReverseFulfillmentOrderLinesPage",
+        {
+            "reverseFulfillmentOrder": {
+                "lineItems": _page(
+                    [_sent_back(1, _disposition("MISSING"), _disposition("PROCESSING_REQUIRED"))]
+                )
+            }
+        },
+    )
+    shop.answer(
+        "HoardReverseFulfillmentOrdersPage",
+        {
+            "return": {
+                "reverseFulfillmentOrders": _page(
+                    [
+                        {
+                            "id": "gid://shopify/ReverseFulfillmentOrder/2",
+                            "lineItems": _page(
+                                [_sent_back(2, _disposition("RESTOCKED", location=back_room))]
+                            ),
+                        }
+                    ]
+                )
+            }
+        },
+    )
+
+    order = await shop.connector().order(ORDER)
+
+    assert order is not None
+    first, second = order.lines
+    # The refund made through the return restocks nothing of its own: the
+    # return says what went back, so the unit is counted once. Missing, or
+    # still to process, nothing moves.
+    assert (first.restocked, first.returned_restocked, first.returned_not_restocked) == (
+        {back_room: Decimal(1)},
+        {shop_floor: Decimal(1)},
+        Decimal(1),
+    )
+    assert (second.restocked, second.returned_restocked, second.returned_not_restocked) == (
+        {},
+        {back_room: Decimal(1)},
+        Decimal(0),
+    )
+    assert shop.variables("HoardReturns") == [
+        {"id": ORDER, "after": None},
+        {"id": ORDER, "after": "r1"},
+    ]
+    assert shop.variables("HoardReturnRefundsPage") == [
+        {"id": "gid://shopify/Return/1", "after": "f1"}
+    ]
+    assert shop.variables("HoardReverseFulfillmentOrderLinesPage") == [
+        {"id": "gid://shopify/ReverseFulfillmentOrder/1", "after": "l1"}
+    ]
+    assert shop.variables("HoardReverseFulfillmentOrdersPage") == [
+        {"id": "gid://shopify/Return/2", "after": "o1"}
+    ]
+
+    # An order that sent nothing has nothing to come back.
+    sent = shop.answers["HoardFulfillments"]
+    shop.answer("HoardFulfillments", {"order": {"fulfillments": []}})
+    shop.calls.clear()
+    assert await shop.connector().order(ORDER) is not None
+    assert "HoardReturns" not in shop.operations()
+
+    # Without the permission, the returns aren't read, and every refund's
+    # restock counts.
+    shop.answer("HoardFulfillments", sent)
+    shop.scopes = list(REQUIRED_SCOPES)
+    shop.calls.clear()
+    order = await shop.connector().order(ORDER)
+    assert order is not None
+    assert (order.lines[0].restocked, order.lines[0].returned_restocked) == (
+        {shop_floor: Decimal(1), back_room: Decimal(1)},
+        {},
+    )
+    assert "HoardReturns" not in shop.operations()
 
 
 async def test_orders_changed_since_a_moment_are_read_by_id():
@@ -719,8 +1089,147 @@ async def test_orders_changed_since_a_moment_are_read_by_id():
     since = datetime(2026, 11, 3, tzinfo=UTC)
     assert [order.id async for order in shop.connector().orders(since)] == [ORDER]
     assert shop.variables("HoardOrderIds") == [
-        {"query": "updated_at:>'2026-11-03T00:00:00Z'", "after": None}
+        {"query": "updated_at:>='2026-11-03T00:00:00Z'", "after": None}
     ]
+
+
+async def test_an_order_says_whether_it_completed_a_draft():
+    shop = FakeShop()
+    _orders(shop)
+    order = await shop.connector().order(ORDER)
+    assert order is not None and not order.from_draft
+    shop.answer(
+        "HoardOrder", {"order": {**_order_node(_page([])), "sourceName": "shopify_draft_order"}}
+    )
+    order = await shop.connector().order(ORDER)
+    assert order is not None and order.from_draft
+    hooked = shop.connector().webhook_order({"id": 7, "source_name": "shopify_draft_order"})
+    assert hooked is not None and hooked.from_draft
+
+
+async def test_a_free_order_marked_a_subscriptions_looks_like_a_prepaid_delivery():
+    shop = FakeShop()
+    _orders(shop)
+    order = await shop.connector().order(ORDER)
+    assert order is not None and not order.prepaid_delivery
+    planned = _line(1, 1, sellingPlan={"sellingPlanId": "gid://shopify/SellingPlan/4"})
+    free = {**_order_node(_page([_line(1, 1)])), "subtotalPriceSet": _money("0.00")}
+    for marks, looks in [
+        # A replacement or a gift is an ordinary order, whatever the
+        # merchant's own tags say.
+        ({}, False),
+        ({"tags": ["Replacement", "prepaid-return-label", "Prepaid"]}, False),
+        ({"tags": ["subscription recurring order"]}, True),
+        ({"lineItems": _page([planned])}, True),
+        # Charged, or its subtotal unread, it is the plan's own.
+        ({"lineItems": _page([planned]), "subtotalPriceSet": _money("12.50")}, False),
+        ({"tags": ["Subscription Recurring Order"], "subtotalPriceSet": None}, False),
+    ]:
+        shop.answer("HoardOrder", {"order": {**free, **marks}})
+        order = await shop.connector().order(ORDER)
+        assert order is not None and order.prepaid_delivery is looks
+    for tags, looks in [
+        ("Subscription, Subscription Recurring Order", True),
+        ("Subscription, recurring-gift", False),
+    ]:
+        hooked = shop.connector().webhook_order(
+            {"id": 7, "tags": tags, "subtotal_price_set": {"shop_money": {"amount": "0.00"}}}
+        )
+        assert hooked is not None and hooked.prepaid_delivery is looks
+
+
+async def test_a_part_names_its_order():
+    shop = FakeShop()
+    shop.answer("HoardFulfillmentOrderOrder", {"fulfillmentOrder": {"order": {"id": ORDER}}})
+    assert await shop.connector().order_of("gid://shopify/FulfillmentOrder/20") == ORDER
+    shop.answer("HoardFulfillmentOrderOrder", {"fulfillmentOrder": None})
+    assert await shop.connector().order_of("gid://shopify/FulfillmentOrder/21") is None
+
+
+DRAFT = "gid://shopify/DraftOrder/9"
+
+
+def _draft_line(number: int, quantity: int) -> dict[str, Any]:
+    return {
+        "id": f"gid://shopify/DraftOrderLineItem/{number}",
+        "name": "Green tea",
+        "sku": "TEA-S",
+        "quantity": quantity,
+        "product": {"id": PRODUCT},
+        "variant": {"id": "gid://shopify/ProductVariant/11"},
+    }
+
+
+def _draft_node(number: int, reserved_until: str | None) -> dict[str, Any]:
+    return {
+        "id": f"gid://shopify/DraftOrder/{number}",
+        "status": "OPEN",
+        "reserveInventoryUntil": reserved_until,
+        "updatedAt": "2026-12-01T10:00:00Z",
+        "order": None,
+        "lineItems": _page([_draft_line(1, 2)], cursor="d1"),
+    }
+
+
+async def test_drafts_are_read_only_where_permitted_their_lines_only_where_they_reserve():
+    shop = FakeShop()
+    assert [draft async for draft in shop.connector().draft_orders()] == []
+    assert await shop.connector().draft_order(DRAFT) is None
+    assert shop.operations() == []
+
+    shop.scopes = [*REQUIRED_SCOPES, DRAFT_ORDERS_SCOPE]
+    shop.answer(
+        "HoardDrafts",
+        {"draftOrders": _page([_draft_node(9, "2026-12-08T00:00:00Z"), _draft_node(10, None)])},
+    )
+    shop.answer("HoardDraftLinesPage", {"draftOrder": {"lineItems": _page([_draft_line(2, 1)])}})
+    reserving, other = [draft async for draft in shop.connector().draft_orders()]
+    assert reserving == StoreDraft(
+        id=DRAFT,
+        lines=[
+            StoreLine(
+                id=f"gid://shopify/DraftOrderLineItem/{number}",
+                title="Green tea",
+                quantity=Decimal(quantity),
+                price=Decimal(0),
+                product_id=PRODUCT,
+                variant_id="gid://shopify/ProductVariant/11",
+                sku="TEA-S",
+            )
+            for number, quantity in ((1, 2), (2, 1))
+        ],
+        reserved_until=datetime(2026, 12, 8, tzinfo=UTC),
+        updated_at=datetime(2026, 12, 1, 10, tzinfo=UTC),
+    )
+    # One that reserves nothing holds nothing, so its lines aren't read.
+    assert (other.reserved_until, other.lines) == (None, [])
+    assert shop.variables("HoardDraftLinesPage") == [{"id": DRAFT, "after": "d1"}]
+    since = datetime(2026, 12, 1, tzinfo=UTC)
+    assert [draft.id async for draft in shop.connector().draft_orders(since)] == [
+        DRAFT,
+        "gid://shopify/DraftOrder/10",
+    ]
+    assert [call["query"] for call in shop.variables("HoardDrafts")] == [
+        "status:open OR status:invoice_sent",
+        "updated_at:>='2026-12-01T00:00:00Z'",
+    ]
+
+
+async def test_completed_drafts_name_the_orders_they_became():
+    shop = FakeShop()
+    shop.answer(
+        "HoardDraftsMade",
+        {
+            "nodes": [
+                {"id": DRAFT, "status": "COMPLETED", "order": {"id": ORDER}},
+                {"id": "gid://shopify/DraftOrder/10", "status": "OPEN", "order": None},
+                None,
+            ]
+        },
+    )
+    drafts = [DRAFT, "gid://shopify/DraftOrder/10", "gid://shopify/DraftOrder/11"]
+    assert await shop.connector().completed_drafts(drafts) == {DRAFT: ORDER}
+    assert shop.variables("HoardDraftsMade") == [{"ids": drafts}]
 
 
 async def test_fulfillments_are_pushed_only_when_switched_on():
@@ -791,12 +1300,15 @@ async def test_the_history_import_reads_a_bulk_query():
     order = {key: value for key, value in _order_node({}).items() if key != "lineItems"}
     shop.files["https://files.example/1.jsonl"] = [
         json.dumps(order),
-        json.dumps({**_line(1, 3, currentQuantity=2), "__parentId": ORDER}),
+        json.dumps(
+            {**_line(1, 3, currentQuantity=2, nonFulfillableQuantity=0), "__parentId": ORDER}
+        ),
         json.dumps(
             {
                 **order,
                 "id": "gid://shopify/Order/8",
                 "name": "#1008",
+                "totalRefundedSet": None,
                 "purchasingEntity": {"__typename": "PurchasingCompany"},
             }
         ),
@@ -805,11 +1317,17 @@ async def test_the_history_import_reads_a_bulk_query():
     orders = [order async for order in shop.connector().import_history()]
     assert [(order.number, len(order.lines)) for order in orders] == [("#1007", 2), ("#1008", 0)]
     assert [order.company for order in orders] == [False, True]
+    # Its parts still to send are not read, so the deliveries Hoard holds stay.
+    assert not any(order.schedule_read for order in orders)
+    # Nor are its fulfillments, so the store's count alone says how many of
+    # those refunded it had sent.
     assert [
-        (line.quantity, line.current_quantity, line.refunded_quantity) for line in orders[0].lines
-    ] == [(3, 2, 1), (1, 1, 0)]
+        (line.quantity, line.current_quantity, line.refunded_quantity, line.refunded_sent)
+        for line in orders[0].lines
+    ] == [(3, 2, 1, 1), (1, 1, 0, 0)]
     assert orders[0].customer == "99"
-    # Only the order with a line selling fewer than were ordered has its refunds read.
+    # Only an order with a line selling fewer than were ordered, or money refunded, has its
+    # refunds read.
     assert shop.variables("HoardRefunds") == [{"id": ORDER}]
     query = shop.variables("HoardBulkRun")[0]["query"]
     assert "orders(query: \"created_at:>='" in query
@@ -906,6 +1424,55 @@ async def test_stock_levels_are_read_in_one_bulk_query():
         ),
         StoreStock("gid://shopify/InventoryItem/12", None, {}),
     ]
+
+
+async def test_levels_changed_since_a_moment_are_read_page_by_page_at_each_location():
+    shop = FakeShop()
+
+    def levels(variables: dict[str, Any]) -> dict[str, Any]:
+        level = {
+            "isActive": True,
+            "updatedAt": "2026-11-03T08:00:00Z",
+            "item": {"id": "gid://shopify/InventoryItem/11", "tracked": True},
+            "quantities": [{"name": "available", "quantity": 7}],
+        }
+        if variables["location"] == "gid://shopify/Location/2":
+            nodes = [
+                {**level, "isActive": False},
+                {**level, "item": {"id": "gid://shopify/InventoryItem/12", "tracked": False}},
+                # One the store gave no figure for is left out.
+                {**level, "quantities": []},
+            ]
+            return {"location": {"inventoryLevels": _page(nodes)}}
+        if variables["after"] is None:
+            return {"location": {"inventoryLevels": _page([level], "c1")}}
+        return {"location": {"inventoryLevels": _page([{**level, "updatedAt": None}])}}
+
+    shop.answer("HoardLevels", levels)
+    since = datetime(2026, 11, 3, 7, 50, tzinfo=UTC)
+
+    found = await shop.connector().levels(
+        ["gid://shopify/Location/1", "gid://shopify/Location/2"], since
+    )
+
+    changed = datetime(2026, 11, 3, 8, tzinfo=UTC)
+    item, other = "gid://shopify/InventoryItem/11", "gid://shopify/InventoryItem/12"
+    first, second = "gid://shopify/Location/1", "gid://shopify/Location/2"
+    assert found == [
+        StoreLevel(item, first, 7, updated_at=changed),
+        StoreLevel(item, first, 7),
+        StoreLevel(item, second, 7, active=False, updated_at=changed),
+        StoreLevel(other, second, 7, tracked=False, updated_at=changed),
+    ]
+    search = "updated_at:>='2026-11-03T07:50:00Z'"
+    assert shop.variables("HoardLevels") == [
+        {"location": first, "query": search, "after": None},
+        {"location": first, "query": search, "after": "c1"},
+        {"location": second, "query": search, "after": None},
+    ]
+    # Without a moment, every level is read.
+    await shop.connector().levels([first])
+    assert shop.variables("HoardLevels")[3] == {"location": first, "query": None, "after": None}
 
 
 async def test_a_failed_bulk_query_is_a_refusal():
@@ -1171,6 +1738,35 @@ async def test_a_refused_field_write_is_a_refusal():
         ),
         ("orders/cancelled", {"id": 7}, Nudge(NudgeTopic.ORDER, ORDER, {"id": 7})),
         ("refunds/create", {"id": 3, "order_id": 7}, Nudge(NudgeTopic.ORDER, ORDER)),
+        (
+            "returns/close",
+            {"id": 4, "admin_graphql_api_id": "gid://shopify/Return/4", "order_id": 7},
+            Nudge(NudgeTopic.ORDER, ORDER),
+        ),
+        (
+            "returns/process",
+            {
+                "id": 4,
+                "admin_graphql_api_id": "gid://shopify/Return/4",
+                "order": {"id": 7, "admin_graphql_api_id": ORDER},
+            },
+            Nudge(NudgeTopic.ORDER, ORDER),
+        ),
+        ("returns/update", {"admin_graphql_api_id": "gid://shopify/Return/4"}, None),
+        (
+            "fulfillment_orders/moved",
+            {
+                "original_fulfillment_order": {"id": "gid://shopify/FulfillmentOrder/20"},
+                "moved_fulfillment_order": {"id": "gid://shopify/FulfillmentOrder/21"},
+            },
+            Nudge(NudgeTopic.ORDER_PART, "gid://shopify/FulfillmentOrder/20"),
+        ),
+        (
+            "fulfillment_orders/order_routing_complete",
+            {"fulfillment_order": {"id": "gid://shopify/FulfillmentOrder/30", "status": "open"}},
+            Nudge(NudgeTopic.ORDER_PART, "gid://shopify/FulfillmentOrder/30"),
+        ),
+        ("draft_orders/delete", {"id": 9}, Nudge(NudgeTopic.DRAFT, "gid://shopify/DraftOrder/9")),
         ("products/delete", {"id": 1}, Nudge(NudgeTopic.PRODUCT, PRODUCT)),
         (
             "inventory_levels/update",
@@ -1266,6 +1862,9 @@ def test_an_order_webhook_body_reads_as_the_order():
                 sku="TEA-1",
                 current_quantity=Decimal(2),
                 refunded_quantity=Decimal(1),
+                # The body can't say whether the refunded one was sent; as
+                # two were, it is taken as sent.
+                refunded_sent=Decimal(1),
             )
         ],
         paid=True,
@@ -1292,4 +1891,57 @@ def test_an_order_webhook_body_reads_as_the_order():
     # The REST order names the company that bought it.
     bought = connector.webhook_order({**body, "company": {"id": 182772, "location_id": 753095}})
     assert bought is not None and bought.company
+    # A refund names what it took back into stock, and where.
+    restocked = connector.webhook_order(
+        {
+            **body,
+            "refunds": [
+                {
+                    "id": 5,
+                    "refund_line_items": [
+                        {
+                            "line_item_id": 1,
+                            "quantity": 1,
+                            "restock_type": "return",
+                            "location_id": 1,
+                        },
+                        {
+                            "line_item_id": 1,
+                            "quantity": 1,
+                            "restock_type": "cancel",
+                            "location_id": 1,
+                        },
+                    ],
+                }
+            ],
+        }
+    )
+    assert restocked is not None
+    assert restocked.lines[0].restocked == {"gid://shopify/Location/1": Decimal(1)}
+    # The one restocked was sent; the one cancelled was not.
+    assert restocked.lines[0].refunded_sent == 1
+    # A refund made through a return restocks nothing of its own, whatever it says.
+    through_return = connector.webhook_order(
+        {
+            **body,
+            "refunds": [
+                {
+                    "id": 5,
+                    "return": {"id": 4, "admin_graphql_api_id": "gid://shopify/Return/4"},
+                    "refund_line_items": [
+                        {
+                            "line_item_id": 1,
+                            "quantity": 1,
+                            "restock_type": "return",
+                            "location_id": 1,
+                        }
+                    ],
+                }
+            ],
+        }
+    )
+    assert through_return is not None
+    assert through_return.lines[0].restocked == {}
+    # It was still sent.
+    assert through_return.lines[0].refunded_sent == 1
     assert connector.webhook_order({"name": "#1007"}) is None

@@ -3,29 +3,53 @@
 * **Checking** asks for a fresh token, reads the store's own address and
   name, and refuses an address that is not the store's ``myshopify.com`` one
   or a store whose app lacks a permission in :data:`REQUIRED_SCOPES`.
-* **Webhooks** are subscribed per topic in :data:`TOPICS`, aimed at the
-  address Hoard is given. A delivery names the order, product or inventory
-  item that changed, by its Admin API id. An order's delivery
+* **Webhooks** are subscribed per topic in :data:`TOPICS`, and in
+  :data:`RETURN_TOPICS` where the store granted :data:`RETURNS_SCOPE`, aimed
+  at the address Hoard is given. A delivery names the order, product or inventory
+  item that changed, by its Admin API id. Where the store granted a
+  fulfillment order permission, those in :data:`PART_TOPICS` are subscribed
+  too, each naming a part of an order still to send, whose order Hoard reads
+  (:meth:`ShopifyConnector.order_of`); where it granted
+  :data:`DRAFT_ORDERS_SCOPE`, those in :data:`DRAFT_TOPICS`, each naming a
+  draft order. An order's delivery
   (:data:`ORDER_BODY_TOPICS`) keeps its body, the order in the store's REST
   shape, which is read as the order when the store no longer returns it to
   Hoard: one created more than :data:`HISTORY_DAYS` days ago.
 * **Products** are read and written: title, description, status, product
   type, vendor and tags, options, variants and their prices and SKUs,
-  images, and the sales channels showing it. Every product is read at once
-  through a bulk query, for a store's sync.
+  images, and the sales channels showing it, and whether the store counts
+  each variant's stock. Every product is read at once through a bulk query,
+  for a store's sync.
 * **Stock** is set as the ``available`` quantity of an inventory item at a
   location, one setting a call, each with its own idempotency key and the
   quantity Hoard last knew the store held. Every inventory item's cost and
   what is available of it at each location are read through a bulk query,
-  for a store's sync.
+  for a store's sync. The reconcile reads a location's levels page by page,
+  inactive ones among them, each with whether its item is tracked: every
+  one, or those whose available changed since a moment.
 * **Orders** carry their lines, each with how many it sells now and how
   many were refunded, the total refunded, the customer's number and nothing
   else about them, whether a company bought them (the order's purchasing
-  entity, or its webhook body's ``company``), the fulfillments sent, and,
+  entity, or its webhook body's ``company``), whether it looks like a
+  delivery of a subscription paid for on another order
+  (:func:`_prepaid_delivery`), the fulfillments sent, and,
   where the store granted a fulfillment order permission, the parts still to
   send: a scheduled part carries the fulfillment order's id and the day it is
   due. An order's refunds are read only where a line sells fewer than were
-  ordered.
+  ordered or the store refunded some of it: each line's refunded count, how
+  many of those were sent already (:func:`_refunded_sent`), and what was
+  taken back into stock of what was sent (a ``RETURN`` restock), at the
+  location it went back into. Where the store granted :data:`RETURNS_SCOPE`,
+  the returns of an order that sent something are read too: what was put back
+  into stock of each line at each location, and what was not, by the
+  returns' dispositions; a refund made through a return then counts no
+  restock of its own. Fulfillments are read all at once, those past the first few
+  one by one; fulfillment orders and returns page by page.
+* **Draft orders**, where the store granted :data:`DRAFT_ORDERS_SCOPE`:
+  those changed since a moment, or those still open, page by page, or one by
+  its id, each with the moment it reserves its items' stock until, the
+  order completing it made, and, where it reserves, its lines. An order the
+  store made from a draft says so (``sourceName``).
 * **The history import** reads the window the store keeps through a bulk
   query: each order with its lines, not its fulfillments.
 * **Fields** are the store's metafields. Their definitions are read for
@@ -53,6 +77,7 @@ from typing import Any
 import httpx2
 
 from hoard.channels import (
+    NEVER_SET,
     Capabilities,
     Connected,
     ConnectError,
@@ -64,9 +89,11 @@ from hoard.channels import (
     NudgeTopic,
     PushResult,
     StockSet,
+    StoreDraft,
     StoreField,
     StoreFulfillment,
     StoreImage,
+    StoreLevel,
     StoreLine,
     StoreOrder,
     StoreProduct,
@@ -102,6 +129,14 @@ FULFILLMENT_ORDER_SCOPES = (
 #: What pushing a fulfillment needs.
 FULFILL_SCOPE = "write_merchant_managed_fulfillment_orders"
 
+#: What reading an order's returns needs: without it, only refunds say what
+#: went back into stock.
+RETURNS_SCOPE = "read_returns"
+
+#: What reading the store's draft orders needs: without it, Hoard doesn't see
+#: the stock a draft reserves, and treats it as available.
+DRAFT_ORDERS_SCOPE = "read_draft_orders"
+
 #: What reading a reference field's entries by its definition needs. An app
 #: without it is told the definition doesn't exist, not refused.
 DEFINITIONS_SCOPE = "read_metaobject_definitions"
@@ -122,6 +157,32 @@ TOPICS = (
     "PRODUCTS_DELETE",
     "INVENTORY_LEVELS_UPDATE",
 )
+
+#: Those Hoard subscribes to where the store granted :data:`RETURNS_SCOPE`: a
+#: return processed, and one closed once what became of each unit is decided.
+#: Shopify doesn't say either moves the order's ``updatedAt``, which the
+#: reconcile reads orders by. Each delivery names the return's order.
+RETURN_TOPICS = ("RETURNS_PROCESS", "RETURNS_CLOSE")
+
+#: Those Hoard subscribes to where the store granted a permission in
+#: :data:`FULFILLMENT_ORDER_SCOPES`: a part of an order still to send moved to
+#: another location, routed when the order was placed, or given another day.
+#: Shopify doesn't say that any of these moves the order's ``updatedAt``.
+#: Each names the part.
+PART_TOPICS = (
+    "FULFILLMENT_ORDERS_MOVED",
+    "FULFILLMENT_ORDERS_ORDER_ROUTING_COMPLETE",
+    "FULFILLMENT_ORDERS_RESCHEDULED",
+)
+
+#: Those Hoard subscribes to where the store granted :data:`DRAFT_ORDERS_SCOPE`.
+DRAFT_TOPICS = ("DRAFT_ORDERS_CREATE", "DRAFT_ORDERS_UPDATE", "DRAFT_ORDERS_DELETE")
+
+#: Where a part's delivery names it: one moved is named as it was.
+_PART_KEYS = ("fulfillment_order", "original_fulfillment_order")
+
+#: What the store calls an order made from a draft order.
+DRAFT_SOURCE = "shopify_draft_order"
 
 #: The webhook topics whose body is the order whole.
 ORDER_BODY_TOPICS = frozenset({"orders/create", "orders/updated", "orders/cancelled"})
@@ -164,8 +225,11 @@ _FULFILLABLE = frozenset({"OPEN", "IN_PROGRESS"})
 _WEBHOOK_RECORDS = {
     "orders": ("Order", "id", NudgeTopic.ORDER),
     "refunds": ("Order", "order_id", NudgeTopic.ORDER),
+    "returns": ("Order", "order_id", NudgeTopic.ORDER),
     "products": ("Product", "id", NudgeTopic.PRODUCT),
     "inventory_levels": ("InventoryItem", "inventory_item_id", NudgeTopic.INVENTORY),
+    "fulfillment_orders": ("FulfillmentOrder", "id", NudgeTopic.ORDER_PART),
+    "draft_orders": ("DraftOrder", "id", NudgeTopic.DRAFT),
 }
 
 
@@ -227,7 +291,9 @@ class ShopifyConnector:
 
     async def subscribe(self, address: str) -> None:
         held = {subscription.get("topic") for subscription in await self._subscriptions(address)}
-        for topic in TOPICS:
+        returns = _covers(await self.client.granted(), RETURNS_SCOPE)
+        granted = await self._granted_topics()
+        for topic in (*TOPICS, *(RETURN_TOPICS if returns else ()), *granted):
             if topic in held:
                 continue
             data = await self.client.query(
@@ -240,6 +306,17 @@ class ShopifyConnector:
                     ConnectError.STORE_SUBSCRIPTION_REFUSED, f"{topic}: {refused.detail}"
                 ) from None
 
+    async def _granted_topics(self) -> list[str]:
+        """Those of :data:`PART_TOPICS` and :data:`DRAFT_TOPICS` whose
+        permission the store granted."""
+        granted = await self.client.granted()
+        found: list[str] = []
+        if any(_covers(granted, scope) for scope in FULFILLMENT_ORDER_SCOPES):
+            found += PART_TOPICS
+        if _covers(granted, DRAFT_ORDERS_SCOPE):
+            found += DRAFT_TOPICS
+        return found
+
     async def unsubscribe(self, address: str) -> None:
         for subscription in await self._subscriptions(address):
             data = await self.client.query(queries.WEBHOOK_DELETE, {"id": subscription["id"]})
@@ -248,7 +325,7 @@ class ShopifyConnector:
     # Products.
 
     async def products(self, since: datetime | None = None) -> AsyncIterator[StoreProduct]:
-        search = None if since is None else f"updated_at:>'{_moment(since)}'"
+        search = None if since is None else f"updated_at:>='{_moment(since)}'"
         after: str | None = None
         while True:
             data = await self.client.query(queries.PRODUCTS, {"query": search, "after": after})
@@ -407,6 +484,41 @@ class ShopifyConnector:
             )
         return found
 
+    async def levels(
+        self, location_ids: Sequence[str], since: datetime | None = None
+    ) -> list[StoreLevel]:
+        search = None if since is None else f"updated_at:>='{_moment(since)}'"
+        found = []
+        for location_id in location_ids:
+            nodes = await self._pages(
+                queries.LEVELS,
+                {"location": location_id, "query": search},
+                ("location", "inventoryLevels"),
+            )
+            for node in nodes:
+                item_id = _id(node.get("item"))
+                available = next(
+                    (
+                        quantity.get("quantity")
+                        for quantity in node.get("quantities") or []
+                        if quantity.get("name") == "available"
+                    ),
+                    None,
+                )
+                if item_id is None or not isinstance(available, int):
+                    continue
+                found.append(
+                    StoreLevel(
+                        inventory_item_id=item_id,
+                        location_id=location_id,
+                        available=available,
+                        active=node.get("isActive") is not False,
+                        tracked=(node.get("item") or {}).get("tracked") is not False,
+                        updated_at=_datetime(node.get("updatedAt")),
+                    )
+                )
+        return found
+
     async def push_available(self, sets: Sequence[StockSet]) -> list[PushResult]:
         return [await self._push(stock_set) for stock_set in sets]
 
@@ -442,6 +554,12 @@ class ShopifyConnector:
         if any(error.get("code") == "CHANGE_FROM_QUANTITY_STALE" for error in errors):
             held = await self._available(stock_set.inventory_item_id, stock_set.location_id)
             return PushResult(key, False, store_quantity=held)
+        never = next((error for error in errors if error.get("code") in NEVER_SET), None)
+        if never is not None:
+            # A code Hoard has words for, with what the store said of it.
+            return PushResult(
+                key, False, error=f"{never['code']}: {never.get('message')}", final=True
+            )
         return PushResult(
             key, False, error="; ".join(str(error.get("message")) for error in errors)
         )
@@ -459,7 +577,7 @@ class ShopifyConnector:
     # Orders.
 
     async def orders(self, since: datetime | None = None) -> AsyncIterator[StoreOrder]:
-        search = None if since is None else f"updated_at:>'{_moment(since)}'"
+        search = None if since is None else f"updated_at:>='{_moment(since)}'"
         after: str | None = None
         while True:
             data = await self.client.query(queries.ORDER_IDS, {"query": search, "after": after})
@@ -479,33 +597,89 @@ class ShopifyConnector:
         lines = await self._rest(
             node.get("lineItems"), queries.LINES_PAGE, {"id": order_id}, ("order", "lineItems")
         )
+        parts_read_at = datetime.now(UTC)
         fulfillments = [*await self._fulfillments(order_id), *await self._due(order_id)]
-        return _store_order(node, lines, fulfillments, await self._refunded(order_id, lines))
+        # Only what was sent can come back.
+        sent = any(fulfillment.shipped_at is not None for fulfillment in fulfillments)
+        return _store_order(
+            node,
+            lines,
+            fulfillments,
+            await self._refunds(node, lines),
+            schedule_read=True,
+            parts_read_at=parts_read_at,
+            returns=await self._returns(order_id) if sent else (),
+        )
 
-    async def _refunded(
-        self, order_id: str, lines: Sequence[Mapping[str, Any]]
-    ) -> dict[str, Decimal]:
-        """How many of each of the order's lines were refunded, by line id:
-        read only where a line sells fewer than were ordered."""
-        if not any(
+    async def _refunds(
+        self, node: Mapping[str, Any], lines: Sequence[Mapping[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Every line of the order's refunds, each naming its refund
+        (``refund``): read only where a line sells fewer than were ordered,
+        or the store has refunded some of it."""
+        if _money(node.get("totalRefundedSet")) <= 0 and not any(
             _count(line.get("currentQuantity")) < _count(line.get("quantity")) for line in lines
         ):
-            return {}
+            return []
+        order_id = str(node["id"])
         data = await self.client.query(queries.REFUNDS, {"id": order_id})
         items: list[dict[str, Any]] = []
         for refund in (data.get("order") or {}).get("refunds") or []:
-            items += await self._rest(
-                refund.get("refundLineItems"),
-                queries.REFUND_LINES_PAGE,
-                {"id": refund["id"]},
-                ("refund", "refundLineItems"),
+            items += [
+                {**item, "refund": str(refund["id"])}
+                for item in await self._rest(
+                    refund.get("refundLineItems"),
+                    queries.REFUND_LINES_PAGE,
+                    {"id": refund["id"]},
+                    ("refund", "refundLineItems"),
+                )
+            ]
+        return items
+
+    async def _returns(self, order_id: str) -> list[dict[str, Any]]:
+        """The order's returns, where the store granted :data:`RETURNS_SCOPE`:
+        each with the ids of the refunds made through it (``refunds``), and
+        each line of its reverse fulfillment orders, with what became of the
+        units sent back (``lines``); none without the permission."""
+        if not _covers(await self.client.granted(), RETURNS_SCOPE):
+            return []
+        found = []
+        for node in await self._pages(queries.RETURNS, {"id": order_id}, ("order", "returns")):
+            refunds = await self._rest(
+                node.get("refunds"),
+                queries.RETURN_REFUNDS_PAGE,
+                {"id": node["id"]},
+                ("return", "refunds"),
             )
-        return _quantities(items, "quantity")
+            lines: list[dict[str, Any]] = []
+            for reverse in await self._rest(
+                node.get("reverseFulfillmentOrders"),
+                queries.REVERSE_FULFILLMENT_ORDERS_PAGE,
+                {"id": node["id"]},
+                ("return", "reverseFulfillmentOrders"),
+            ):
+                lines += await self._rest(
+                    reverse.get("lineItems"),
+                    queries.REVERSE_FULFILLMENT_ORDER_LINES_PAGE,
+                    {"id": reverse["id"]},
+                    ("reverseFulfillmentOrder", "lineItems"),
+                )
+            found.append({"refunds": [str(refund["id"]) for refund in refunds], "lines": lines})
+        return found
 
     async def _fulfillments(self, order_id: str) -> list[StoreFulfillment]:
         data = await self.client.query(queries.FULFILLMENTS, {"id": order_id})
+        nodes = list((data.get("order") or {}).get("fulfillments") or [])
+        if len(nodes) >= queries.FULFILLMENTS_AT_ONCE:
+            read = {node.get("id") for node in nodes}
+            listed = await self.client.query(queries.FULFILLMENT_IDS, {"id": order_id})
+            for listed_node in (listed.get("order") or {}).get("fulfillments") or []:
+                if listed_node.get("id") not in read:
+                    found = await self.client.query(queries.FULFILLMENT, {"id": listed_node["id"]})
+                    if found.get("fulfillment"):
+                        nodes.append(found["fulfillment"])
         made = []
-        for node in (data.get("order") or {}).get("fulfillments") or []:
+        for node in nodes:
             if node.get("status") not in ("SUCCESS", "CANCELLED"):
                 continue
             items = await self._rest(
@@ -535,9 +709,11 @@ class ShopifyConnector:
         granted = await self.client.granted()
         if not any(_covers(granted, scope) for scope in FULFILLMENT_ORDER_SCOPES):
             return []
-        data = await self.client.query(queries.FULFILLMENT_ORDERS, {"id": order_id})
+        nodes = await self._pages(
+            queries.FULFILLMENT_ORDERS, {"id": order_id}, ("order", "fulfillmentOrders")
+        )
         found = []
-        for node in ((data.get("order") or {}).get("fulfillmentOrders") or {}).get("nodes") or []:
+        for node in nodes:
             lines = await self._rest(
                 node.get("lineItems"),
                 queries.FULFILLMENT_ORDER_LINES_PAGE,
@@ -560,7 +736,9 @@ class ShopifyConnector:
             }
             if not lines:
                 continue
-            fulfill_at = _datetime(node.get("fulfillAt"))
+            # Only a scheduled one waits for its day: one opened early is due now.
+            scheduled = node.get("status") == "SCHEDULED"
+            fulfill_at = _datetime(node.get("fulfillAt")) if scheduled else None
             due.append(
                 StoreFulfillment(
                     id=str(node["id"]),
@@ -607,6 +785,61 @@ class ShopifyConnector:
         user_errors(payload)
         return str((payload.get("fulfillment") or {})["id"])
 
+    async def order_of(self, part_id: str) -> str | None:
+        data = await self.client.query(queries.FULFILLMENT_ORDER_ORDER, {"id": part_id})
+        return _id((data.get("fulfillmentOrder") or {}).get("order"))
+
+    # Draft orders.
+
+    async def draft_orders(self, since: datetime | None = None) -> AsyncIterator[StoreDraft]:
+        if not _covers(await self.client.granted(), DRAFT_ORDERS_SCOPE):
+            return
+        search = (
+            "status:open OR status:invoice_sent"
+            if since is None
+            else f"updated_at:>='{_moment(since)}'"
+        )
+        after: str | None = None
+        while True:
+            data = await self.client.query(queries.DRAFTS, {"query": search, "after": after})
+            page = data.get("draftOrders") or {}
+            for node in page.get("nodes") or []:
+                yield await self._draft(node)
+            after = _next(page)
+            if after is None:
+                return
+
+    async def draft_order(self, draft_id: str) -> StoreDraft | None:
+        if not _covers(await self.client.granted(), DRAFT_ORDERS_SCOPE):
+            return None
+        node = (await self.client.query(queries.DRAFT, {"id": draft_id})).get("draftOrder")
+        return None if node is None else await self._draft(node)
+
+    async def _draft(self, node: Mapping[str, Any]) -> StoreDraft:
+        """A draft order, its lines read on past the first page only where
+        it reserves stock."""
+        lines = (
+            await self._rest(
+                node.get("lineItems"),
+                queries.DRAFT_LINES_PAGE,
+                {"id": node["id"]},
+                ("draftOrder", "lineItems"),
+            )
+            if node.get("reserveInventoryUntil")
+            else []
+        )
+        return _store_draft(node, lines)
+
+    async def completed_drafts(self, draft_ids: Sequence[str]) -> dict[str, str]:
+        found: dict[str, str] = {}
+        for chunk in _chunks(list(draft_ids)):
+            data = await self.client.query(queries.DRAFTS_MADE, {"ids": list(chunk)})
+            for node in data.get("nodes") or []:
+                order_id = _id(node.get("order")) if isinstance(node, dict) else None
+                if order_id is not None and node.get("status") == "COMPLETED":
+                    found[str(node["id"])] = order_id
+        return found
+
     # Webhooks and the history import.
 
     def parse_webhook(self, headers: Mapping[str, str], body: str) -> Nudge | None:
@@ -621,9 +854,19 @@ class ShopifyConnector:
             return None
         if not isinstance(payload, dict):
             return None
+        if nudge_topic is NudgeTopic.ORDER_PART:
+            payload = next(
+                (payload[key] for key in _PART_KEYS if isinstance(payload.get(key), dict)), {}
+            )
         external_id = (
             _gid(kind, payload.get("admin_graphql_api_id")) if field == "id" else None
         ) or _gid(kind, payload.get(field))
+        # Some of a return's deliveries nest its order rather than number it.
+        nested = payload.get("order")
+        if external_id is None and kind == "Order" and isinstance(nested, dict):
+            external_id = _gid(kind, nested.get("admin_graphql_api_id")) or _gid(
+                kind, nested.get("id")
+            )
         if external_id is None:
             return None
         return Nudge(nudge_topic, external_id, payload if topic in ORDER_BODY_TOPICS else None)
@@ -637,7 +880,8 @@ class ShopifyConnector:
         orders, lines = await self._nested(queries.bulk_orders(search))
         for order_id, node in orders.items():
             rows = lines.get(order_id, [])
-            yield _store_order(node, rows, [], await self._refunded(order_id, rows))
+            # The bulk query reads no fulfillments.
+            yield _store_order(node, rows, None, await self._refunds(node, rows))
 
     async def import_products(self) -> AsyncIterator[StoreProduct]:
         products, children = await self._nested(queries.bulk_products())
@@ -967,6 +1211,7 @@ def _store_product(node: Mapping[str, Any], variants: Sequence[Mapping[str, Any]
                     for option in variant.get("selectedOptions") or []
                 },
                 inventory_item_id=_id(variant.get("inventoryItem")),
+                tracked=_tracked(variant.get("inventoryItem")),
             )
             for variant in variants
         ],
@@ -1036,13 +1281,120 @@ def _variant_input(product: StoreProduct, variant: StoreVariant) -> dict[str, An
     return fields
 
 
+def _tracked(item: object) -> bool | None:
+    """Whether the store counts an inventory item's stock, where it said."""
+    tracked = item.get("tracked") if isinstance(item, dict) else None
+    return tracked if isinstance(tracked, bool) else None
+
+
+#: The words of an order's tags that subscription apps making their own
+#: orders mark a later delivery's with, matched whole, ignoring case.
+#: The tags subscription apps put on the free order they make for each
+#: delivery of a plan paid for up front, compared whole and in any case, so
+#: that a merchant's own tag merely holding such a word marks nothing.
+_DELIVERY_TAGS = frozenset(
+    {"subscription recurring order", "subscriptions recurring order", "subscriptions prepaid order"}
+)
+
+
+def _prepaid_delivery(subtotal: object, tags: object, on_plan: bool) -> bool:
+    """Whether an order looks like one delivery of a subscription paid for on
+    an earlier order: what its goods came to after discounts, ``subtotal`` in
+    either shape, is nothing, and the store marks it a subscription's, with a
+    line on a selling plan (``on_plan``), as every order made from a
+    subscription has, or a tag subscription apps put on such an order
+    (:data:`_DELIVERY_TAGS`). An order
+    whose subtotal wasn't given is taken as charged; a free order marked by
+    neither, such as a replacement or a gift, is an ordinary order."""
+    money = (
+        (subtotal.get("shopMoney") or subtotal.get("shop_money"))
+        if isinstance(subtotal, dict)
+        else None
+    )
+    amount = _decimal(money.get("amount") if isinstance(money, dict) else None)
+    if amount is None or amount > 0:
+        return False
+    named = tags.split(",") if isinstance(tags, str) else tags if isinstance(tags, list) else []
+    return on_plan or any(str(tag).strip().lower() in _DELIVERY_TAGS for tag in named)
+
+
+def _sent_lines(fulfillments: Iterable[StoreFulfillment]) -> dict[str, Decimal]:
+    """How many of each line the fulfillments sent and did not cancel."""
+    sent: dict[str, Decimal] = defaultdict(Decimal)
+    for fulfillment in fulfillments:
+        if fulfillment.shipped_at is not None and not fulfillment.cancelled:
+            for line_id, quantity in fulfillment.lines.items():
+                sent[line_id] += quantity
+    return sent
+
+
+def _refunded_sent(
+    refunded: Mapping[str, Decimal], sent: Decimal | None, counted: Decimal | None
+) -> Decimal:
+    """How many of a line's refunded units the store had sent already, given
+    ``refunded`` by each refund line's restock type, and, where each was
+    read, how many of the line were ``sent`` and the store's ``counted``
+    units taken off the line that it had not marked as never to be sent. A
+    refund line that took a unit back into stock (``RETURN``) refunded a sent
+    one, and one that cancelled it (``CANCEL``) an unsent one; one that
+    restocked nothing may be either, so the store's count settles it, between
+    those bounds. Without that count, all those it may be are taken as sent,
+    which keeps their stock committed rather than letting the store sell it
+    twice."""
+    most = sum(refunded.values(), Decimal(0)) - refunded.get("CANCEL", 0)
+    most = max(most if sent is None else min(sent, most), 0)
+    least = min(refunded.get("RETURN", Decimal(0)), most)
+    if counted is None:
+        return Decimal(most)
+    return Decimal(max(least, min(counted, most)))
+
+
 def _store_order(
     node: Mapping[str, Any],
     lines: Sequence[Mapping[str, Any]],
-    fulfillments: Sequence[StoreFulfillment],
-    refunded: Mapping[str, Decimal],
+    fulfillments: Sequence[StoreFulfillment] | None,
+    refunds: Sequence[Mapping[str, Any]],
+    *,
+    schedule_read: bool = False,
+    parts_read_at: datetime | None = None,
+    returns: Sequence[Mapping[str, Any]] = (),
 ) -> StoreOrder:
     customer = _id(node.get("customer"))
+    refunded = _quantities(refunds, "quantity")
+    by_restock: dict[str, dict[str, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+    for item in refunds:
+        line_id = _id(item.get("lineItem"))
+        if line_id is not None:
+            by_restock[line_id][str(item.get("restockType"))] += _count(item.get("quantity"))
+    sent = None if fulfillments is None else _sent_lines(fulfillments)
+    # Shopify restocks what comes back through a return by the return's
+    # dispositions alone: a refund made through a return takes no restock,
+    # yet its lines may still say RETURN, even for units not restocked. So
+    # the restocks of the refunds made through the returns read are left
+    # out, and no unit is counted twice.
+    through_returns = {str(refund) for found in returns for refund in found.get("refunds") or []}
+    restocked = _restocks(
+        (_id(item.get("lineItem")), _id(item.get("location")), item.get("quantity"))
+        for item in refunds
+        if item.get("restockType") == "RETURN" and item.get("refund") not in through_returns
+    )
+    dispositions = [
+        (_id((item.get("fulfillmentLineItem") or {}).get("lineItem")), disposition)
+        for found in returns
+        for item in found.get("lines") or []
+        for disposition in item.get("dispositions") or []
+    ]
+    returned = _restocks(
+        (line_id, _id(disposition.get("location")), disposition.get("quantity"))
+        for line_id, disposition in dispositions
+        if disposition.get("type") == "RESTOCKED"
+    )
+    # A unit missing never came back, and one still to process waits for its
+    # fate to be decided: neither moves stock.
+    unsellable: dict[str, Decimal] = defaultdict(Decimal)
+    for line_id, disposition in dispositions:
+        if line_id is not None and disposition.get("type") == "NOT_RESTOCKED":
+            unsellable[line_id] += _count(disposition.get("quantity"))
     return StoreOrder(
         id=str(node["id"]),
         number=str(node.get("name") or ""),
@@ -1060,6 +1412,20 @@ def _store_order(
                 selling_plan=(line.get("sellingPlan") or {}).get("sellingPlanId"),
                 current_quantity=Decimal(_count(line.get("currentQuantity"))),
                 refunded_quantity=refunded.get(str(line["id"]), Decimal(0)),
+                refunded_sent=_refunded_sent(
+                    by_restock[str(line["id"])],
+                    None if sent is None else sent.get(str(line["id"]), Decimal(0)),
+                    None
+                    if line.get("nonFulfillableQuantity") is None
+                    else Decimal(
+                        _count(line.get("quantity"))
+                        - _count(line.get("currentQuantity"))
+                        - _count(line.get("nonFulfillableQuantity"))
+                    ),
+                ),
+                restocked=restocked.get(str(line["id"]), {}),
+                returned_restocked=returned.get(str(line["id"]), {}),
+                returned_not_restocked=unsellable.get(str(line["id"]), Decimal(0)),
             )
             for line in lines
         ],
@@ -1074,8 +1440,16 @@ def _store_order(
         # The number at the end of the customer's id.
         customer=None if customer is None else customer.rsplit("/", 1)[-1],
         company=(node.get("purchasingEntity") or {}).get("__typename") == "PurchasingCompany",
-        fulfillments=list(fulfillments),
+        prepaid_delivery=_prepaid_delivery(
+            node.get("subtotalPriceSet"),
+            node.get("tags"),
+            any((line.get("sellingPlan") or {}).get("sellingPlanId") for line in lines),
+        ),
+        fulfillments=list(fulfillments or []),
+        schedule_read=schedule_read,
+        parts_read_at=parts_read_at,
         updated_at=_datetime(node.get("updatedAt")),
+        from_draft=node.get("sourceName") == DRAFT_SOURCE,
     )
 
 
@@ -1090,38 +1464,28 @@ def _webhook_order(body: Mapping[str, Any]) -> StoreOrder | None:
     if order_id is None:
         return None
     refunded_lines: dict[str, Decimal] = defaultdict(Decimal)
+    by_restock: dict[str, dict[str, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+    returned: list[tuple[str | None, str | None, object]] = []
     refunded = Decimal(0)
     for refund in _list(body.get("refunds")):
         for item in _list(refund.get("refund_line_items")):
             line_id = _gid("LineItem", item.get("line_item_id"))
             if line_id is not None:
                 refunded_lines[line_id] += _count(item.get("quantity"))
+                restock = str(item.get("restock_type")).upper()
+                by_restock[line_id][restock] += _count(item.get("quantity"))
+            # A refund made through a return names it, and may say ``return``
+            # of units not restocked, as in ``_store_order``. The body carries
+            # no dispositions, so what its return put back comes in only while
+            # the order can be read.
+            if item.get("restock_type") == "return" and not refund.get("return"):
+                returned.append(
+                    (line_id, _gid("Location", item.get("location_id")), item.get("quantity"))
+                )
         for transaction in _list(refund.get("transactions")):
             if transaction.get("kind") == "refund" and transaction.get("status") == "success":
                 refunded += _decimal(transaction.get("amount")) or Decimal(0)
-    lines = []
-    for item in _list(body.get("line_items")):
-        line_id = _gid("LineItem", item.get("admin_graphql_api_id")) or _gid(
-            "LineItem", item.get("id")
-        )
-        if line_id is None:
-            continue
-        current = item.get("current_quantity")
-        lines.append(
-            StoreLine(
-                id=line_id,
-                title=str(item.get("name") or ""),
-                quantity=Decimal(_count(item.get("quantity"))),
-                price=_decimal(item.get("price")) or Decimal(0),
-                product_id=_gid("Product", item.get("product_id")),
-                variant_id=_gid("ProductVariant", item.get("variant_id")),
-                sku=item.get("sku") or None,
-                bundle_id=_gid("LineItemGroup", item.get("sales_line_item_group_id")),
-                selling_plan=_gid("SellingPlan", item.get("selling_plan_id")),
-                current_quantity=None if current is None else Decimal(_count(current)),
-                refunded_quantity=refunded_lines.get(line_id, Decimal(0)),
-            )
-        )
+    restocked = _restocks(returned)
     fulfillments = []
     for sent in _list(body.get("fulfillments")):
         fulfillment_id = _gid("Fulfillment", sent.get("admin_graphql_api_id")) or _gid(
@@ -1148,6 +1512,35 @@ def _webhook_order(body: Mapping[str, Any]) -> StoreOrder | None:
                 tracking_url=sent.get("tracking_url") or None,
             )
         )
+    sent_of = _sent_lines(fulfillments)
+    lines = []
+    for item in _list(body.get("line_items")):
+        line_id = _gid("LineItem", item.get("admin_graphql_api_id")) or _gid(
+            "LineItem", item.get("id")
+        )
+        if line_id is None:
+            continue
+        current = item.get("current_quantity")
+        lines.append(
+            StoreLine(
+                id=line_id,
+                title=str(item.get("name") or ""),
+                quantity=Decimal(_count(item.get("quantity"))),
+                price=_decimal(item.get("price")) or Decimal(0),
+                product_id=_gid("Product", item.get("product_id")),
+                variant_id=_gid("ProductVariant", item.get("variant_id")),
+                sku=item.get("sku") or None,
+                bundle_id=_gid("LineItemGroup", item.get("sales_line_item_group_id")),
+                selling_plan=_gid("SellingPlan", item.get("selling_plan_id")),
+                current_quantity=None if current is None else Decimal(_count(current)),
+                refunded_quantity=refunded_lines.get(line_id, Decimal(0)),
+                # The body carries no count of units never to be sent.
+                refunded_sent=_refunded_sent(
+                    by_restock[line_id], sent_of.get(line_id, Decimal(0)), None
+                ),
+                restocked=restocked.get(line_id, {}),
+            )
+        )
     customer = body.get("customer")
     # Of the customer, only their number.
     number = customer.get("id") if isinstance(customer, dict) else None
@@ -1167,8 +1560,51 @@ def _webhook_order(body: Mapping[str, Any]) -> StoreOrder | None:
         customer=str(number) if _count(number) else None,
         # The REST order's purchasing company: null when none bought it.
         company=isinstance(body.get("company"), dict),
+        prepaid_delivery=_prepaid_delivery(
+            body.get("subtotal_price_set"),
+            body.get("tags"),
+            any(line.selling_plan for line in lines),
+        ),
         fulfillments=fulfillments,
         updated_at=_datetime(body.get("updated_at")),
+        from_draft=body.get("source_name") == DRAFT_SOURCE,
+    )
+
+
+def _restocks(
+    returned: Iterable[tuple[str | None, str | None, object]],
+) -> dict[str, dict[str, Decimal]]:
+    """How many of each order line went back into stock at each of the
+    store's locations, from each restock's line, location and quantity. A
+    restock naming no location went back nowhere Hoard can tell."""
+    totals: dict[str, dict[str, Decimal]] = {}
+    for line_id, location_id, quantity in returned:
+        if line_id is not None and location_id is not None and _count(quantity) > 0:
+            at = totals.setdefault(line_id, {})
+            at[location_id] = at.get(location_id, Decimal(0)) + _count(quantity)
+    return totals
+
+
+def _store_draft(node: Mapping[str, Any], lines: Sequence[Mapping[str, Any]]) -> StoreDraft:
+    return StoreDraft(
+        id=str(node["id"]),
+        lines=[
+            StoreLine(
+                id=str(line["id"]),
+                title=str(line.get("name") or ""),
+                quantity=Decimal(_count(line.get("quantity"))),
+                # A draft sells nothing yet.
+                price=Decimal(0),
+                product_id=_id(line.get("product")),
+                variant_id=_id(line.get("variant")),
+                sku=line.get("sku") or None,
+            )
+            for line in lines
+        ],
+        reserved_until=_datetime(node.get("reserveInventoryUntil")),
+        open=node.get("status") != "COMPLETED",
+        order_id=_id(node.get("order")),
+        updated_at=_datetime(node.get("updatedAt")),
     )
 
 

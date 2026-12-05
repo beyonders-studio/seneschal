@@ -6,11 +6,12 @@ ids mapped, cleared or skipped, and a restore tried again writing nothing twice.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from io import BytesIO
 from typing import Any
 
 from fastapi import FastAPI
 from sqlalchemy import text, update
-from sqlmodel import col
+from sqlmodel import col, select
 
 from hoard import backups
 from hoard.app import JOB_HANDLERS
@@ -19,6 +20,7 @@ from hoard.records import (
     DocumentLink,
     Layout,
     LayoutView,
+    OrderLine,
     ProductionRun,
     PropertyDefinition,
     PropertyType,
@@ -30,6 +32,7 @@ from hoard.records import (
 from seneschal_core import jobs, organizations
 from seneschal_core.db import Database, WriteSession, create_async_engine
 from seneschal_core.jobs import Job, JobState
+from seneschal_core.parts import IdMap, Restoring
 from seneschal_core.testing import AppDatabase, InitiativeStandIn
 
 
@@ -348,3 +351,33 @@ async def test_an_initiatives_part_holds_what_was_made_from_it_and_what_that_nee
         "SELECT m.name, l.purchase_line_id, l.balance FROM lots l "
         "JOIN materials m ON m.id = l.item_id",
     ) == [("Flour", None, 0)]
+
+
+async def test_a_line_naming_a_later_line_names_it_once_both_are_written(
+    community_ref, serving_database, db: WriteSession, product, sell
+):
+    tea = await product("Tea")
+    # A delivery copied in before the plan it delivers part of.
+    delivery, plan = await sell((tea.id, "1", "0")), await sell((tea.id, "3", "4"))
+    lines = {}
+    for order in (delivery, plan):
+        found = await db.exec(select(OrderLine).where(OrderLine.order_id == order.id))
+        lines[order.id] = found.one()
+    lines[delivery.id].delivers_line_id = lines[plan.id].id
+    await db.commit()
+    part = BytesIO()
+    await backups.dump(db, None, part)
+
+    copy = await _organization(serving_database, f"{community_ref}-copy")
+    async with serving_database.write_session(copy, actor=None) as there:
+        # Each order's customer comes across.
+        restoring = Restoring(initiative_id=None, ids=IdMap({}, {}, {"contact": {1: 10}}))
+        assert await backups.restore(there, BytesIO(part.getvalue()), restoring) == {}
+        await there.commit()
+
+    assert await _rows(
+        serving_database,
+        copy,
+        "SELECT d.quantity, p.quantity FROM order_lines d "
+        "JOIN order_lines p ON p.id = d.delivers_line_id",
+    ) == [(1, 3)]

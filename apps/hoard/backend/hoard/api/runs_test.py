@@ -17,6 +17,7 @@ from hoard.records import (
     Lot,
     Material,
     OrderLine,
+    OrderLineDelivery,
     OrganizationSettings,
     Product,
     Recipe,
@@ -357,6 +358,22 @@ async def test_a_run_shows_its_notes_labour_items_and_the_orders_it_shipped_to(
         for row in read["shipped"]
     ] == [(alone.code, "C-77", "3.000000", "15.000000"), (boxed.code, None, "2.000000", None)]
     assert read["shipped"][0]["shipped_on"] == "2026-11-05"
+
+    # A run made for a later delivery of a line names the line's order too.
+    sold.production_run_id = None
+    db.add(
+        OrderLineDelivery(
+            organization_id=db.organization_id,
+            order_line_id=sold.id,
+            external_id="gid://shopify/FulfillmentOrder/2",
+            due_on=date(2026, 12, 1),
+            quantity=Decimal(1),
+            production_run_id=run_id,
+        )
+    )
+    await db.commit()
+    later = (await client.get(f"{RUNS}/{run_id}")).json()
+    assert later["made_for"] == {"id": alone.id, "code": alone.code}
 
     await sign_in(client)
     unseen = (await client.get(f"{RUNS}/{run_id}")).json()

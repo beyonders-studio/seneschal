@@ -427,7 +427,7 @@ async def transfer(
     moved = Transfer(organization_id=db.organization_id)
     db.add(moved)
     await db.flush()
-    into = None if lot is None else await _lot_at(db, lot, to_location_id)
+    into = None if lot is None else await lot_at(db, lot, to_location_id)
     for location_id, change, at in (
         (from_location_id, -quantity, lot),
         (to_location_id, quantity, into),
@@ -451,7 +451,7 @@ async def transfer(
     return moved
 
 
-async def _lot_at(db: WriteSession, lot: Lot, location_id: int) -> Lot:
+async def lot_at(db: WriteSession, lot: Lot, location_id: int) -> Lot:
     """``lot``'s lot at another location: the one an earlier transfer moved
     it into or brought it from, or a copy of it made now, with its
     properties and documents."""

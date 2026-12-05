@@ -396,7 +396,7 @@ async def test_a_mapped_property_is_written_through_and_read_back(
     # A change made in the store comes back through the reconcile.
     shop.field_store["p-chai"]["custom.origin"] = "Nilgiri"
     del shop.field_store["p-chai"]["custom.caffeine"]
-    await sync.reconcile(plugin, db.organization_id, synced, shop, None)
+    await sync.reconcile(plugin, db.organization_id, synced, shop)
 
     held = await _properties(db)
     assert held[("Chai", "Origin")] == "Nilgiri"

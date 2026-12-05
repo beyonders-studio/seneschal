@@ -30,8 +30,10 @@ from hoard.channels import (
     NudgeTopic,
     PushResult,
     StockSet,
+    StoreDraft,
     StoreField,
     StoreFulfillment,
+    StoreLevel,
     StoreOrder,
     StoreProduct,
     StoreStock,
@@ -63,9 +65,23 @@ class FakeConnector:
     shop_locations: dict[str, str] = field(default_factory=lambda: {"loc-1": "Shop"})
     #: What is available, by inventory item (else variant, else product) and location.
     stock: dict[tuple[str, str | None], int] = field(default_factory=dict)
+    #: Inventory items whose stock the store works out itself, refusing any set.
+    computed: set[str] = field(default_factory=set)
+    #: When what is available last changed, by inventory item and location;
+    #: one without a moment counts as changed at any.
+    stock_changed: dict[tuple[str, str | None], datetime] = field(default_factory=dict)
+    #: The levels the store keeps but doesn't stock, by inventory item and location.
+    inactive: set[tuple[str, str]] = field(default_factory=set)
+    #: Inventory items whose stock the store doesn't count.
+    untracked: set[str] = field(default_factory=set)
+    #: Each read of levels: the locations asked for, and since when.
+    level_reads: list[tuple[list[str], datetime | None]] = field(default_factory=list)
     #: What one of each inventory item cost, where the store keeps it.
     unit_costs: dict[str, Decimal] = field(default_factory=dict)
     shop_orders: dict[str, StoreOrder] = field(default_factory=dict)
+    #: The order each part still to send belongs to, by the part's id.
+    part_orders: dict[str, str] = field(default_factory=dict)
+    shop_drafts: dict[str, StoreDraft] = field(default_factory=dict)
     #: What :meth:`import_history` reads.
     history: list[StoreOrder] = field(default_factory=list)
     #: Each push asked for, and each fulfillment pushed with its order's id.
@@ -143,6 +159,32 @@ class FakeConnector:
             for item in sorted(set(available) | set(self.unit_costs))
         ]
 
+    async def levels(
+        self, location_ids: Sequence[str], since: datetime | None = None
+    ) -> list[StoreLevel]:
+        self._checked()
+        self.level_reads.append((list(location_ids), since))
+        found = []
+        for (item, location), quantity in self.stock.items():
+            changed = self.stock_changed.get((item, location))
+            if (
+                location is None
+                or location not in location_ids
+                or (since is not None and changed is not None and changed < since)
+            ):
+                continue
+            found.append(
+                StoreLevel(
+                    item,
+                    location,
+                    quantity,
+                    active=(item, location) not in self.inactive,
+                    tracked=item not in self.untracked,
+                    updated_at=changed,
+                )
+            )
+        return found
+
     async def push_available(self, sets: Sequence[StockSet]) -> list[PushResult]:
         self._checked()
         results = []
@@ -152,11 +194,22 @@ class FakeConnector:
                 stock_set.inventory_item_id or stock_set.variant_id or stock_set.product_id,
                 stock_set.location_id,
             )
+            if key[0] in self.computed:
+                results.append(
+                    PushResult(
+                        stock_set.idempotency_key,
+                        False,
+                        error="NON_MUTABLE_INVENTORY_ITEM: computed",
+                        final=True,
+                    )
+                )
+                continue
             held = self.stock.get(key, 0)
             if stock_set.compare_quantity is not None and stock_set.compare_quantity != held:
                 results.append(PushResult(stock_set.idempotency_key, False, store_quantity=held))
                 continue
             self.stock[key] = stock_set.quantity
+            self.stock_changed[key] = datetime.now(UTC)
             results.append(PushResult(stock_set.idempotency_key, True))
         return results
 
@@ -175,6 +228,27 @@ class FakeConnector:
         made = replace(fulfillment, id=f"fulfillment-{len(self.fulfillments) + 1}")
         self.fulfillments.append((order_id, made))
         return str(made.id)
+
+    async def order_of(self, part_id: str) -> str | None:
+        self._checked()
+        return self.part_orders.get(part_id)
+
+    async def draft_orders(self, since: datetime | None = None) -> AsyncIterator[StoreDraft]:
+        self._checked()
+        for draft in list(self.shop_drafts.values()):
+            if since is None and not draft.open:
+                continue
+            if since is None or draft.updated_at is None or draft.updated_at > since:
+                yield draft
+
+    async def draft_order(self, draft_id: str) -> StoreDraft | None:
+        self._checked()
+        return self.shop_drafts.get(draft_id)
+
+    async def completed_drafts(self, draft_ids: Sequence[str]) -> dict[str, str]:
+        self._checked()
+        drafts = [self.shop_drafts.get(draft_id) for draft_id in draft_ids]
+        return {draft.id: draft.order_id for draft in drafts if draft and draft.order_id}
 
     def order_webhook(self, order: StoreOrder) -> tuple[dict[str, str], str]:
         """The headers and body of the webhook the store sends about

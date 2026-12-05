@@ -42,7 +42,7 @@ mutation HoardWebhookDelete($id: ID!) {
 
 # Products.
 
-VARIANT_FIELDS = "id title sku price selectedOptions { name value } inventoryItem { id }"
+VARIANT_FIELDS = "id title sku price selectedOptions { name value } inventoryItem { id tracked }"
 
 #: What a product is, besides its variants, images and sales channels.
 PRODUCT_OWN_FIELDS = (
@@ -232,21 +232,40 @@ query HoardAvailable($item: ID!, $location: ID!) {
 }
 """
 
+# The store moves a level's updatedAt when its available moves, so a search
+# on it finds what changed. Inactive levels are read too: a set to a location
+# that doesn't stock the item makes one, and nothing sells from it.
+LEVELS = f"""
+query HoardLevels($location: ID!, $query: String, $after: String) {{
+  location(id: $location) {{
+    inventoryLevels(first: 100, after: $after, query: $query, includeInactive: true) {{
+      nodes {{
+        isActive updatedAt
+        item {{ id tracked }}
+        quantities(names: ["available"]) {{ name quantity }}
+      }}
+      {PAGE_INFO}
+    }}
+  }}
+}}
+"""
+
 # Orders.
 
 # Of the customer, only their id; of the buyer, only whether it is a company.
 ORDER_FIELDS = """
-id name processedAt updatedAt cancelledAt fullyPaid displayFulfillmentStatus currencyCode
+id name processedAt updatedAt cancelledAt fullyPaid displayFulfillmentStatus currencyCode sourceName
 totalShippingPriceSet { shopMoney { amount } }
 totalTaxSet { shopMoney { amount } }
 totalDiscountsSet { shopMoney { amount } }
 totalRefundedSet { shopMoney { amount } }
 customer { id }
 purchasingEntity { __typename }
+tags subtotalPriceSet { shopMoney { amount } }
 """
 
 LINE_FIELDS = """
-id name sku quantity currentQuantity
+id name sku quantity currentQuantity nonFulfillableQuantity
 originalUnitPriceSet { shopMoney { amount } }
 product { id }
 variant { id }
@@ -280,7 +299,8 @@ query HoardLinesPage($id: ID!, $after: String) {{
 }}
 """
 
-REFUND_LINE_FIELDS = "quantity lineItem { id }"
+# Its restock: of a line sent, ``RETURN`` at the location it went back into.
+REFUND_LINE_FIELDS = "quantity restockType location { id } lineItem { id }"
 
 REFUNDS = f"""
 query HoardRefunds($id: ID!) {{
@@ -301,19 +321,87 @@ query HoardRefundLinesPage($id: ID!, $after: String) {{
 }}
 """
 
-FULFILLMENT_LINE_FIELDS = "quantity lineItem { id }"
+# Returns, which need ``read_returns``: each unit sent back, by the order line
+# it was sent as, and what became of it.
+RETURN_LINE_FIELDS = (
+    "dispositions { type quantity location { id } } fulfillmentLineItem { lineItem { id } }"
+)
 
-FULFILLMENTS = f"""
-query HoardFulfillments($id: ID!) {{
+REVERSE_FULFILLMENT_ORDER_FIELDS = f"""
+id
+lineItems(first: 10) {{ nodes {{ {RETURN_LINE_FIELDS} }} {PAGE_INFO} }}
+"""
+
+#: An order's returns, each with the refunds made through it.
+RETURNS = f"""
+query HoardReturns($id: ID!, $after: String) {{
   order(id: $id) {{
-    fulfillments(first: 8) {{
-      id status createdAt
-      location {{ id }}
-      trackingInfo(first: 1) {{ number company url }}
-      fulfillmentLineItems(first: 50) {{ nodes {{ {FULFILLMENT_LINE_FIELDS} }} {PAGE_INFO} }}
+    returns(first: 5, after: $after) {{
+      nodes {{
+        id
+        refunds(first: 10) {{ nodes {{ id }} {PAGE_INFO} }}
+        reverseFulfillmentOrders(first: 2) {{
+          nodes {{ {REVERSE_FULFILLMENT_ORDER_FIELDS} }}
+          {PAGE_INFO}
+        }}
+      }}
+      {PAGE_INFO}
     }}
   }}
 }}
+"""
+
+RETURN_REFUNDS_PAGE = f"""
+query HoardReturnRefundsPage($id: ID!, $after: String) {{
+  return(id: $id) {{ refunds(first: 100, after: $after) {{ nodes {{ id }} {PAGE_INFO} }} }}
+}}
+"""
+
+REVERSE_FULFILLMENT_ORDERS_PAGE = f"""
+query HoardReverseFulfillmentOrdersPage($id: ID!, $after: String) {{
+  return(id: $id) {{
+    reverseFulfillmentOrders(first: 10, after: $after) {{
+      nodes {{ {REVERSE_FULFILLMENT_ORDER_FIELDS} }}
+      {PAGE_INFO}
+    }}
+  }}
+}}
+"""
+
+REVERSE_FULFILLMENT_ORDER_LINES_PAGE = f"""
+query HoardReverseFulfillmentOrderLinesPage($id: ID!, $after: String) {{
+  reverseFulfillmentOrder(id: $id) {{
+    lineItems(first: 100, after: $after) {{ nodes {{ {RETURN_LINE_FIELDS} }} {PAGE_INFO} }}
+  }}
+}}
+"""
+
+FULFILLMENT_LINE_FIELDS = "quantity lineItem { id }"
+
+FULFILLMENT_FIELDS = f"""
+id status createdAt
+location {{ id }}
+trackingInfo(first: 1) {{ number company url }}
+fulfillmentLineItems(first: 50) {{ nodes {{ {FULFILLMENT_LINE_FIELDS} }} {PAGE_INFO} }}
+"""
+
+#: How many of an order's fulfillments the first read carries. The store
+#: lists them whole, without pages: an order with more, such as a prepaid
+#: subscription's, has the rest read one by one (``FULFILLMENT_IDS``).
+FULFILLMENTS_AT_ONCE = 8
+
+FULFILLMENTS = f"""
+query HoardFulfillments($id: ID!) {{
+  order(id: $id) {{ fulfillments(first: {FULFILLMENTS_AT_ONCE}) {{ {FULFILLMENT_FIELDS} }} }}
+}}
+"""
+
+FULFILLMENT_IDS = """
+query HoardFulfillmentIds($id: ID!) { order(id: $id) { fulfillments { id } } }
+"""
+
+FULFILLMENT = f"""
+query HoardFulfillment($id: ID!) {{ fulfillment(id: $id) {{ {FULFILLMENT_FIELDS} }} }}
 """
 
 FULFILLMENT_LINES_PAGE = f"""
@@ -330,14 +418,15 @@ query HoardFulfillmentLinesPage($id: ID!, $after: String) {{
 FULFILLMENT_ORDER_LINE_FIELDS = "id remainingQuantity lineItem { id }"
 
 FULFILLMENT_ORDERS = f"""
-query HoardFulfillmentOrders($id: ID!) {{
+query HoardFulfillmentOrders($id: ID!, $after: String) {{
   order(id: $id) {{
-    fulfillmentOrders(first: 8) {{
+    fulfillmentOrders(first: 8, after: $after) {{
       nodes {{
         id status fulfillAt
         assignedLocation {{ location {{ id }} }}
         lineItems(first: 50) {{ nodes {{ {FULFILLMENT_ORDER_LINE_FIELDS} }} {PAGE_INFO} }}
       }}
+      {PAGE_INFO}
     }}
   }}
 }}
@@ -360,6 +449,54 @@ mutation HoardFulfillmentCreate($fulfillment: FulfillmentInput!) {
     fulfillment { id }
     userErrors { field message }
   }
+}
+"""
+
+#: The order a fulfillment order belongs to, which its webhooks don't name.
+FULFILLMENT_ORDER_ORDER = """
+query HoardFulfillmentOrderOrder($id: ID!) { fulfillmentOrder(id: $id) { order { id } } }
+"""
+
+# Draft orders, which need ``read_draft_orders``: until when each reserves its
+# items' stock, the order completing it made, and what each line sells.
+
+DRAFT_FIELDS = "id status reserveInventoryUntil updatedAt order { id }"
+
+DRAFT_LINE_FIELDS = "id name sku quantity product { id } variant { id }"
+
+DRAFTS = f"""
+query HoardDrafts($query: String, $after: String) {{
+  draftOrders(first: 4, after: $after, query: $query, sortKey: UPDATED_AT) {{
+    nodes {{
+      {DRAFT_FIELDS}
+      lineItems(first: 50) {{ nodes {{ {DRAFT_LINE_FIELDS} }} {PAGE_INFO} }}
+    }}
+    {PAGE_INFO}
+  }}
+}}
+"""
+
+DRAFT = f"""
+query HoardDraft($id: ID!) {{
+  draftOrder(id: $id) {{
+    {DRAFT_FIELDS}
+    lineItems(first: 50) {{ nodes {{ {DRAFT_LINE_FIELDS} }} {PAGE_INFO} }}
+  }}
+}}
+"""
+
+DRAFT_LINES_PAGE = f"""
+query HoardDraftLinesPage($id: ID!, $after: String) {{
+  draftOrder(id: $id) {{
+    lineItems(first: 100, after: $after) {{ nodes {{ {DRAFT_LINE_FIELDS} }} {PAGE_INFO} }}
+  }}
+}}
+"""
+
+#: Which of some draft orders were completed, and into which order.
+DRAFTS_MADE = """
+query HoardDraftsMade($ids: [ID!]!) {
+  nodes(ids: $ids) { ... on DraftOrder { id status order { id } } }
 }
 """
 
