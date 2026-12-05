@@ -1,16 +1,16 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import {
-  Boxes,
+  ArrowUpDown,
   ClipboardCheck,
+  ClipboardList,
   CookingPot,
+  HandHeart,
   type LucideIcon,
   Package,
-  PackageOpen,
-  ShoppingBag,
-  ShoppingCart,
-  Siren,
-  SlidersHorizontal,
+  Receipt,
   TriangleAlert,
+  Undo2,
+  Wheat,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -36,16 +36,16 @@ type Section = keyof typeof SECTIONS;
 
 /** Each section's icon. */
 const ICONS: Record<Section, LucideIcon> = {
-  materials: Package,
+  materials: Wheat,
   bases: CookingPot,
-  products: ShoppingBag,
-  kits: Boxes,
-  purchases: ShoppingCart,
-  uses: PackageOpen,
-  adjustments: SlidersHorizontal,
-  stocktakes: ClipboardCheck,
+  products: Package,
+  kits: HandHeart,
+  purchases: Receipt,
+  uses: ClipboardCheck,
+  adjustments: ArrowUpDown,
+  stocktakes: ClipboardList,
   sds: TriangleAlert,
-  recall: Siren,
+  recall: Undo2,
 };
 
 /** Stock's sections in groups: what is kept, what moves it, and what keeps
