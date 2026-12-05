@@ -172,6 +172,8 @@ describe("Safety data sheets", () => {
           category_id: 2,
           purchase_quantity: "1.000000",
           tracking_quantity: "1.000000",
+          purchase_unit_id: 1,
+          tracking_unit_id: 1,
           received_on: null,
           lot: null,
           sds_missing: true,

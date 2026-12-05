@@ -21,6 +21,7 @@ import { useSupplierNames } from "@/features/contacts/SupplierPicker";
 import { ItemFacts } from "@/features/items/ItemHeader";
 import { type LineAction, LineDialog } from "@/features/purchases/LineDialogs";
 import { PurchaseDialog } from "@/features/purchases/PurchaseDialog";
+import { useSettingsNames } from "@/features/settings/names";
 import { errorMessage } from "@/lib/errors";
 import { useMemberNames } from "@/lib/members";
 import { useMoney } from "@/lib/money";
@@ -216,6 +217,7 @@ type LineRow = {
   category: string;
   quantity: string;
   unitCost: string;
+  totalCost: string;
   landedCost: string;
   receivedOn: string | null;
 };
@@ -235,6 +237,10 @@ function LinesTable({
   const seesCosts = useSeesCosts();
   const money = useMoney();
   const { date, item, category, quantity } = useMovementLabels();
+  const { unit } = useSettingsNames();
+  /** `amount` and the unit it is in, when it names one. */
+  const measured = (amount: string, unitId: number | null) =>
+    [quantity(amount), unit(unitId)].filter(Boolean).join(" ");
   const purchaseId = purchase.id;
   const rows = purchase.lines.map(
     (line): LineRow => ({
@@ -242,13 +248,15 @@ function LinesTable({
       item: item(line.item),
       category: category(line.category_id),
       quantity:
-        line.purchase_quantity === line.tracking_quantity
-          ? quantity(line.purchase_quantity)
+        line.purchase_quantity === line.tracking_quantity &&
+        line.purchase_unit_id === line.tracking_unit_id
+          ? measured(line.purchase_quantity, line.purchase_unit_id)
           : t("purchases.lines.converted", {
-              bought: quantity(line.purchase_quantity),
-              tracked: quantity(line.tracking_quantity),
+              bought: measured(line.purchase_quantity, line.purchase_unit_id),
+              tracked: measured(line.tracking_quantity, line.tracking_unit_id),
             }),
       unitCost: money(line.unit_cost ?? "0", { exact: true }),
+      totalCost: money(line.total_cost ?? "0"),
       landedCost: money(line.landed_cost ?? "0", { exact: true }),
       receivedOn: line.received_on && date(line.received_on),
     })
@@ -282,6 +290,13 @@ function LinesTable({
               header: () => <div className="text-right">{t("hoard:common.unitCost")}</div>,
               cell: ({ row }) => (
                 <div className="text-right tabular-nums">{row.original.unitCost}</div>
+              ),
+            } satisfies AppColumnDef<LineRow>,
+            {
+              id: "totalCost",
+              header: () => <div className="text-right">{t("hoard:common.total")}</div>,
+              cell: ({ row }) => (
+                <div className="text-right tabular-nums">{row.original.totalCost}</div>
               ),
             } satisfies AppColumnDef<LineRow>,
             {

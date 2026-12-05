@@ -2557,6 +2557,7 @@ export interface PurchaseLineCreate {
   purchase_quantity: number | string;
   tracking_quantity?: number | string | null;
   unit_cost?: number | string | null;
+  total_cost?: number | string | null;
 }
 
 export interface PurchaseCreate {
@@ -2591,7 +2592,10 @@ export interface PurchaseLineRead {
   category_id: number | null;
   purchase_quantity: string;
   tracking_quantity: string;
+  purchase_unit_id: number | null;
+  tracking_unit_id: number | null;
   unit_cost?: string | null;
+  total_cost?: string | null;
   landed_cost?: string | null;
   received_on: string | null;
   lot: PurchaseLot | null;
@@ -2619,6 +2623,7 @@ export interface PurchaseLineUpdate {
   purchase_quantity?: number | string | null;
   tracking_quantity?: number | string | null;
   unit_cost?: number | string | null;
+  total_cost?: number | string | null;
   received_on?: string | null;
 }
 

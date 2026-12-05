@@ -56,6 +56,12 @@ export function LocationField({
   );
 }
 
+/** The units an item's quantities are in as a purchase buys it: the unit it
+ *  is bought in, and the unit its stock is counted in. A material bought in
+ *  its tracking unit is bought in that; a variation counts in units of
+ *  itself, and is bought one at a time unless it names a purchase unit. */
+export type ItemUnits = { purchase: number | null; tracking: number | null };
+
 /** Every kind of item. */
 const EVERY_KIND: readonly ItemKind[] = ["material", "base", "variation"];
 /** The kinds a purchase buys. */
@@ -71,7 +77,8 @@ const BOUGHT_KINDS: readonly ItemKind[] = ["material", "variation"];
  * one is that one. `chosen` names `value` when the field opens with it set;
  * `clearLabel` offers picking none, as that button's name. Archived items
  * are left out unless asked for: by the field's own switch, or by
- * `archived` from a switch its caller holds for several fields.
+ * `archived` from a switch its caller holds for several fields. `onUnits`
+ * takes the units of each item picked.
  */
 export function ItemField({
   label,
@@ -83,6 +90,7 @@ export function ItemField({
   bundles = !bought,
   clearLabel,
   archived,
+  onUnits,
 }: {
   label: string;
   value: number | null;
@@ -93,6 +101,7 @@ export function ItemField({
   bundles?: boolean;
   clearLabel?: string;
   archived?: boolean;
+  onUnits?: (units: ItemUnits) => void;
 }) {
   const { t } = useTranslation("movements");
   const variationName = useVariationName();
@@ -149,15 +158,29 @@ export function ItemField({
     setPicked(choice);
     setProduct(null);
     const id = Number(next.slice(1));
-    if (!next.startsWith("p")) return onChange(id);
+    if (!next.startsWith("p")) {
+      const material = found.data?.items.find((one) => one.id === id);
+      if (material && next.startsWith("m"))
+        onUnits?.({
+          purchase: material.purchase_unit_id ?? material.tracking_unit_id,
+          tracking: material.tracking_unit_id,
+        });
+      return onChange(id);
+    }
     onChange(null);
     try {
       const detail = await readProduct(id);
-      if (detail.variations.length === 1) onChange(detail.variations[0].id);
+      if (detail.variations.length === 1) chooseVariation(detail, detail.variations[0].id);
       else setProduct(detail);
     } catch (error) {
       toast.error(errorMessage(error, t, "item.loadFailed"));
     }
+  };
+
+  const chooseVariation = (detail: ProductDetail, id: number | null) => {
+    const variation = detail.variations.find((one) => one.id === id);
+    if (variation) onUnits?.({ purchase: variation.purchase_unit_id, tracking: null });
+    onChange(id);
   };
 
   const clear = () => {
@@ -201,7 +224,7 @@ export function ItemField({
               id: variation.id,
               name: variationName(variation),
             }))}
-            onChange={onChange}
+            onChange={(id) => chooseVariation(product, id)}
           />
         </Field>
       )}

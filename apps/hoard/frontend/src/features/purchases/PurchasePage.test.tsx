@@ -12,7 +12,10 @@ const line = (overrides: Partial<PurchaseLineRead> = {}): PurchaseLineRead => ({
   category_id: 2,
   purchase_quantity: "1.000000",
   tracking_quantity: "453.592000",
+  purchase_unit_id: 4,
+  tracking_unit_id: 1,
   unit_cost: "2.000000",
+  total_cost: "2.000000",
   landed_cost: "0.004409",
   received_on: null,
   lot: null,
@@ -40,6 +43,18 @@ const purchase = (lines: PurchaseLineRead[]): PurchaseRead => ({
   updated_by: "member-ref",
 });
 
+/** The settings, with a pound to buy by beside the gram stock is counted in. */
+const WITH_POUNDS = {
+  ...SETTINGS,
+  "GET /api/v1/settings/units": {
+    status: 200,
+    data: [
+      { id: 1, name: "g", standard: "gram", measure: "mass", aliases: ["g", "grams"] },
+      { id: 4, name: "lb", standard: "pound", measure: "mass", aliases: ["lb"] },
+    ],
+  },
+};
+
 describe("PurchasePage", () => {
   it("receives part of a line on the day it arrived", async () => {
     const asked = await openSignedIn(
@@ -60,13 +75,17 @@ describe("PurchasePage", () => {
             }),
           ]),
         },
-        ...SETTINGS,
+        ...WITH_POUNDS,
         "GET /api/v1/contacts": { status: 200, data: [] },
         "GET /api/v1/members": { status: 200, data: [] },
       }
     );
 
     await screen.findByRole("heading", { name: "Purchase P-0005 Overdue" });
+    // Each quantity names its unit, and the line its total.
+    await screen.findByRole("cell", { name: "1 lb → 453.59 g" });
+    // One pound at $2: its unit cost and its total.
+    expect(screen.getAllByRole("cell", { name: "$2" })).toHaveLength(2);
     await screen.findByText("$20");
     screen.getByText("Leave at the back door");
     screen.getByText(/Expected Nov 3, 2026/);
@@ -149,6 +168,47 @@ describe("PurchasePage", () => {
         item_id: 20,
         purchase_quantity: "12",
         unit_cost: "0",
+      });
+    });
+  });
+
+  it("names a material's units, and works out a unit cost from a total", async () => {
+    const asked = await openSignedIn(
+      "/stock/purchases/5",
+      signedIn({ permissions: ["use", "costs"] }),
+      {
+        "GET /api/v1/purchases/5": { status: 200, data: purchase([]) },
+        "GET /api/v1/materials": { status: 200, data: { items: [material()], total: 1 } },
+        "GET /api/v1/products": { status: 200, data: { items: [], total: 0 } },
+        "POST /api/v1/purchases/5/lines": { status: 201, data: purchase([]) },
+        ...SETTINGS,
+        "GET /api/v1/contacts": { status: 200, data: [] },
+        "GET /api/v1/members": { status: 200, data: [] },
+      }
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add a line" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a line" });
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Material or product" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Oolong/ }));
+    fireEvent.change(await within(dialog).findByLabelText("Quantity bought (g)"), {
+      target: { value: "4" },
+    });
+    within(dialog).getByLabelText("Quantity in stock (g)");
+    fireEvent.change(within(dialog).getByLabelText("Total cost"), { target: { value: "10" } });
+    expect(within(dialog).getByLabelText("Cost per g")).toHaveProperty("value", "2.5");
+    // A unit cost typed in works out the total instead.
+    fireEvent.change(within(dialog).getByLabelText("Cost per g"), { target: { value: "3" } });
+    expect(within(dialog).getByLabelText("Total cost")).toHaveProperty("value", "12");
+    fireEvent.change(within(dialog).getByLabelText("Total cost"), { target: { value: "10" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      const sent = asked.find((request) => request.url === "/api/v1/purchases/5/lines");
+      expect(JSON.parse(sent?.data)).toEqual({
+        item_id: material().id,
+        purchase_quantity: "4",
+        total_cost: "10",
       });
     });
   });

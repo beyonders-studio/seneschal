@@ -43,3 +43,16 @@ export function useMoney(): (amount: string, options?: { exact?: boolean }) => s
     [currency, locale]
   );
 }
+
+/**
+ * How many places the organization's currency is written to, such as 2 for
+ * dollars and 0 for yen: 2 until the currency is read.
+ */
+export function useCurrencyPlaces(): number {
+  const currency = useReadSettings().data?.currency;
+  if (!currency) return 2;
+  return (
+    numberFormat(undefined, { style: "currency", currency }).resolvedOptions()
+      .maximumFractionDigits ?? 2
+  );
+}

@@ -6,6 +6,10 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A purchase's line shows its total cost**, and you can type the total in place of the unit cost: Hoard works out the unit cost from it and the quantity bought. Its quantities name their units, both in the line's dialog (**Quantity bought (drum)**, **Quantity in stock (kg)**, **Cost per drum**) and in the purchase's table.
+
 ### Changed
 
 - **You sync a Shopify store from its connection in Initiative.** Once you save the Shopify connection under Hoard's settings in Initiative, Initiative opens the sync guide right there: what syncing does, where each store location's stock goes, what each of the store's fields fills, which allergen each value means, then **Sync now**, with Hoard's suggestions chosen. Close it, and **Sync with Shopify** beside the connection opens it again until the store syncs. The connection shows whether the store is syncing or synced, and since when. Fields no product fills aren't asked about; map any field later under **Stores** in Hoard's settings.

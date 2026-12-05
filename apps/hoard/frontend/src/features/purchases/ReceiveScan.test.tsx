@@ -14,6 +14,8 @@ const line: PurchaseLineRead = {
   category_id: 2,
   purchase_quantity: "1.000000",
   tracking_quantity: "500.000000",
+  purchase_unit_id: 1,
+  tracking_unit_id: 1,
   unit_cost: "2.000000",
   landed_cost: "0.004000",
   received_on: null,
