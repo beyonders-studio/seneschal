@@ -27,6 +27,9 @@ them with a button, and two writes the buttons run: complete a run, and
 receive a purchase in full. Another plug-in, such as a community's
 automations, links a task to its record through the one public write.
 
+It takes email: suppliers' emails a member forwards to its address, which
+Hoard keeps with the purchase they are about (``hoard.emails``).
+
 ``scripts/export_plugin.py`` writes it for the plug-in SDK, which checks it and
 builds its registry source.
 """
@@ -952,6 +955,7 @@ def definition() -> dict[str, Any]:
         "connections": CONNECTIONS,
         "webhooks": WEBHOOKS,
         "schedules": SCHEDULES,
+        "email": {},
         "pages": [
             {"id": page, "path": path, "scopes": [scope], "name": {"en": name}}
             for page, path, scope, name in PAGES

@@ -931,6 +931,29 @@ export interface DocumentUpdate {
   revised_on?: string | null;
 }
 
+export interface EmailAttachment {
+  name: string | null;
+  content_type: string;
+  size: number;
+}
+
+/**
+ * An email, as a purchase's page lists it.
+ */
+export interface EmailRead {
+  id: number;
+  purchase_id: number | null;
+  subject: string;
+  sender: string | null;
+  attachments: EmailAttachment[];
+  created_at: string;
+  created_by: string | null;
+}
+
+export interface EmailUpdate {
+  purchase_id: number | null;
+}
+
 export type ExportFormat = (typeof ExportFormat)[keyof typeof ExportFormat];
 
 export const ExportFormat = {
@@ -2143,6 +2166,11 @@ export interface PageAdjustmentRead {
 
 export interface PageBaseRead {
   items: BaseRead[];
+  total: number;
+}
+
+export interface PageEmailRead {
+  items: EmailRead[];
   total: number;
 }
 
@@ -4042,6 +4070,17 @@ export type ListPurchasesParams = {
 
 export type ReadLastCostParams = {
   item_id: number;
+};
+
+export type ListEmailsParams = {
+  purchase_id?: number | null;
+  /** @minimum 0 */
+  offset?: number;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
 };
 
 export type ListAdjustmentsParams = {

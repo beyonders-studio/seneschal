@@ -950,6 +950,33 @@ class PurchaseLine(OrganizationRow, Stamped, table=True):
     split_from_id: int | None = Field(default=None, sa_type=BigInteger)
 
 
+class Email(OrganizationRow, Stamped, table=True):
+    """An email a member forwarded to Hoard's address, kept as it was received,
+    and the purchase it is about: the one Hoard matched it to (``hoard.emails``)
+    or someone picked, or none while it waits for one. Who forwarded it made it."""
+
+    __tablename__ = "emails"
+    __table_args__ = (
+        # Deleting its purchase leaves it waiting for another.
+        reference("emails", "purchase_id", "purchases"),
+        UniqueConstraint("organization_id", "digest", name="uq_emails_digest"),
+        Index("ix_emails_purchase", "organization_id", "purchase_id"),
+    )
+
+    id: int = identity()
+    purchase_id: int | None = Field(default=None, sa_type=BigInteger)
+    #: Its SHA-256, so that an email delivered again is kept once.
+    digest: bytes = Field(sa_type=LargeBinary)
+    subject: str
+    #: The address of whoever sent the email it forwards; None when it forwards none.
+    sender: str | None = None
+    #: Its attachments and the forwarded email's, in order: each one's
+    #: ``name``, ``content_type`` and ``size`` in bytes.
+    attachments: list[dict[str, Any]] = Field(sa_column=Column(JSONB, nullable=False))
+    #: The email exactly as received.
+    message: bytes = Field(sa_type=LargeBinary)
+
+
 class Lot(OrganizationRow, Stamped, table=True):
     """A lot of an item at a location, with its running balance. An **opened**
     lot holds what was opened of another lot of the same number, kept apart
