@@ -115,6 +115,13 @@ describe("BasePage", () => {
     );
   });
 
+  it("offers to add a picture to a base without one", async () => {
+    await openSignedIn("/stock/bases/8", signedIn(), { ...opened, ...recipes(RECIPE) });
+
+    await screen.findByRole("heading", { name: "Chai spice" });
+    await screen.findByText("Drop a GIF, JPEG, PNG or WebP picture of up to 5 MB here.");
+  });
+
   it("scales the recipe to make another quantity", async () => {
     const asked = await openSignedIn("/stock/bases/8", signedIn(), {
       ...opened,

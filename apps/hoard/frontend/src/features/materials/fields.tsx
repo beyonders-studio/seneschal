@@ -370,7 +370,8 @@ export const MATERIALS: HoardKind<MaterialRead, MaterialDetail> = {
       (material) => material.last_stocktake,
       LastStocktake
     ),
-    builtin("picture", "catalog:items.picture", (material) => material.picture_id, Picture),
+    // Shown whether or not it has one yet: with none, it is where one is added.
+    builtin("picture", "catalog:items.picture", (material) => material.id, Picture),
     builtin(
       "notes",
       "hoard:common.notes",

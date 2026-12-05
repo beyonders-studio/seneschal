@@ -67,6 +67,13 @@ describe("MaterialPage", () => {
     expect(screen.queryByText("Average cost")).toBeNull();
   });
 
+  it("offers to add a picture to a material without one", async () => {
+    await openSignedIn("/stock/materials/5", signedIn(), opened);
+
+    await screen.findByRole("heading", { name: "Oolong" });
+    await screen.findByText("Drop a GIF, JPEG, PNG or WebP picture of up to 5 MB here.");
+  });
+
   it("marks the lots that expire soon or have expired", async () => {
     const lot = OOLONG.lots[0];
     await openSignedIn("/stock/materials/5", signedIn(), {

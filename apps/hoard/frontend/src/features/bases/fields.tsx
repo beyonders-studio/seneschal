@@ -286,7 +286,8 @@ export const BASES: HoardKind<BaseRead, BaseDetail> = {
       (base) => base.last_stocktake,
       LastStocktake
     ),
-    builtin("picture", "catalog:items.picture", (base) => base.picture_id, Picture),
+    // Shown whether or not it has one yet: with none, it is where one is added.
+    builtin("picture", "catalog:items.picture", (base) => base.id, Picture),
     builtin(
       "notes",
       "hoard:common.notes",
