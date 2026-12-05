@@ -217,6 +217,13 @@ async def _received(call: HookCall) -> None:
     """A hook that answers nothing."""
 
 
+async def _email(call: HookCall) -> dict[str, object]:
+    """An email: who sent it, who a change it makes is made by, and its size."""
+    assert call.message is not None
+    async with write_session(call) as db:
+        return {"member": call.member, "actor": db.actor, "size": len(call.message)}
+
+
 async def _accepted(call: HookCall) -> Response:
     """A hook that answers that it will do what it was asked later."""
     return Response(status_code=202)
@@ -297,6 +304,7 @@ def app(plugin: Plugin) -> FastAPI:
                 "after_connect": _answer,
                 "setup": _setup,
                 "webhook": _received,
+                "email": _email,
                 "accepted": _accepted,
             },
             endpoints={WHO: _who, PUBLIC_WHO: _who},
