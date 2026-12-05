@@ -1,13 +1,15 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
+import type { LucideIcon } from "lucide-react";
 
 import { Button } from "@/ui/button";
 import { cn } from "@/ui/lib/utils";
 
-/** One of a page's sections: where it is, and its name. */
+/** One of a page's sections: where it is, its name, and its icon. */
 export interface NavSection {
   id: string;
   to: LinkProps["to"];
   label: string;
+  icon: LucideIcon;
 }
 
 /** Sections that belong together, under a heading when there are several groups. */
@@ -67,6 +69,7 @@ export function SectionNav({
                   activeOptions={{ exact: true }}
                   aria-current={here ? "page" : undefined}
                 >
+                  <section.icon aria-hidden="true" />
                   {section.label}
                 </Link>
               </Button>

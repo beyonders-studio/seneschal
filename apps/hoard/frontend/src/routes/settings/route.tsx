@@ -1,4 +1,5 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
+import { Coins, Database, Library, type LucideIcon, MapPin, Plug, Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { HoardPage } from "@/components/HoardPage";
@@ -16,6 +17,16 @@ const GROUPS = {
 } as const;
 
 type Group = keyof typeof GROUPS;
+
+/** Each group's icon. */
+const ICONS: Record<Group, LucideIcon> = {
+  general: Settings,
+  money: Coins,
+  catalogue: Library,
+  places: MapPin,
+  connections: Plug,
+  data: Database,
+};
 
 /** Settings, opened at community level, which Initiative opens only to the
  *  community's admins: a page for each group of settings. */
@@ -45,6 +56,7 @@ function SettingsPage() {
                 id: group,
                 to: GROUPS[group],
                 label: label(group),
+                icon: ICONS[group],
               })),
             },
           ]}

@@ -1,4 +1,17 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
+import {
+  Boxes,
+  ClipboardCheck,
+  CookingPot,
+  type LucideIcon,
+  Package,
+  PackageOpen,
+  ShoppingBag,
+  ShoppingCart,
+  Siren,
+  SlidersHorizontal,
+  TriangleAlert,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { HoardPage } from "@/components/HoardPage";
@@ -20,6 +33,20 @@ const SECTIONS = {
 } as const;
 
 type Section = keyof typeof SECTIONS;
+
+/** Each section's icon. */
+const ICONS: Record<Section, LucideIcon> = {
+  materials: Package,
+  bases: CookingPot,
+  products: ShoppingBag,
+  kits: Boxes,
+  purchases: ShoppingCart,
+  uses: PackageOpen,
+  adjustments: SlidersHorizontal,
+  stocktakes: ClipboardCheck,
+  sds: TriangleAlert,
+  recall: Siren,
+};
 
 /** Stock's sections in groups: what is kept, what moves it, and what keeps
  *  it safe. */
@@ -63,6 +90,7 @@ function StockPage() {
               id: name,
               to: SECTIONS[name],
               label: t(`stock.${name}`),
+              icon: ICONS[name],
             })),
           }))}
         />

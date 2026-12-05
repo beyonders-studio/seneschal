@@ -1,4 +1,5 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
+import { Factory, type LucideIcon, ScrollText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { HoardPage } from "@/components/HoardPage";
@@ -12,6 +13,12 @@ const SECTIONS = {
 } as const;
 
 type Section = keyof typeof SECTIONS;
+
+/** Each section's icon. */
+const ICONS: Record<Section, LucideIcon> = {
+  runs: Factory,
+  recipes: ScrollText,
+};
 
 /** Production, opened inside an initiative: its runs, and the recipes they make. */
 export const Route = createFileRoute("/production")({ component: ProductionPage });
@@ -34,6 +41,7 @@ function ProductionPage() {
                   id: name,
                   to: SECTIONS[name],
                   label: t(`production.${name}`),
+                  icon: ICONS[name],
                 })),
               },
             ]}
