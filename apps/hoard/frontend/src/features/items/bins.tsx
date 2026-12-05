@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { ItemBin } from "@/api/generated/hoard.schemas";
 import { setItemBin } from "@/api/generated/items/items";
 import { useListSettingsLocations } from "@/api/generated/settings/settings";
-import { LocationField } from "@/features/adjustments/fields";
+import { LocationField } from "@/features/adjustments/LocationField";
 import { orNull } from "@/features/items/format";
 import { useSettingsNames } from "@/features/settings/names";
 import { errorMessage } from "@/lib/errors";

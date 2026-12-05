@@ -10,7 +10,7 @@ import {
   useUpdatePurchase,
 } from "@/api/generated/purchases/purchases";
 import { toast } from "@/components/Toaster";
-import { LocationField } from "@/features/adjustments/fields";
+import { LocationField } from "@/features/adjustments/LocationField";
 import { today } from "@/features/adjustments/labels";
 import { SupplierPicker } from "@/features/contacts/SupplierPicker";
 import { fromField, inField } from "@/features/items/format";

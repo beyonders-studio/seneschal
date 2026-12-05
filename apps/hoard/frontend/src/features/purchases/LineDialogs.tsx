@@ -1,22 +1,25 @@
 import { ScanButton, useScanTarget } from "@seneschal/app/scan";
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { PurchaseLineRead, PurchaseRead } from "@/api/generated/hoard.schemas";
+import type { LastCost, PurchaseLineRead, PurchaseRead } from "@/api/generated/hoard.schemas";
 import { setItemGtin } from "@/api/generated/items/items";
 import {
+  readLastCost,
   useCreatePurchaseLine,
   useReceivePurchaseLine,
   useUpdatePurchaseLine,
 } from "@/api/generated/purchases/purchases";
 import { scanCode } from "@/api/generated/scans/scans";
 import { toast } from "@/components/Toaster";
-import { ItemField } from "@/features/adjustments/fields";
+import { ItemField, type ItemUnits } from "@/features/adjustments/fields";
 import { today, useMovementLabels } from "@/features/adjustments/labels";
 import { fromField, inField } from "@/features/items/format";
 import { SdsMissingBadge } from "@/features/sds/SdsSection";
+import { useSettingsNames } from "@/features/settings/names";
 import { errorMessage } from "@/lib/errors";
+import { useCurrencyPlaces } from "@/lib/money";
 import { useSeesCosts } from "@/lib/permissions";
 import { Button } from "@/ui/button";
 import {
@@ -107,6 +110,19 @@ function DialogForm({
   );
 }
 
+/** The places a unit cost worked out from a total shows, as a field shows any amount. */
+const COST_PLACES = 2;
+
+/**
+ * `value` to `places`, as an input shows it: blank when it is not a number,
+ * as when what it was worked out from is blank or nought.
+ */
+const shown = (value: number, places: number): string =>
+  Number.isFinite(value) ? String(Number(value.toFixed(places))) : "";
+
+/** `typed` as a number: not one when it is blank, so nothing is worked out from it. */
+const typedNumber = (typed: string): number => (typed.trim() === "" ? Number.NaN : Number(typed));
+
 function LineForm({
   purchase,
   line,
@@ -118,14 +134,62 @@ function LineForm({
 }) {
   const { t } = useTranslation("movements");
   const seesCosts = useSeesCosts();
-  const { item: itemName } = useMovementLabels();
+  const names = useSettingsNames();
+  const currencyPlaces = useCurrencyPlaces();
+  const { item: itemName, date } = useMovementLabels();
   const [itemId, setItemId] = useState(line?.item.id ?? null);
+  // The item picked last, so the last cost of one picked before it is dropped.
+  const picked = useRef(itemId);
+  const [units, setUnits] = useState<ItemUnits>({
+    purchase: line?.purchase_unit_id ?? null,
+    tracking: line?.tracking_unit_id ?? null,
+  });
   const [quantity, setQuantity] = useState(inField(line?.purchase_quantity));
   const [tracking, setTracking] = useState(inField(line?.tracking_quantity));
-  const [unitCost, setUnitCost] = useState(inField(line?.unit_cost));
+  // The cost as typed: of one purchase unit, or of the whole line. The other
+  // is worked out from it and the quantity bought. `from` is the purchase it
+  // was filled in from, until it is typed over.
+  const [cost, setCost] = useState<{ of: "unit" | "total"; value: string; from?: LastCost }>({
+    of: "unit",
+    value: inField(line?.unit_cost),
+  });
   const [receivedOn, setReceivedOn] = useState(line?.received_on ?? "");
   const create = useCreatePurchaseLine();
   const update = useUpdatePurchaseLine();
+
+  // What the unit cost field opened with, or was filled in with, exactly.
+  const storedCost = cost.from?.unit_cost ?? line?.unit_cost;
+  // Worked out from what each field holds exactly: a field left as it opened
+  // stands for the amount Hoard keeps, not its rounding.
+  const quantityBought = typedNumber(fromField(quantity, line?.purchase_quantity));
+  const unitCost =
+    cost.of === "unit" ? cost.value : shown(typedNumber(cost.value) / quantityBought, COST_PLACES);
+  const totalCost =
+    cost.of === "total"
+      ? cost.value
+      : shown(typedNumber(fromField(cost.value, storedCost)) * quantityBought, currencyPlaces);
+  const purchaseUnit = names.unit(units.purchase);
+  const trackingUnit = names.unit(units.tracking);
+
+  /** Pick `id`, filling in what it cost the last time it was bought, unless
+   *  a cost has been typed. */
+  const chooseItem = async (id: number | null) => {
+    setItemId(id);
+    picked.current = id;
+    if (!seesCosts || (cost.value && !cost.from)) return;
+    let last: LastCost | null = null;
+    if (id !== null) {
+      try {
+        last = await readLastCost({ item_id: id });
+      } catch {
+        // Only a convenience: the cost is left to be typed.
+      }
+    }
+    if (picked.current !== id) return;
+    setCost(
+      last ? { of: "unit", value: inField(last.unit_cost), from: last } : { of: "unit", value: "" }
+    );
+  };
 
   const submit = async () => {
     if (itemId === null) return;
@@ -134,7 +198,11 @@ function LineForm({
     // A tracking quantity left as it was is made again from a new purchase quantity.
     const amounts = {
       ...(tracked && tracked !== line?.tracking_quantity ? { tracking_quantity: tracked } : {}),
-      ...(seesCosts ? { unit_cost: fromField(unitCost, line?.unit_cost) || "0" } : {}),
+      ...(seesCosts
+        ? cost.of === "total" && cost.value
+          ? { total_cost: cost.value }
+          : { unit_cost: (cost.of === "unit" && fromField(cost.value, storedCost)) || "0" }
+        : {}),
     };
     try {
       onSaved(
@@ -166,10 +234,17 @@ function LineForm({
         label={t("purchases.lines.item")}
         value={itemId}
         chosen={line ? itemName(line.item) : null}
-        onChange={setItemId}
+        onChange={(id) => void chooseItem(id)}
+        onUnits={setUnits}
       />
       <div className="grid grid-cols-pair gap-4">
-        <Field label={t("purchases.lines.purchaseQuantity")}>
+        <Field
+          label={
+            purchaseUnit
+              ? t("purchases.lines.purchaseQuantityIn", { unit: purchaseUnit })
+              : t("purchases.lines.purchaseQuantity")
+          }
+        >
           <Input
             required
             inputMode="decimal"
@@ -178,7 +253,11 @@ function LineForm({
           />
         </Field>
         <Field
-          label={t("purchases.lines.trackingQuantity")}
+          label={
+            trackingUnit
+              ? t("purchases.lines.trackingQuantityIn", { unit: trackingUnit })
+              : t("purchases.lines.trackingQuantity")
+          }
           hint={t("purchases.lines.trackingHint")}
         >
           <Input
@@ -189,13 +268,36 @@ function LineForm({
         </Field>
       </div>
       {seesCosts && (
-        <Field label={t("hoard:common.unitCost")} hint={t("purchases.lines.unitCostHint")}>
-          <Input
-            inputMode="decimal"
-            value={unitCost}
-            onChange={(event) => setUnitCost(event.target.value)}
-          />
-        </Field>
+        <div className="grid grid-cols-pair gap-4">
+          <Field
+            label={
+              purchaseUnit
+                ? t("purchases.lines.unitCostPer", { unit: purchaseUnit })
+                : t("hoard:common.unitCost")
+            }
+            hint={
+              cost.from
+                ? t("purchases.lines.lastCost", {
+                    code: cost.from.code,
+                    date: date(cost.from.dated_on),
+                  })
+                : t("purchases.lines.unitCostHint")
+            }
+          >
+            <Input
+              inputMode="decimal"
+              value={unitCost}
+              onChange={(event) => setCost({ of: "unit", value: event.target.value })}
+            />
+          </Field>
+          <Field label={t("purchases.lines.totalCost")} hint={t("purchases.lines.totalCostHint")}>
+            <Input
+              inputMode="decimal"
+              value={totalCost}
+              onChange={(event) => setCost({ of: "total", value: event.target.value })}
+            />
+          </Field>
+        </div>
       )}
       {line?.received_on && (
         <ReceivedOnField purchase={purchase} value={receivedOn} onChange={setReceivedOn} />

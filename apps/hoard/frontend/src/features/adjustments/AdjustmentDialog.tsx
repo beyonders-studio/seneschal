@@ -10,7 +10,8 @@ import {
 import type { AdjustmentRead } from "@/api/generated/hoard.schemas";
 import { useListSettingsReasons } from "@/api/generated/settings/settings";
 import { toast } from "@/components/Toaster";
-import { ItemField, LocationField } from "@/features/adjustments/fields";
+import { ItemField } from "@/features/adjustments/fields";
+import { LocationField } from "@/features/adjustments/LocationField";
 import { today } from "@/features/adjustments/labels";
 import { fromField, inField } from "@/features/items/format";
 import { IdSelect } from "@/features/items/IdSelect";

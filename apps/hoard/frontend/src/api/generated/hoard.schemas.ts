@@ -1680,6 +1680,17 @@ export interface KitWrite {
 }
 
 /**
+ * What an item cost the last time it was bought: the latest line buying
+ * it at a cost, on the latest purchase by date.
+ */
+export interface LastCost {
+  unit_cost: string;
+  purchase_id: number;
+  code: string;
+  dated_on: string;
+}
+
+/**
  * The item a listing sells, or null to unlink it.
  */
 export interface ListingLink {
@@ -2557,6 +2568,7 @@ export interface PurchaseLineCreate {
   purchase_quantity: number | string;
   tracking_quantity?: number | string | null;
   unit_cost?: number | string | null;
+  total_cost?: number | string | null;
 }
 
 export interface PurchaseCreate {
@@ -2591,7 +2603,10 @@ export interface PurchaseLineRead {
   category_id: number | null;
   purchase_quantity: string;
   tracking_quantity: string;
+  purchase_unit_id: number | null;
+  tracking_unit_id: number | null;
   unit_cost?: string | null;
+  total_cost?: string | null;
   landed_cost?: string | null;
   received_on: string | null;
   lot: PurchaseLot | null;
@@ -2619,6 +2634,7 @@ export interface PurchaseLineUpdate {
   purchase_quantity?: number | string | null;
   tracking_quantity?: number | string | null;
   unit_cost?: number | string | null;
+  total_cost?: number | string | null;
   received_on?: string | null;
 }
 
@@ -4005,6 +4021,10 @@ export type ListPurchasesParams = {
    * @maximum 200
    */
   limit?: number;
+};
+
+export type ReadLastCostParams = {
+  item_id: number;
 };
 
 export type ListAdjustmentsParams = {

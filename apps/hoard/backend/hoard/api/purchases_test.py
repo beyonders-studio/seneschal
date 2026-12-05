@@ -101,6 +101,83 @@ async def test_receiving_a_line_makes_its_lot_and_moves_the_average(
     assert await _average(db, flour.id) == Decimal(7)
 
 
+async def test_a_line_names_its_units_and_takes_its_cost_as_a_total(
+    client, sign_in, db: WriteSession, material, unit: Unit
+):
+    drum = Unit(organization_id=db.organization_id, name="drum")
+    db.add(drum)
+    await db.flush()
+    oil = await material("Oil", purchase_unit_id=drum.id, purchase_conversion=Decimal(25))
+    flour = await material("Flour")
+    await db.commit()
+    await sign_in(client, (plugin_manifest.SEE_COSTS,))
+
+    made = await client.post(
+        "/api/v1/purchases",
+        json={
+            "lines": [
+                {"item_id": oil.id, "purchase_quantity": "3", "total_cost": "100"},
+                {"item_id": flour.id, "purchase_quantity": "4", "unit_cost": "2.5"},
+            ]
+        },
+    )
+    assert made.status_code == 201, made.text
+    purchase = made.json()
+    shown = [
+        (
+            line["purchase_unit_id"],
+            line["tracking_unit_id"],
+            line["tracking_quantity"],
+            line["unit_cost"],
+            line["total_cost"],
+        )
+        for line in purchase["lines"]
+    ]
+    assert shown == [
+        (drum.id, unit.id, "75.000000", "33.333333", "99.999999"),
+        # Bought in the unit it is counted in.
+        (unit.id, unit.id, "4.000000", "2.500000", "10.000000"),
+    ]
+
+    line = f"/api/v1/purchases/{purchase['id']}/lines/{purchase['lines'][1]['id']}"
+    # A total sent with a new quantity is spread over that quantity.
+    edited = await client.patch(line, json={"purchase_quantity": "8", "total_cost": "12"})
+    assert (edited.json()["lines"][1]["unit_cost"], edited.json()["lines"][1]["total_cost"]) == (
+        "1.500000",
+        "12.000000",
+    )
+
+    both = await client.patch(line, json={"unit_cost": "1", "total_cost": "2"})
+    assert both.status_code == 422
+
+
+async def test_a_new_line_starts_from_what_the_item_last_cost(
+    client, sign_in, db: WriteSession, material
+):
+    flour = await material("Flour")
+    salt = await material("Salt")
+    await db.commit()
+    await sign_in(client, (plugin_manifest.SEE_COSTS,))
+    last_cost = f"/api/v1/purchases/last-cost?item_id={flour.id}"
+
+    assert (await client.get(last_cost)).json() is None
+    await _buy(client, flour.id, "10", "2", dated_on="2026-11-05")
+    latest = await _buy(client, flour.id, "4", "3", dated_on="2026-11-09")
+    # Bought later, but dated earlier; and one bought at no cost.
+    await _buy(client, flour.id, "1", "9", dated_on="2026-11-01")
+    await _buy(client, flour.id, "1", "0", dated_on="2026-11-20")
+    await _buy(client, salt.id, "1", "7", dated_on="2026-11-30")
+
+    assert (await client.get(last_cost)).json() == {
+        "unit_cost": "3.000000",
+        "purchase_id": latest["id"],
+        "code": latest["code"],
+        "dated_on": "2026-11-09",
+    }
+    unknown = await client.get("/api/v1/purchases/last-cost?item_id=999999")
+    assert unknown.status_code == 404
+
+
 async def test_costs_are_neither_sent_nor_taken_without_the_permission(
     client, sign_in, db: WriteSession, material
 ):
@@ -121,10 +198,14 @@ async def test_costs_are_neither_sent_nor_taken_without_the_permission(
     purchase = made.json()
     assert made.status_code == 201
     assert not {"discount", "shipping", "tax", "total"} & purchase.keys()
-    assert not {"unit_cost", "landed_cost"} & purchase["lines"][0].keys()
+    assert not {"unit_cost", "total_cost", "landed_cost"} & purchase["lines"][0].keys()
 
     line = f"/api/v1/purchases/{purchase['id']}/lines/{purchase['lines'][0]['id']}"
     refused = await client.patch(line, json={"unit_cost": "3"})
+    assert (refused.status_code, refused.json()) == (403, {"detail": "COSTS_HIDDEN"})
+    refused = await client.patch(line, json={"total_cost": "3"})
+    assert (refused.status_code, refused.json()) == (403, {"detail": "COSTS_HIDDEN"})
+    refused = await client.get(f"/api/v1/purchases/last-cost?item_id={flour.id}")
     assert (refused.status_code, refused.json()) == (403, {"detail": "COSTS_HIDDEN"})
     assert (await client.patch(line, json={"purchase_quantity": "4"})).json()["lines"][0][
         "tracking_quantity"
@@ -242,6 +323,8 @@ async def test_a_product_is_bought_by_the_dozen_and_a_bundle_is_not(
     [line] = purchase["lines"]
     assert (line["item"]["name"], line["sku"], line["category_id"]) == ("Infuser", "INF-1", ware.id)
     assert (line["tracking_quantity"], line["landed_cost"]) == ("24.000000", "1.500000")
+    # A variation counts in units of itself, and names no tracking unit.
+    assert (line["purchase_unit_id"], line["tracking_unit_id"]) == (dozen.id, None)
     assert await on_hand(db, infuser.id) == 24
 
     refused = await client.post(

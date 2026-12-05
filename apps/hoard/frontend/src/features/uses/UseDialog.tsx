@@ -18,7 +18,8 @@ import {
   recordUse,
   updateUse,
 } from "@/api/generated/uses/uses";
-import { ItemField, LocationField } from "@/features/adjustments/fields";
+import { ItemField } from "@/features/adjustments/fields";
+import { LocationField } from "@/features/adjustments/LocationField";
 import { today, useMovementLabels } from "@/features/adjustments/labels";
 import { fromField, inField, orNull } from "@/features/items/format";
 import { ExpiryBadge } from "@/features/items/lots";

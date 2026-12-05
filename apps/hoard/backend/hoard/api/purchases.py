@@ -22,7 +22,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Query, status
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, exists, select
@@ -90,10 +90,20 @@ class PurchaseLineRead(BaseModel):
     sku: str | None
     #: The material's category, or the variation's product's.
     category_id: int | None
+    #: How many purchase units, in ``purchase_unit_id``.
     purchase_quantity: Decimal
+    #: How many tracking units they make, in ``tracking_unit_id``.
     tracking_quantity: Decimal
+    #: The unit it is bought in; none when bought in its tracking unit, or a
+    #: variation bought one at a time.
+    purchase_unit_id: int | None
+    #: The unit its stock is counted in; none for a variation, which counts
+    #: in units of itself.
+    tracking_unit_id: int | None
     #: Sent only to a member who sees costs, as are the others below.
     unit_cost: Decimal | None = None
+    #: The purchase quantity at the unit cost, before discount and shipping.
+    total_cost: Decimal | None = None
     #: What one tracking unit cost, with its share of discount and shipping.
     landed_cost: Decimal | None = None
     #: The day it arrived; none while it is on order.
@@ -171,6 +181,20 @@ async def _read(db: OrganizationSession, purchase: Purchase, sees_costs: bool) -
         .where(col(Variation.id).in_(ids))
     )
     filed = {id_: (sku, category_id) for id_, sku, category_id in [*materials, *variations]}
+    # The units each line's quantities are in: purchase, then tracking.
+    material_units = await db.exec(
+        select(Material.id, Material.purchase_unit_id, Material.tracking_unit_id).where(
+            col(Material.id).in_(ids)
+        )
+    )
+    variation_units = await db.exec(
+        select(Variation.id, Variation.purchase_unit_id).where(col(Variation.id).in_(ids))
+    )
+    measured: dict[int, tuple[int | None, int | None]] = {
+        # A material bought in its tracking unit names none of its own.
+        **{id_: (bought or tracked, tracked) for id_, bought, tracked in material_units},
+        **{id_: (bought, None) for id_, bought in variation_units},
+    }
     lots = {
         lot.purchase_line_id: lot
         for lot in (
@@ -200,6 +224,8 @@ async def _read(db: OrganizationSession, purchase: Purchase, sees_costs: bool) -
                 category_id=filed[line.item_id][1],
                 purchase_quantity=line.purchase_quantity,
                 tracking_quantity=line.tracking_quantity,
+                purchase_unit_id=measured[line.item_id][0],
+                tracking_unit_id=measured[line.item_id][1],
                 received_on=line.received_on,
                 sds_missing=line.item_id in unsheeted,
                 lot=PurchaseLot(
@@ -208,7 +234,11 @@ async def _read(db: OrganizationSession, purchase: Purchase, sees_costs: bool) -
                 if (lot := lots.get(line.id))
                 else None,
                 **(
-                    {"unit_cost": line.unit_cost, "landed_cost": landed[line.id]}
+                    {
+                        "unit_cost": line.unit_cost,
+                        "total_cost": (line.purchase_quantity * line.unit_cost).quantize(PLACES),
+                        "landed_cost": landed[line.id],
+                    }
                     if sees_costs
                     else {}
                 ),
@@ -312,6 +342,51 @@ async def list_purchases(
     )
 
 
+class LastCost(BaseModel):
+    """What an item cost the last time it was bought: the latest line buying
+    it at a cost, on the latest purchase by date."""
+
+    #: What one purchase unit cost on that line, before discount and shipping.
+    unit_cost: Decimal
+    purchase_id: int
+    #: The purchase's code.
+    code: str
+    #: The purchase's date.
+    dated_on: date
+
+
+@router.get(
+    "/last-cost",
+    responses={**NOT_FOUND, 403: {"description": "COSTS_HIDDEN"}},
+)
+async def read_last_cost(
+    db: OrganizationSessionDep, sees_costs: SeesCostsDep, item_id: int
+) -> LastCost | None:
+    """What ``item_id`` cost the last time it was bought, which a new line
+    buying it starts from; none when no line has bought it at a cost."""
+    if not sees_costs:
+        raise refuse(status.HTTP_403_FORBIDDEN, PurchaseError.COSTS_HIDDEN)
+    await known(db, Item, item_id)
+    found = (
+        await db.exec(
+            select(PurchaseLine, Purchase)
+            .join(Purchase, col(Purchase.id) == col(PurchaseLine.purchase_id))
+            .where(PurchaseLine.item_id == item_id, col(PurchaseLine.unit_cost) > 0)
+            .order_by(col(Purchase.dated_on).desc(), col(PurchaseLine.id).desc())
+            .limit(1)
+        )
+    ).first()
+    if found is None:
+        return None
+    line, purchase = found
+    return LastCost(
+        unit_cost=line.unit_cost,
+        purchase_id=purchase.id,
+        code=purchase.code,
+        dated_on=purchase.dated_on,
+    )
+
+
 @router.get("/{purchase_id}", response_model_exclude_unset=True, responses=NOT_FOUND)
 async def read_purchase(
     db: OrganizationSessionDep, sees_costs: SeesCostsDep, purchase_id: int
@@ -329,6 +404,29 @@ class PurchaseLineCreate(BaseModel):
     tracking_quantity: Positive | None = None
     #: What one purchase unit cost; none when not given.
     unit_cost: NonNegative | None = None
+    #: What the whole purchase quantity cost, from which the unit cost is
+    #: worked out; sent instead of ``unit_cost``.
+    total_cost: NonNegative | None = None
+
+    @model_validator(mode="after")
+    def _one_cost(self) -> PurchaseLineCreate:
+        _one_cost(self.unit_cost, self.total_cost)
+        return self
+
+
+def _one_cost(unit_cost: Decimal | None, total_cost: Decimal | None) -> None:
+    if unit_cost is not None and total_cost is not None:
+        raise ValueError("unit_cost and total_cost are both sent")
+
+
+def _unit_cost(
+    purchase_quantity: Decimal, unit_cost: Decimal | None, total_cost: Decimal | None
+) -> Decimal:
+    """What one purchase unit cost: ``unit_cost``, or ``total_cost`` spread
+    over ``purchase_quantity``, to the places Hoard keeps."""
+    if total_cost is not None:
+        return (total_cost / purchase_quantity).quantize(PLACES)
+    return unit_cost or Decimal(0)
 
 
 class PurchaseCreate(BaseModel):
@@ -390,7 +488,12 @@ async def create_purchase(
     initiative the page was opened in; it is recorded as placed."""
     _no_costs(
         sees_costs,
-        [body.discount, body.shipping, body.tax, *(line.unit_cost for line in body.lines)],
+        [
+            body.discount,
+            body.shipping,
+            body.tax,
+            *(cost for line in body.lines for cost in (line.unit_cost, line.total_cost)),
+        ],
     )
     purchase = Purchase(
         organization_id=db.organization_id,
@@ -418,7 +521,7 @@ async def create_purchase(
                 tracking_quantity=await _tracking(
                     db, line.item_id, line.purchase_quantity, line.tracking_quantity
                 ),
-                unit_cost=line.unit_cost or Decimal(0),
+                unit_cost=_unit_cost(line.purchase_quantity, line.unit_cost, line.total_cost),
             )
         )
     await db.flush()
@@ -506,7 +609,7 @@ async def create_purchase_line(
     db: WriteSessionDep, sees_costs: SeesCostsDep, purchase_id: int, body: PurchaseLineCreate
 ) -> PurchaseRead:
     """Add a line to a purchase."""
-    _no_costs(sees_costs, [body.unit_cost])
+    _no_costs(sees_costs, [body.unit_cost, body.total_cost])
     purchase = await known(db, Purchase, purchase_id)
     db.add(
         PurchaseLine(
@@ -517,7 +620,7 @@ async def create_purchase_line(
             tracking_quantity=await _tracking(
                 db, body.item_id, body.purchase_quantity, body.tracking_quantity
             ),
-            unit_cost=body.unit_cost or Decimal(0),
+            unit_cost=_unit_cost(body.purchase_quantity, body.unit_cost, body.total_cost),
         )
     )
     await purchases.rederive_purchase(db, purchase)
@@ -534,8 +637,16 @@ class PurchaseLineUpdate(BaseModel):
     purchase_quantity: Positive | None = None
     tracking_quantity: Positive | None = None
     unit_cost: NonNegative | None = None
+    #: What the whole purchase quantity cost, from which the unit cost is
+    #: worked out; sent instead of ``unit_cost``.
+    total_cost: NonNegative | None = None
     #: The day a received line arrived.
     received_on: date | None = None
+
+    @model_validator(mode="after")
+    def _one_cost(self) -> PurchaseLineUpdate:
+        _one_cost(self.unit_cost, self.total_cost)
+        return self
 
 
 @router.patch(
@@ -552,7 +663,7 @@ async def update_purchase_line(
 ) -> PurchaseRead:
     """Change a line, and carry the change into what it received."""
     sent = changes(body)
-    _no_costs(sees_costs, [sent.get("unit_cost")])
+    _no_costs(sees_costs, [sent.get("unit_cost"), sent.get("total_cost")])
     purchase, line = await _line(db, purchase_id, line_id)
     if line.received_on and sent.get("item_id", line.item_id) != line.item_id:
         raise refuse(status.HTTP_409_CONFLICT, PurchaseError.PURCHASE_LINE_RECEIVED)
@@ -567,6 +678,10 @@ async def update_purchase_line(
         )
     elif "item_id" in sent:
         await _bought(db, sent["item_id"])
+    if "total_cost" in sent:
+        sent["unit_cost"] = _unit_cost(
+            sent.get("purchase_quantity", line.purchase_quantity), None, sent.pop("total_cost")
+        )
     for name, value in sent.items():
         setattr(line, name, value)
     await _rederive(db, purchase)
