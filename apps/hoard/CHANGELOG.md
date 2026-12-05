@@ -6,45 +6,46 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-04
+
 ### Added
 
-- **A purchase's line shows its total cost**, and you can type the total in place of the unit cost: Hoard works out the unit cost from it and the quantity bought. Its quantities name their units, both in the line's dialog (**Quantity bought (drum)**, **Quantity in stock (kg)**, **Cost per drum**) and in the purchase's table.
-- **A new purchase line starts from what its item cost last time.** Pick a material or product and its cost per unit fills in from the latest purchase that bought it at a cost, with a note naming that purchase. Change it if the price has changed; a cost you've already typed is never replaced.
-- **Add a material or product from wherever you search for one**: purchases, adjustments, runs, recipes, orders and the rest. Type a name that isn't there and choose **Add “…”**; where both kinds fit, Hoard asks which. Its dialog opens with the name filled in, and once saved it's picked for you.
-- **Hoard puts Shopify's stock back when it's changed in Shopify.** Every 15 minutes Hoard reads what Shopify says is available, and wherever it was changed in Shopify rather than by an order, Hoard sets it back to its own figure. That covers a hand edit, a count, an import, another app, or a transfer or receiving done in Shopify. Hoard keeps your stock, so record those in Hoard. The push log shows what Shopify held before.
-- **A warning when two store locations sell from one Hoard location.** Each would be sent all the stock there, so together they could sell more than you have. Under **Stores**, Hoard names them.
-- **Hoard follows what Shopify decides for each returned item.** Once your store's app may read returns, an item Shopify restocks goes back into stock at its Hoard location, and one it doesn't restock is recorded as returned damaged and written off, so you can still trace its lot. A refund made through a return no longer brings back items Shopify didn't restock.
-- **A draft order that reserves stock holds it in Hoard**, until the reservation ends or the draft becomes an order, so Shopify can't sell it twice. Your store's app needs permission to read draft orders.
+- **Hoard keeps Shopify's stock in step.** Every 15 minutes it reads Shopify's stock and puts back its own figure wherever it changed in Shopify rather than by an order: a hand edit, a count, another app, a transfer or receiving. Record those in Hoard; the push log shows what Shopify held.
+- **Returns follow what Shopify decides** for each item: restocked comes back into stock, not restocked is written off as returned damaged. Needs your store's app to read returns.
+- **A draft order that reserves stock holds it in Hoard** until the reservation ends or the draft becomes an order. Needs your store's app to read draft orders.
+- **A warning when two store locations sell from one Hoard location**, since together they could sell more than you have.
+- **Time a production run's labour** with a timer you can pause, resume and reset. Completing the run fills in its labour minutes, which you can still change.
+- **A purchase line shows its total cost**, and you can type the total in place of the unit cost. Its quantities name their units.
+- **A new purchase line starts from what its item cost last time**, with a note naming that purchase. A cost you've typed is never replaced.
+- **Add a material or product from wherever you search for one**: type a name that isn't there and choose **Add “…”**.
 
 ### Changed
 
-- **Each section of Stock, Production, Orders and Settings has an icon** beside its name, so the section you want is quicker to spot.
-- **Tables fit a phone.** A narrow table shows what matters most of each row (its name, how much, its status or total, and anything you act on) and leaves out the rest, such as SKUs, categories, locations and who did it; a wider screen shows them again. Materials, for one, shows its name, on hand and average cost on a phone, rather than eight columns squeezed to a word a line. A record's own page still shows everything, and the layout editor shows every column you lay out.
-- **An unpaid Shopify order holds its stock as soon as it's placed**, as Shopify does, so Hoard no longer tells Shopify that stock is free when it isn't. Auto-manufacture still waits for the order to be paid.
-- **A prepaid subscription holds only the deliveries that are due.** Each later delivery holds its stock, and is made if the product is made automatically, when its day comes. Hoard can see a subscription's deliveries only once the store's app is allowed to read its fulfilment orders; until then, the whole subscription holds its stock as before.
-- **Hoard stops setting stock that Shopify doesn't count**: a product Shopify doesn't track, such as a club or something made to order, or doesn't stock at a location. Hoard knows from the first sync, and the push log says why.
-- **With several store locations, Hoard holds each order's stock where Shopify will ship it from**, and follows Shopify when it moves an order to another location.
-- **A subscription app that sends each prepaid delivery as its own $0 order** no longer has its stock held twice: Hoard holds and makes each delivery once.
-- **You sync a Shopify store from its connection in Initiative.** Once you save the Shopify connection under Hoard's settings in Initiative, Initiative opens the sync guide right there: what syncing does, where each store location's stock goes, what each of the store's fields fills, which allergen each value means, then **Sync now**, with Hoard's suggestions chosen. Close it, and **Sync with Shopify** beside the connection opens it again until the store syncs. The connection shows whether the store is syncing or synced, and since when. Fields no product fills aren't asked about; map any field later under **Stores** in Hoard's settings.
-- **Hoard's Stores settings keep what you change after the sync**: where each store location sells from, the fields, the differing values and the push log, with a running sync's progress or why it failed. Reading the store again and removing the sync are gone: Hoard reads new store locations every 15 minutes, and disconnecting the store in Initiative stops the sync, keeping everything it brought in.
-- **Numbers show two places at most**, quantities and money alike, and a whole one shows none: $12.00 reads $12, and a unit cost no longer runs to six places. A small amount now reads 0, rather than to three figures. A field you edit opens rounded too, and saving keeps the exact amount unless you change it. Hoard still keeps every amount exact.
+- **An unpaid Shopify order holds its stock** as soon as it's placed, as Shopify does. Auto-manufacture still waits for payment.
+- **A prepaid subscription holds only the deliveries that are due**, each made on its day if it's made automatically; this needs your store's app to read fulfilment orders. A subscription app's $0 delivery orders are held once, not twice.
+- **With several store locations, each order's stock is held where Shopify will ship it from**, and follows Shopify when it moves.
+- **Hoard doesn't set stock that Shopify doesn't count**: an untracked product, such as a club or made to order, or a location that doesn't stock it. The push log says why.
+- **You sync a Shopify store from its connection in Initiative.** Saving the connection opens the sync guide: where each store location's stock goes, what each field fills, then **Sync now**. **Sync with Shopify** opens it again until the store syncs.
+- **Stores settings keep what you change after the sync**: locations, fields, differing values and the push log. Hoard reads new store locations every 15 minutes, and disconnecting in Initiative stops the sync, keeping what it brought in.
+- **Each section has an icon** beside its name.
+- **Tables fit a phone**, showing what matters most of each row; a wider screen shows the rest.
+- **Numbers show two places at most**, and a whole one none: $12.00 reads $12. Hoard still keeps every amount exact.
 
 ### Fixed
 
-- **Products from Shopify keep their category.** A store's product type now becomes the product's category in Hoard, made if you don't have one by that name, and follows the type when it changes in Shopify; emptying it there clears it. Products already synced take theirs the next time Shopify sends them, if they have no category yet. A category you choose in Hoard stays until the type changes in Shopify.
-- **A base or material without a picture shows where to add one.** Its page now always shows **Picture**, with a place to drop one in; before, the panel appeared only once it already had a picture, so one added later had nowhere to go.
-- **An order opens again when its shipment holds items picked in different ways**, such as a soap that goes out earliest expiry first beside a dish that goes out first in, first out. Planning that shipment left the order failing to load.
-- **What Shopify takes back into stock comes back in Hoard.** When a refund in Shopify restocks something that was sent, Hoard records it as returned, at the Hoard location that the restocking location sells from. It records it once, however often it reads the order again, and a return you recorded by hand counts toward it. Something restocked at a location that sells nothing from Hoard stays out.
-- **Cancelling a Shopify order no longer brings back what was already sent.** Shopify doesn't, either: only a refund that restocks it does.
-- **An order sent from a Shopify location that sells nothing from Hoard takes no stock** from Hoard.
-- **Every delivery of a long prepaid subscription ships in Hoard.** Hoard read only the first 8 shipments of an order, so a year's subscription lost the rest.
-- **Hoard stops pushing stock that Shopify works out itself**, such as a bundle's. The push is given up straight away, with the reason in the push log, rather than tried again.
-- **A Shopify order or product changed in the same second that Hoard last read the store** is no longer missed.
+- **What Shopify restocks comes back in Hoard**, once, at the Hoard location it sells from. Cancelling an order no longer brings back what was sent, and an order sent from a location that sells nothing from Hoard takes no stock.
+- **Every delivery of a long prepaid subscription ships in Hoard**, not just the first 8.
+- **Hoard stops pushing stock that Shopify works out itself**, such as a bundle's.
+- **A Shopify change in the same second Hoard last read the store** is no longer missed.
+- **Products from Shopify keep their category**, taken from the store's product type and following it when it changes there.
+- **A base or material without a picture shows where to add one.**
+- **An order opens again when its shipment holds items picked in different ways.**
 
 ### Deploying
 
-- **Needs Initiative 0.82 or later**, which draws a connection's sync guide and summary. Update Initiative before this release reaches a deployment.
-- **Hoard reports its metrics** at `/api/v1/metrics`, to a scrape presenting the token a deployment sets in `METRICS_TOKEN`, which Hoard's listing now declares: its requests by route, its database connections, its version, and how long since each of its background workers last came round. Without the token, the route isn't there.
+- **Needs Initiative 0.82 or later**, which draws a connection's sync guide. Update Initiative first.
+- **Hoard reports its metrics** at `/api/v1/metrics` to a scrape presenting the token in `METRICS_TOKEN`, which the listing declares. Without the token, the route isn't there.
+- **Shopify permissions to read returns, draft orders and fulfilment orders are optional**: without each, that part works as before.
 
 ## [0.7.0] - 2026-12-03
 
