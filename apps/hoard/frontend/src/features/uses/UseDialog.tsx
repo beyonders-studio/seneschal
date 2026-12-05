@@ -18,6 +18,7 @@ import {
   recordUse,
   updateUse,
 } from "@/api/generated/uses/uses";
+import { DataTable } from "@/components/DataTable";
 import { ItemField } from "@/features/adjustments/fields";
 import { LocationField } from "@/features/adjustments/LocationField";
 import { today, useMovementLabels } from "@/features/adjustments/labels";
@@ -28,7 +29,6 @@ import { useSettingsNames } from "@/features/settings/names";
 import { errorMessage } from "@/lib/errors";
 import { useSearchMembers } from "@/lib/members";
 import { Button } from "@/ui/button";
-import { DataTable } from "@/ui/data-table";
 import {
   Dialog,
   DialogBody,
@@ -445,6 +445,7 @@ function DrawsTable({
   );
   return (
     <DataTable
+      shownFrom={{ for: "sm" }}
       columns={columns}
       data={rows}
       // A preview's lines have no ids.
@@ -480,7 +481,10 @@ function LotChoice({
       value={String(named ?? ASSUMED)}
       onValueChange={(next) => onName(line.item.id, next === ASSUMED ? null : Number(next))}
     >
-      <SelectTrigger aria-label={t("uses.lines.lot")} className="min-w-48">
+      <SelectTrigger
+        aria-label={t("uses.lines.lot")}
+        className="min-w-36 text-left whitespace-normal"
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

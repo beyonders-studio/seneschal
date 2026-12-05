@@ -7,13 +7,13 @@ import { useTranslation } from "react-i18next";
 import type { UseKitRead, UseSummary } from "@/api/generated/hoard.schemas";
 import { useListKits } from "@/api/generated/kits/kits";
 import { useListUses } from "@/api/generated/uses/uses";
+import { DataTable } from "@/components/DataTable";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { type PagedTable, pagedTable, usePaging } from "@/features/items/ItemList";
 import { UseDialog } from "@/features/uses/UseDialog";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/session";
 import { Button } from "@/ui/button";
-import { DataTable } from "@/ui/data-table";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { StatusMessage } from "@/ui/status-message";
 
@@ -67,7 +67,15 @@ export function UsesTable({ uses, paged }: { uses: UseSummary[]; paged?: PagedTa
     ],
     [t, date, location, done, memberName]
   );
-  return <DataTable columns={columns} data={uses} getRowId={(use) => String(use.id)} {...paged} />;
+  return (
+    <DataTable
+      shownFrom={{ location: "md", done: "sm", member: "md" }}
+      columns={columns}
+      data={uses}
+      getRowId={(use) => String(use.id)}
+      {...paged}
+    />
+  );
 }
 
 /** Stock › Kits done: every use, the latest first, and recording one. */

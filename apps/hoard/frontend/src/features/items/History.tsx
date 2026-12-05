@@ -8,13 +8,13 @@ import { useListOrders } from "@/api/generated/orders/orders";
 import { useListPurchases } from "@/api/generated/purchases/purchases";
 import { useListRuns } from "@/api/generated/runs/runs";
 import { useListStocktakes } from "@/api/generated/stocktakes/stocktakes";
+import { DataTable } from "@/components/DataTable";
 import { AdjustmentsTable } from "@/features/adjustments/AdjustmentsPage";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { type PagedTable, type Paging, pagedTable, usePaging } from "@/features/items/ItemList";
 import { OrdersTable } from "@/features/orders/OrdersPage";
 import { PurchasesTable } from "@/features/purchases/PurchasesPage";
 import { RunsTable } from "@/features/runs/RunsPage";
-import { DataTable } from "@/ui/data-table";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { StatusMessage } from "@/ui/status-message";
 
@@ -187,6 +187,7 @@ export function StocktakesHistory({ itemId }: { itemId: number }) {
     <HistoryPage list={stocktakes} page={page} empty={t("history.noStocktakes")}>
       {(items, paged) => (
         <DataTable
+          shownFrom={{ location: "sm" }}
           columns={columns}
           data={items}
           getRowId={(stocktake) => String(stocktake.id)}

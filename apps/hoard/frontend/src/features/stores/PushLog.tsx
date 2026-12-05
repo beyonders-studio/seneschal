@@ -3,10 +3,10 @@ import { useTranslation } from "react-i18next";
 
 import type { StorePushRead } from "@/api/generated/hoard.schemas";
 import { useListStorePushes } from "@/api/generated/stores/stores";
+import { DataTable } from "@/components/DataTable";
 import { pagedTable, usePaging } from "@/features/items/ItemList";
 import { useStoreReason } from "@/features/stores/words";
 import { Badge } from "@/ui/badge";
-import { DataTable } from "@/ui/data-table";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { RelativeTime } from "@/ui/relative-time";
 import { StatusMessage } from "@/ui/status-message";
@@ -67,6 +67,7 @@ export function PushLog({ storeId }: { storeId: number }) {
   if (total === 0) return <p className="text-sm text-muted-foreground">{t("push.empty")}</p>;
   return (
     <DataTable
+      shownFrom={{ location: "md", when: "sm" }}
       columns={columns}
       data={items}
       getRowId={(pushed) => String(pushed.id)}

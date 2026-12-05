@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ItemStockRead } from "@/api/generated/hoard.schemas";
+import { DataTable } from "@/components/DataTable";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { BinDialog, useBinLabel } from "@/features/items/bins";
 import { useQuantity } from "@/features/items/format";
@@ -11,7 +12,6 @@ import { useSettingsNames } from "@/features/settings/names";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/session";
 import { Button } from "@/ui/button";
-import { DataTable } from "@/ui/data-table";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { RelativeTime } from "@/ui/relative-time";
 
@@ -123,6 +123,7 @@ export function StockTable({
         <p className="text-sm text-muted-foreground">{t("items.noStock")}</p>
       ) : (
         <DataTable
+          shownFrom={{ bin: "sm", consigned: "md", could_make: "md", last_stocktake: "md" }}
           columns={columns}
           data={stock}
           getRowId={(row) => `${row.variation}-${row.location_id}`}

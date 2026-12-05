@@ -13,6 +13,7 @@ import {
   type ReportValuationRow,
 } from "@/api/generated/hoard.schemas";
 import { useReadReorderReport, useReadValuationReport } from "@/api/generated/reports/reports";
+import { DataTable } from "@/components/DataTable";
 import { JobProgress } from "@/components/JobProgress";
 import { toast } from "@/components/Toaster";
 import { useQuantity } from "@/features/items/format";
@@ -23,7 +24,6 @@ import { useMoney } from "@/lib/money";
 import { useSeesCosts } from "@/lib/permissions";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
-import { DataTable } from "@/ui/data-table";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { StatusMessage } from "@/ui/status-message";
 
@@ -133,6 +133,7 @@ function ReorderReport() {
     <Report title={t("reorder.title")} description={t("reorder.description")} level={2}>
       {state ?? (
         <DataTable
+          shownFrom={{ kind: "sm" }}
           columns={columns}
           data={query.data ?? []}
           getRowId={(row) => `${row.kind}-${row.id}`}
@@ -203,6 +204,7 @@ function ValuationReport() {
           <p className="text-sm text-muted-foreground">{t("valuation.empty")}</p>
         ) : (
           <DataTable
+            shownFrom={{ onHand: "sm", averageCost: "sm" }}
             columns={columns}
             data={data?.items ?? []}
             getRowId={(item) => String(item.item_id)}

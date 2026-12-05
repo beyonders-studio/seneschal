@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { OrderStatus, type OrderSummary } from "@/api/generated/hoard.schemas";
 import { useListOrders } from "@/api/generated/orders/orders";
+import { DataTable } from "@/components/DataTable";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { useContactNames } from "@/features/contacts/ContactPicker";
 import { type PagedTable, pagedTable, usePaging } from "@/features/items/ItemList";
@@ -14,7 +15,6 @@ import { useMoney } from "@/lib/money";
 import { useSession } from "@/session";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
-import { DataTable } from "@/ui/data-table";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
@@ -106,7 +106,13 @@ export function OrdersTable({ orders, paged }: { orders: OrderSummary[]; paged?:
     [t, money, date, location, orderFor]
   );
   return (
-    <DataTable columns={columns} data={orders} getRowId={(order) => String(order.id)} {...paged} />
+    <DataTable
+      shownFrom={{ ordered_on: "sm", location: "md" }}
+      columns={columns}
+      data={orders}
+      getRowId={(order) => String(order.id)}
+      {...paged}
+    />
   );
 }
 

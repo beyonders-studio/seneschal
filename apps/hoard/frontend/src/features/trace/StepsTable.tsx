@@ -3,10 +3,10 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { TraceLotRef, TraceStepRead } from "@/api/generated/hoard.schemas";
+import { DataTable } from "@/components/DataTable";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { useQuantity } from "@/features/items/format";
 import { Badge } from "@/ui/badge";
-import { DataTable } from "@/ui/data-table";
 import type { AppColumnDef } from "@/ui/lib/table";
 
 const LINK = "underline-offset-4 hover:underline";
@@ -133,5 +133,12 @@ export function StepsTable({ steps, empty }: { steps: TraceStepRead[]; empty?: s
     [t, labels, quantity, party]
   );
   if (steps.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
-  return <DataTable columns={columns} data={steps} getRowId={stepKey} />;
+  return (
+    <DataTable
+      shownFrom={{ record: "sm", lot: "sm", party: "md" }}
+      columns={columns}
+      data={steps}
+      getRowId={stepKey}
+    />
+  );
 }
