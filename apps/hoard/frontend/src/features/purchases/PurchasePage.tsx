@@ -20,6 +20,7 @@ import { toast } from "@/components/Toaster";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { useSupplierNames } from "@/features/contacts/SupplierPicker";
 import { ItemFacts } from "@/features/items/ItemHeader";
+import { Emails } from "@/features/purchases/Emails";
 import { type LineAction, LineDialog } from "@/features/purchases/LineDialogs";
 import { PurchaseDialog } from "@/features/purchases/PurchaseDialog";
 import { useSettingsNames } from "@/features/settings/names";
@@ -38,8 +39,8 @@ import { RowActionsMenu } from "@/ui/row-actions-menu";
 import { StatusMessage } from "@/ui/status-message";
 
 /** One purchase, under Stock: its supplier, when it is expected, its notes and
- *  lines, receiving them whole or in part, and its costs for a member who
- *  sees them. */
+ *  lines, receiving them whole or in part, and its costs and the emails about
+ *  it for a member who sees costs. */
 export function PurchasePage({ purchaseId }: { purchaseId: number }) {
   const { t } = useTranslation("movements");
   const purchase = useReadPurchase(purchaseId);
@@ -156,6 +157,7 @@ function Purchase({ purchase }: { purchase: PurchaseRead }) {
                 {t("purchases.lines.add")}
               </Button>
             </div>
+            {seesCosts && <Emails purchaseId={purchase.id} />}
           </div>
         }
         side={

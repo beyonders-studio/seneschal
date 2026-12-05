@@ -24,7 +24,7 @@ adjustments, the search index, jobs, outboxes and sign-ins.
 * the purchases, orders, production runs and uses made from the initiative,
   and every row belonging to one of them (:attr:`Kept.owners`): their lines,
   scheduled deliveries and routes, shipments and returns, the adjustments
-  they made, their holds, task links, documents and property values;
+  they made, their holds, task links, documents, emails and property values;
 * the lots those rows name, and the rows belonging to those lots.
 
 Nothing made from another initiative is held, nor what the organization did
@@ -61,7 +61,7 @@ import gzip
 import json
 import zlib
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import AsyncIterator, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -69,7 +69,7 @@ from enum import Enum
 from typing import Any, BinaryIO
 
 import sqlalchemy as sa
-from sqlalchemy import Column, Table
+from sqlalchemy import Column, Select, Table
 
 from hoard.models import metadata
 from hoard.records import PropertyType, Regime
@@ -181,6 +181,7 @@ KEPT: dict[str, Kept] = {
         code="P", initiative_ids={"supplier_contact_id": CONTACT, "initiative_id": INITIATIVE}
     ),
     "purchase_lines": Kept(owners=("purchase_id",)),
+    "emails": Kept(keys=(("digest",),), owners=("purchase_id",)),
     "lots": Kept(),
     "production_runs": Kept(
         code="R", initiative_ids={"assignee_ref": MEMBER, "initiative_id": INITIATIVE}
@@ -249,10 +250,12 @@ LEFT_OUT = frozenset(
 TABLES: list[Table] = [metadata.tables[name] for name in KEPT]
 _ORDER = {table.name: index for index, table in enumerate(TABLES)}
 
-#: The longest line a part holds: a picture of 5 MiB, as base64, and its row.
-_LINE_MAX = 8 * 1024 * 1024
-#: How many lines are read, or rows read or inserted, at once.
+#: The longest line a part holds: an email of 25 MB, as base64, and its row.
+_LINE_MAX = 40 * 1024 * 1024
+#: How many lines are read, or rows read or inserted, at once, while they hold
+#: less than :data:`_BATCH_BYTES`.
 _BATCH = 500
+_BATCH_BYTES = 32 * 1024 * 1024
 #: How much is gathered before it is written to the part.
 _WRITE_BYTES = 1024 * 1024
 #: How a layout names one of the organization's properties.
@@ -388,14 +391,28 @@ async def dump(db: OrganizationSession, initiative_id: int | None, into: BinaryI
                 if not held[table.name]:
                     continue
                 query = query.where(_among(table.c.id, held[table.name]))
-            rows = await db.stream(query)
-            async for batch in rows.partitions(_BATCH):
+            async for batch in _batches(db, query, table):
                 for row in batch:
                     gathered += _line([_encoded(value) for value in row])
-                if len(gathered) >= _WRITE_BYTES:
-                    await asyncio.to_thread(zipped.write, bytes(gathered))
-                    gathered.clear()
+                    if len(gathered) >= _WRITE_BYTES:
+                        await asyncio.to_thread(zipped.write, bytes(gathered))
+                        gathered.clear()
         await asyncio.to_thread(zipped.write, bytes(gathered))
+
+
+async def _batches(
+    db: OrganizationSession, query: Select[*tuple[Any, ...]], table: Table
+) -> AsyncIterator[Any]:
+    """``query``'s rows, a batch at a time: a table holding bytes, such as an
+    email or a picture, a row at a time, each read on its own."""
+    if not any(isinstance(column.type, sa.LargeBinary) for column in table.c):
+        async for batch in (await db.stream(query)).partitions(_BATCH):
+            yield batch
+        return
+    after = 0
+    while row := (await db.execute(query.where(table.c.id > after).limit(1))).first():
+        yield [row]
+        after = row.id
 
 
 # Writing it back.
@@ -420,11 +437,15 @@ def _decoder(column: Column[Any]) -> Callable[[Any], Any]:
 def _lines(zipped: gzip.GzipFile) -> list[bytes]:
     """The part's next lines, up to a batch of them."""
     lines: list[bytes] = []
+    size = 0
     try:
-        while len(lines) < _BATCH and (line := zipped.readline(_LINE_MAX + 1)):
+        while (
+            len(lines) < _BATCH and size < _BATCH_BYTES and (line := zipped.readline(_LINE_MAX + 1))
+        ):
             if len(line) > _LINE_MAX or not line.endswith(b"\n"):
                 raise PartInvalid("a line is too long, or cut short")
             lines.append(line)
+            size += len(line)
     except (OSError, EOFError, zlib.error):
         raise PartInvalid("the part is not gzipped whole") from None
     return lines
@@ -562,8 +583,10 @@ class _Writer:
         #: The organization's own rows by each natural key, and its codes.
         self.held: list[dict[tuple[Any, ...], int]] = []
         self.codes: set[str] = set()
-        #: The rows waiting to be inserted, by their ids in the part.
+        #: The rows waiting to be inserted, by their ids in the part, and the
+        #: bytes they hold.
         self.waiting: dict[int, dict[str, Any]] = {}
+        self.waiting_bytes = 0
         #: Each row naming a row of its own table not yet read, by their ids
         #: in the part, and the column: named once the table is written.
         self.forward: list[tuple[int, str, int]] = []
@@ -646,7 +669,8 @@ class _Writer:
         else:
             restore.mapped[table.name][old] = row["id"]
         self.waiting[old] = row
-        if len(self.waiting) >= _BATCH:
+        self.waiting_bytes += sum(len(value) for value in row.values() if isinstance(value, bytes))
+        if len(self.waiting) >= _BATCH or self.waiting_bytes >= _BATCH_BYTES:
             await self.flush()
 
     def _initiative_id(self, names: str, value: Any) -> Any:
@@ -704,7 +728,7 @@ class _Writer:
         """Insert the rows waiting, and note each one's new id."""
         if not self.waiting:
             return
-        waiting, self.waiting = self.waiting, {}
+        waiting, self.waiting, self.waiting_bytes = self.waiting, {}, 0
         insert = sa.insert(self.table)
         if not self.identity:
             await self.restore.db.execute(insert, list(waiting.values()))

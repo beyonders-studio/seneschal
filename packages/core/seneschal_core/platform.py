@@ -31,10 +31,17 @@ A connection's ``setup`` hook is handed its ``answers`` (:attr:`HookCall.answers
 400 when they are not each a key and a value), and its answer is held to what
 Initiative takes (the SDK's ``setup_answer_problems``): one it would not take
 is logged and answered 500.
+
+The ``email`` hook's sender and message, decoded, are handed to it as
+:attr:`HookCall.member` and :attr:`HookCall.message` (400 when the body is not
+one), and its body may carry up to :data:`MAX_EMAIL_BODY_BYTES`. What it
+writes, it writes for that member.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
@@ -59,6 +66,10 @@ MAX_BODY_BYTES = 64 * 1024
 #: The most a ``webhook`` call's body may hold: a delivery of up to 1 MiB,
 #: which Initiative re-encodes as JSON text, where escaping can triple it.
 MAX_WEBHOOK_BODY_BYTES = sdk_server.MAX_BODY_BYTES
+#: The most an ``email`` call's body may hold: an email of up to 25 MB, as base64.
+MAX_EMAIL_BODY_BYTES = sdk_server.MAX_EMAIL_BODY_BYTES
+#: Each hook whose body may hold more than :data:`MAX_BODY_BYTES`, and how much.
+_BODY_LIMITS = {"webhook": MAX_WEBHOOK_BODY_BYTES, "email": MAX_EMAIL_BODY_BYTES}
 
 
 logger = logging.getLogger(__name__)
@@ -72,6 +83,10 @@ class HookCall:
     #: On the ``setup`` hook: each question's key and the option chosen, or
     #: None when Initiative asks what to set up.
     answers: Mapping[str, str] | None = None
+    #: On the ``email`` hook: the member who sent it, by the install's reference.
+    member: str | None = None
+    #: On the ``email`` hook: the email exactly as received, RFC 5322 bytes.
+    message: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -171,14 +186,14 @@ async def organization_session(
 @asynccontextmanager
 async def write_session(call: EndpointCall | HookCall) -> AsyncIterator[WriteSession]:
     """A session changing the organization of the call's community, for the
-    member the call names (:attr:`~seneschal_core.initiative.ContextClaims.member_ref`).
-    A community that may not change is refused."""
+    member the call names (:attr:`~seneschal_core.initiative.ContextClaims.member_ref`),
+    or who sent an email (:attr:`HookCall.member`). A community that may not
+    change is refused."""
     organization = await _organization(call)
     if organization.read_only or call.claims.community_status in organizations.READ_ONLY:
         raise refuse(status.HTTP_403_FORBIDDEN, ErrorCode.READ_ONLY)
-    async with call.plugin.database.write_session(
-        organization.id, actor=call.claims.member_ref
-    ) as db:
+    actor = call.member if isinstance(call, HookCall) and call.member else call.claims.member_ref
+    async with call.plugin.database.write_session(organization.id, actor=actor) as db:
         yield db
 
 
@@ -196,6 +211,18 @@ def _setup_answers(body: Mapping[str, Any]) -> Mapping[str, str] | None:
     ):
         raise refuse(status.HTTP_400_BAD_REQUEST, ErrorCode.REQUEST_INVALID)
     return answers
+
+
+def _email(body: Mapping[str, Any]) -> tuple[str, bytes]:
+    """An ``email`` call's member and message, decoded; refused 400 unless it
+    names its member and its message is base64."""
+    member, message = body.get("member"), body.get("message")
+    if not isinstance(member, str) or not member or not isinstance(message, str):
+        raise refuse(status.HTTP_400_BAD_REQUEST, ErrorCode.REQUEST_INVALID)
+    try:
+        return member, base64.b64decode(message, validate=True)
+    except binascii.Error:
+        raise refuse(status.HTTP_400_BAD_REQUEST, ErrorCode.REQUEST_INVALID) from None
 
 
 def platform_router(
@@ -218,11 +245,19 @@ def platform_router(
         except TokenRefused:
             raise refuse(status.HTTP_401_UNAUTHORIZED, ErrorCode.INVALID_TOKEN) from None
         await _spend(plugin, claims)
-        body = await _body(request, MAX_WEBHOOK_BODY_BYTES if name == "webhook" else MAX_BODY_BYTES)
+        body = await _body(request, _BODY_LIMITS.get(name, MAX_BODY_BYTES))
         answers = _setup_answers(body) if name == "setup" else None
+        member, message = _email(body) if name == "email" else (None, None)
         try:
             answer = await handler(
-                HookCall(plugin=plugin, claims=claims, body=body, answers=answers)
+                HookCall(
+                    plugin=plugin,
+                    claims=claims,
+                    body=body,
+                    answers=answers,
+                    member=member,
+                    message=message,
+                )
             )
         except HookBodyInvalid:
             raise refuse(status.HTTP_400_BAD_REQUEST, ErrorCode.REQUEST_INVALID) from None

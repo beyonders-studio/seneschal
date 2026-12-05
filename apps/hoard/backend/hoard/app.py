@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from fastapi.routing import APIRoute
 
 from hoard import backups, plugin_manifest, push, store_fields, store_sync, sync, tracking
-from hoard.api import export
+from hoard.api import emails, export
 from hoard.api import router as api_router
 from hoard.channels import hooks as store_hooks
 from hoard.core.config import BACKEND_ROOT, Settings, get_settings
@@ -215,6 +215,7 @@ def create_app(settings: Settings | None = None, plugin: Plugin | None = None) -
                 **ORGANIZATION_HOOKS,
                 **parts.hooks(backups.PART),
                 **store_hooks.hooks(webhook_address),
+                "email": emails.keep,
             },
             endpoints=ENDPOINTS,
             public=plugin_manifest.PUBLIC_ENDPOINTS,

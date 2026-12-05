@@ -3,6 +3,8 @@ and endpoints."""
 
 from __future__ import annotations
 
+import base64
+
 import pytest
 from sqlalchemy import text
 
@@ -369,6 +371,29 @@ async def test_a_webhook_carries_a_stores_delivery_of_up_to_a_mebibyte(
     assert taken.status_code == 204
     assert escaped_taken.status_code == 204
     assert (refused.status_code, refused.json()) == (413, {"detail": "REQUEST_TOO_LARGE"})
+
+
+async def test_an_email_is_decoded_and_written_for_the_member_who_sent_it(
+    client, initiative_stand_in, community_ref
+):
+    # Over every other hook's cap: an email may be up to 25 MB.
+    message = b"x" * (6 * 1024 * 1024)
+    body = {"member": "uref_alice", "message": base64.b64encode(message).decode()}
+
+    taken = await _call(client, initiative_stand_in, "email", community_ref, body)
+    unnamed = await _call(
+        client, initiative_stand_in, "email", community_ref, {**body, "member": ""}
+    )
+    not_base64 = await _call(
+        client, initiative_stand_in, "email", community_ref, {**body, "message": "not base64!"}
+    )
+
+    assert (taken.status_code, taken.json()) == (
+        200,
+        {"member": "uref_alice", "actor": "uref_alice", "size": len(message)},
+    )
+    for refused in (unnamed, not_base64):
+        assert (refused.status_code, refused.json()) == (400, {"detail": "REQUEST_INVALID"})
 
 
 #: The core's own endpoints (``conftest.py``): one only Initiative calls, and

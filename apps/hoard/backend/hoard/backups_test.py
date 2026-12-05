@@ -18,6 +18,7 @@ from hoard.app import JOB_HANDLERS
 from hoard.backups import KEPT, LEFT_OUT, TABLES, references
 from hoard.records import (
     DocumentLink,
+    Email,
     Layout,
     LayoutView,
     OrderLine,
@@ -162,7 +163,7 @@ async def test_a_community_comes_back_in_another_with_new_ids_and_initiatives_ma
     flour = await material("Flour", supplier_contact_id=7)
     loaf = await product("Loaf")
     # A supplier and an assignee who do not come across.
-    await buy((flour, "4", "2.5"), supplier_contact_id=9, initiative_id=1)
+    bought = await buy((flour, "4", "2.5"), supplier_contact_id=9, initiative_id=1)
     run = ProductionRun(
         organization_id=organization_id,
         code="R-0001",
@@ -188,6 +189,18 @@ async def test_a_community_comes_back_in_another_with_new_ids_and_initiatives_ma
     db.add_all(
         [
             TaskLink(organization_id=organization_id, task_id=21, run_id=run.id),
+            # An email about the purchase, and one waiting for its purchase.
+            *(
+                Email(
+                    organization_id=organization_id,
+                    purchase_id=purchase_id,
+                    digest=subject.encode().ljust(32, b"-"),
+                    subject=subject,
+                    attachments=[],
+                    message=f"Subject: {subject}\r\n\r\n".encode() + bytes(range(256)),
+                )
+                for subject, purchase_id in (("Invoice", bought.id), ("Which order?", None))
+            ),
             # The run's file comes across; the material's does not.
             DocumentLink(organization_id=organization_id, file_id=12, run_id=run.id),
             DocumentLink(organization_id=organization_id, file_id=11, material_id=flour.id),
@@ -259,6 +272,18 @@ async def test_a_community_comes_back_in_another_with_new_ids_and_initiatives_ma
         "JOIN lots l ON l.purchase_line_id = pl.id"
     ) == [(101, None, flour_here, 4)]
     assert await rows("SELECT item_id, quantity FROM stock_levels") == [(flour_here, 4)]
+    assert await rows(
+        "SELECT e.subject, p.initiative_id, e.created_by, e.message FROM emails e "
+        "LEFT JOIN purchases p ON p.id = e.purchase_id ORDER BY e.subject"
+    ) == [
+        (
+            subject,
+            initiative_id,
+            "member-here",
+            f"Subject: {subject}\r\n\r\n".encode() + bytes(range(256)),
+        )
+        for subject, initiative_id in (("Invoice", 101), ("Which order?", None))
+    ]
     assert await rows(
         "SELECT r.code, r.initiative_id, r.assignee_ref, t.task_id, d.file_id "
         "FROM production_runs r JOIN task_links t ON t.run_id = r.id "

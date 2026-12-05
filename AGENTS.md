@@ -187,7 +187,8 @@ check access.
 - Every word a person reads is translated from day one: react-i18next on the
   frontend (`public/locales/en/<namespace>.json`), error codes rather than
   sentences from the backend.
-- Hoard stores no documents. Files stay in Initiative and are linked by id.
+- Hoard stores no documents but the emails members forward to it. Files stay in
+  Initiative and are linked by id.
 - Hoard has no till and no sales pipeline.
 - Name no company or product in code, comments, commits or pull requests, except
   the stores a connector talks to.

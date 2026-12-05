@@ -10,6 +10,7 @@ import { DataTable } from "@/components/DataTable";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { useSupplierNames } from "@/features/contacts/SupplierPicker";
 import { type PagedTable, pagedTable, usePaging } from "@/features/items/ItemList";
+import { Emails } from "@/features/purchases/Emails";
 import { PurchaseDialog } from "@/features/purchases/PurchaseDialog";
 import { useMoney } from "@/lib/money";
 import { useSeesCosts } from "@/lib/permissions";
@@ -113,11 +114,13 @@ export function PurchasesTable({
   );
 }
 
-/** The purchases list, under Stock: the latest first, and adding one. */
+/** The purchases list, under Stock: the latest first, and adding one; above
+ *  it, for a member who sees costs, the emails waiting for their purchase. */
 export function PurchasesPage() {
   const { t } = useTranslation("movements");
   const navigate = useNavigate();
   const { read_only } = useSession();
+  const seesCosts = useSeesCosts();
   const paging = usePaging();
   const [adding, setAdding] = useState(false);
   const purchases = useListPurchases(
@@ -155,6 +158,7 @@ export function PurchasesPage() {
 
   return (
     <section className="flex flex-col gap-4">
+      {seesCosts && <Emails purchaseId={null} />}
       {purchases.data?.total ? <div className="flex justify-end">{add}</div> : null}
       {body}
       <PurchaseDialog
