@@ -169,6 +169,7 @@ export interface AIWriteRequest {
   /** @maxLength 100000 */
   after?: string;
   language?: string | null;
+  initiative_id?: number | null;
 }
 
 /**
@@ -848,6 +849,8 @@ export interface CaptchaConfig {
  */
 export interface BillingConfig {
   url: string;
+  sales_paused?: boolean;
+  takes_plan_requests?: boolean;
 }
 
 /**
@@ -1387,6 +1390,34 @@ export interface BreakGlassRequirements {
   max_duration_minutes: number;
   totp_enrolled: boolean;
   passkey_enrolled: boolean;
+}
+
+/**
+ * Many things of one kind to put in the trash together: every one of
+ * them or none.
+ */
+export interface BulkDeleteRequest {
+  /**
+   * @minItems 1
+   * @maxItems 500
+   */
+  entity_ids: number[];
+}
+
+export type BulkEditRequestChanges = { [key: string]: unknown };
+
+/**
+ * One change to many things of one kind, made to every one of them or to
+ * none. ``changes`` is the kind's own update, the body its single ``PATCH``
+ * takes, and is held to that.
+ */
+export interface BulkEditRequest {
+  /**
+   * @minItems 1
+   * @maxItems 500
+   */
+  entity_ids: number[];
+  changes: BulkEditRequestChanges;
 }
 
 /**
@@ -2801,6 +2832,7 @@ export type ClientKind = (typeof ClientKind)[keyof typeof ClientKind];
 export const ClientKind = {
   mobile: "mobile",
   desktop: "desktop",
+  assistant: "assistant",
   unknown: "unknown",
 } as const;
 
@@ -3482,12 +3514,16 @@ export interface CommunityAuthSettingsRead {
   allow_push_notifications: boolean;
   allow_email_notifications: boolean;
   redact_notification_content: boolean;
+  redact_notification_initiatives: number[];
+  redact_community_notices: boolean;
+  redact_community_plugins: boolean;
   push_allowed_by_platform: boolean;
   email_allowed_by_platform: boolean;
   redacted_by_platform: boolean;
   allow_engagement_ranking: boolean;
   engagement_ranking_allowed_by_platform: boolean;
   allow_ai: boolean;
+  allow_ai_initiatives: number[];
   ai_offered_by_platform: boolean;
   use_platform_ai: boolean;
   guest_max_days: number | null;
@@ -3513,8 +3549,12 @@ export interface CommunityAuthSettingsUpdate {
   allow_push_notifications?: boolean | null;
   allow_email_notifications?: boolean | null;
   redact_notification_content?: boolean | null;
+  redact_notification_initiatives?: number[] | null;
+  redact_community_notices?: boolean | null;
+  redact_community_plugins?: boolean | null;
   allow_engagement_ranking?: boolean | null;
   allow_ai?: boolean | null;
+  allow_ai_initiatives?: number[] | null;
   use_platform_ai?: boolean | null;
   guest_max_days?: number | null;
 }
@@ -3847,6 +3887,15 @@ export interface CommunityDmToggle {
 export interface CommunityDmToggleUpdate {
   community_id: number;
   enabled: boolean;
+}
+
+/**
+ * Whether and where the community receives email.
+ */
+export interface CommunityEmailRead {
+  domain: string | null;
+  enabled: boolean;
+  mail_name: string | null;
 }
 
 /**
@@ -4569,6 +4618,7 @@ export interface CommunityPluginDetail {
   features: string[];
   definition: CommunityPluginDetailDefinition;
   placed_initiative_ids: number[];
+  every_initiative: boolean;
   permissions: PluginPermissionRead[];
   surface_access: PluginSurfaceAccessRead[];
   item_access: PluginItemAccessRead[];
@@ -4652,6 +4702,7 @@ export interface CommunityPluginRead {
   features: string[];
   definition: CommunityPluginReadDefinition;
   placed_initiative_ids: number[];
+  every_initiative: boolean;
   permissions: PluginPermissionRead[];
   surface_access: PluginSurfaceAccessRead[];
   item_access: PluginItemAccessRead[];
@@ -4873,7 +4924,7 @@ export interface CommunityPluginUpdate {
   name?: string | null;
   enabled?: boolean | null;
   auto_update?: boolean | null;
-  placed_initiative_ids?: number[] | null;
+  placed_initiative_ids?: "all" | number[] | null;
 }
 
 /**
@@ -6838,6 +6889,26 @@ export interface DmVerificationSend {
 }
 
 /**
+ * An address in the community, and what takes its mail.
+ */
+export interface EmailAddressRead {
+  name: string;
+  project_id: number | null;
+  calendar_id: number | null;
+  install_id: number | null;
+}
+
+/**
+ * A project's or a calendar's address: ``name``, or none to take it
+ * away. Replaces the one it has.
+ */
+export interface EmailAddressWrite {
+  name?: string | null;
+  project_id?: number | null;
+  calendar_id?: number | null;
+}
+
+/**
  * How often email is allowed to arrive.
  *
  * One value for the whole account rather than one per category: the category
@@ -8182,6 +8253,7 @@ export interface InitiativeCan {
   answer_join_requests: boolean;
   view: string[];
   create: string[];
+  close_to_ai: boolean;
 }
 
 export type InitiativeCreateTools = { [key: string]: boolean };
@@ -8474,6 +8546,7 @@ export interface InitiativeRead {
   auto_join: boolean;
   join_form_id: number | null;
   keep_content_in: boolean;
+  allow_ai: boolean;
   created_at: string;
   updated_at: string;
   tools: InitiativeReadTools;
@@ -8766,8 +8839,16 @@ export interface InitiativeUpdate {
   auto_join?: boolean | null;
   keep_content_in?: boolean | null;
   join_form_id?: number | null;
+  allow_ai?: boolean | null;
   tools?: InitiativeUpdateTools;
   auto_pin?: InitiativeUpdateAutoPin;
+}
+
+/**
+ * A plug-in install's address: ``name``, or none to take it away.
+ */
+export interface InstallEmailAddressWrite {
+  name?: string | null;
 }
 
 /**
@@ -9149,6 +9230,13 @@ export interface LoginProviderEntry {
 export interface LoginProvidersResponse {
   providers: LoginProviderEntry[];
   community_name: string | null;
+}
+
+/**
+ * The community's mail name. A name it had before stays its own.
+ */
+export interface MailNameWrite {
+  mail_name: string;
 }
 
 /**
@@ -10483,6 +10571,19 @@ export interface PlacementProviderRead {
 }
 
 /**
+ * Who is asking, and what they want.
+ */
+export interface PlanRequestCreate {
+  email: string;
+  /**
+   * @minLength 1
+   * @maxLength 2000
+   */
+  message: string;
+  captcha_token?: string | null;
+}
+
+/**
  * Whether AI features run on this deployment at all.
  */
 export interface PlatformAISettings {
@@ -10579,6 +10680,7 @@ export interface PlatformCommunityStorageRead {
   auth_options: CommunityAuthOption[];
   branding_enabled: boolean;
   support_enabled: boolean;
+  email_enabled: boolean;
   ai_connections_open: boolean;
   plugins_open: boolean;
   custom_roles_open: boolean;
@@ -10619,6 +10721,7 @@ export interface PlatformCommunityStorageUpdate {
   auth_options?: CommunityAuthOption[] | null;
   branding_enabled?: boolean | null;
   support_enabled?: boolean | null;
+  email_enabled?: boolean | null;
   ai_connections_open?: boolean | null;
   plugins_open?: boolean | null;
   custom_roles_open?: boolean | null;
@@ -11144,34 +11247,22 @@ export interface PluginServiceVendorSetupStart {
 }
 
 /**
- * The request, and the place the person chose.
- */
-export interface PluginSignInAuthorize {
-  client_id?: string | null;
-  redirect_uri?: string | null;
-  response_type?: string | null;
-  scope?: string | null;
-  state?: string | null;
-  nonce?: string | null;
-  code_challenge?: string | null;
-  code_challenge_method?: string | null;
-  /** @exclusiveMinimum 0 */
-  community_id: number;
-  initiative_id?: number | null;
-}
-
-/**
- * The plug-in asking, once its client and return address check out.
+ * The client asking, once it and its return address check out: a
+ * plug-in, or an AI assistant (``assistant``).
  */
 export interface PluginSignInClientRead {
   name: string;
-  listing_public_id: string;
+  assistant?: boolean;
+  return_host: string;
+  listing_public_id?: string | null;
+  mcp_client_name?: string | null;
+  mcp_client_host?: string | null;
   refusal_redirect?: string | null;
   cancel_redirect: string;
 }
 
 /**
- * Somewhere the person may open the plug-in.
+ * Somewhere the person may open the plug-in once signed in.
  */
 export interface PluginSignInPlaceRead {
   community_id: number;
@@ -11190,6 +11281,23 @@ export interface PluginSignInPlacesRead {
  */
 export interface PluginSignInRedirect {
   redirect_to: string;
+}
+
+/**
+ * The authorize request, as the plug-in sent it.
+ */
+export interface PluginSignInRequest {
+  client_id?: string | null;
+  redirect_uri?: string | null;
+  response_type?: string | null;
+  scope?: string | null;
+  state?: string | null;
+  nonce?: string | null;
+  code_challenge?: string | null;
+  code_challenge_method?: string | null;
+  resource?: string | null;
+  mcp_client_name?: string | null;
+  mcp_client_host?: string | null;
 }
 
 /**
@@ -14247,6 +14355,64 @@ export const FilterGroupLogic = {
 } as const;
 
 /**
+ * The items a ``linked`` condition reaches: those of ``kind`` that match
+ * ``conditions``, which name that kind's own fields.
+ */
+export interface LinkedItems {
+  kind: string;
+  type: RelationshipType;
+  conditions?: (FilterCondition | FilterGroup)[];
+}
+
+/**
+ * A row with a live link of ``type``, at either end, to an item that
+ * matches its own conditions::
+ *
+ *     # depends on, or is depended on by, a task in project 4
+ *     FilterLinked(
+ *         linked=LinkedItems(
+ *             kind="task",
+ *             type=RelationshipType.depends_on,
+ *             conditions=[FilterCondition(field="project_id", value=4)],
+ *         )
+ *     )
+ */
+export interface FilterLinked {
+  linked: LinkedItems;
+  negate?: boolean;
+}
+
+/**
+ * The items a ``named_in`` condition reads: those of ``kind`` that match
+ * ``conditions``, whose number property ``property_id`` holds a row's id.
+ */
+export interface NamingItems {
+  kind: string;
+  property_id: number;
+  conditions?: (FilterCondition | FilterGroup)[];
+}
+
+/**
+ * A row whose id is the value of a number property on an item that
+ * matches its own conditions::
+ *
+ *     # tasks an "Idea" field (property 31) names on a task in initiative 7
+ *     FilterNamedIn(
+ *         named_in=NamingItems(
+ *             kind="task",
+ *             property_id=31,
+ *             conditions=[
+ *                 FilterCondition(field="initiative_ids", op=FilterOp.in_, value=[7])
+ *             ],
+ *         )
+ *     )
+ */
+export interface FilterNamedIn {
+  named_in: NamingItems;
+  negate?: boolean;
+}
+
+/**
  * Group of conditions combined with AND or OR logic.
  *
  * Set ``negate=True`` to invert the entire group::
@@ -14281,7 +14447,7 @@ export const FilterGroupLogic = {
 export interface FilterGroup {
   logic?: FilterGroupLogic;
   negate?: boolean;
-  conditions: (FilterCondition | FilterGroup)[];
+  conditions: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
 }
 
 export interface SortField {
@@ -14812,6 +14978,9 @@ export type ReadSignInClientParams = {
   nonce?: string | null;
   code_challenge?: string | null;
   code_challenge_method?: string | null;
+  resource?: string | null;
+  mcp_client_name?: string | null;
+  mcp_client_host?: string | null;
 };
 
 export type ReadSignInPlacesParams = {
@@ -14823,6 +14992,9 @@ export type ReadSignInPlacesParams = {
   nonce?: string | null;
   code_challenge?: string | null;
   code_challenge_method?: string | null;
+  resource?: string | null;
+  mcp_client_name?: string | null;
+  mcp_client_host?: string | null;
 };
 
 export type ReadPluginConnectionChoicesParams = {
@@ -14882,8 +15054,8 @@ export type ListProjectsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** @minimum 1 */
   page?: number;
   /**
@@ -14900,8 +15072,8 @@ export type ListFilesParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Filter to files with no tags */
   untagged?: boolean | null;
   /** Only templates (true) or only files that are not templates (false). Omit for both. */
@@ -14940,8 +15112,8 @@ export type ListCalendarsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** @minimum 1 */
@@ -14966,8 +15138,8 @@ export type ListDashboardsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** Also send what each row's card shows of what is inside it, read for the whole page at once. */
@@ -14993,8 +15165,8 @@ export type ListPostsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** Only notices this reader has not read yet. */
@@ -15023,8 +15195,8 @@ export type ListWikisParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** @minimum 1 */
@@ -15049,8 +15221,8 @@ export type ListContactsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** Only organizations (true) or only people (false). */
@@ -15077,8 +15249,8 @@ export type ListFormsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** @minimum 1 */
@@ -15097,8 +15269,8 @@ export type ListCollectionFilesParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Filter to files with no tags */
   untagged?: boolean | null;
   /** Only templates (true) or only files that are not templates (false). Omit for both. */
@@ -15138,8 +15310,8 @@ export type GetCollectionFilesTimelineParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Filter to files with no tags */
   untagged?: boolean | null;
   /** Only templates (true) or only files that are not templates (false). Omit for both. */
@@ -15199,8 +15371,8 @@ export type LoadWidgetSummaryParams = {
 };
 
 export type ListTasksParams = {
-  /** JSON list of filter conditions, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. Any Task column is valid plus virtual fields: status_category, assignee_ids, tag_ids, initiative_ids. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. Any Task column is valid plus virtual fields: status_category, assignee_ids, tag_ids, initiative_ids. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Include archived tasks */
   include_archived?: boolean;
   /** @minimum 1 */
@@ -15224,7 +15396,7 @@ export type ListTaskGroupsParams = {
   group_by: string;
   /** For a date: the bucket of the calendar it groups by */
   bucket?: DateBucket | null;
-  conditions?: (FilterCondition | FilterGroup)[];
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   include_archived?: boolean;
   tz?: string | null;
 };
@@ -15372,6 +15544,8 @@ export type SearchInitiativeMembersParams = {
   /** Case-insensitive substring match on the member's name. */
   search?: string | null;
   user_id?: number[] | null;
+  /** Unsearched, ``active`` lists first the people who changed the most in the initiative lately, where the community ranks engagement. */
+  sort_by?: SearchInitiativeMembersSortBy;
   /** @minimum 1 */
   page?: number;
   /**
@@ -15380,6 +15554,14 @@ export type SearchInitiativeMembersParams = {
    */
   page_size?: number;
 };
+
+export type SearchInitiativeMembersSortBy =
+  (typeof SearchInitiativeMembersSortBy)[keyof typeof SearchInitiativeMembersSortBy];
+
+export const SearchInitiativeMembersSortBy = {
+  name: "name",
+  active: "active",
+} as const;
 
 export type ReadFileParams = {
   /** Include the file body. Pass false for the metadata alone — a file's body is the largest thing this API returns, and a caller reacting to a change (a name, a tag, a property) does not need it. Everything else is unchanged. */
@@ -15408,7 +15590,7 @@ export type ListShareRequestsParams = {
 export type ExportTasksParams = {
   format?: ExportTasksFormat;
   /** Same JSON filter conditions as the task list */
-  conditions?: (FilterCondition | FilterGroup)[];
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Same JSON sort fields as the task list */
   sorting?: SortField[];
   /** IANA timezone name */
@@ -15730,7 +15912,7 @@ export type ListCalendarEntriesParams = {
   calendar_ids?: number[] | null;
   property_filters?: string | null;
   /** Task filter conditions (same JSON shape as GET /tasks). */
-  conditions?: (FilterCondition | FilterGroup)[];
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   tz?: string | null;
   include_events?: boolean;
   include_tasks?: boolean;
@@ -16029,7 +16211,7 @@ export type RecordViewParams = {
 };
 
 export type ListMyTasksParams = {
-  conditions?: (FilterCondition | FilterGroup)[];
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** The tasks you created instead of the ones assigned to you */
   created?: boolean;
   /** Include archived tasks */
@@ -16207,7 +16389,7 @@ export type ListMyPersonalItemsParams = {
 export type ListMyCalendarEntriesParams = {
   community_ids?: number[] | null;
   /** Task filter conditions (same JSON shape as GET /me/tasks). */
-  conditions?: (FilterCondition | FilterGroup)[];
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   tz?: string | null;
   include_events?: boolean;
   include_tasks?: boolean;
