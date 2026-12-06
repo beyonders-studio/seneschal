@@ -6,6 +6,10 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Forward a supplier's email to Hoard** and it files the email with its purchase: the one whose code it names, or the one open purchase from the supplier who sent it. The purchase's page lists its emails and their attachments to download. Emails Hoard can't place wait above **Purchases** for you to pick theirs. Hoard's email address is in its plug-in settings in Initiative, once your community has email. Only people who see costs read them.
+
 ### Changed
 
 - **Signing in reaches your whole account.** Initiative no longer asks where to open Hoard. With more than one place, you pick one in Hoard, and switch to another from the bar at the top. An AI assistant sees every place, and each of its calls names the one it acts in. Everyone signed in at Hoard's own address, on the phone app or through an assistant signs in again once.

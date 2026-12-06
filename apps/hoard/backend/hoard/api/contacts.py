@@ -75,7 +75,14 @@ async def list_contacts(organization: OrganizationDep, plugin: PluginDep) -> lis
 async def community_contacts(plugin: Plugin, community_ref: str) -> list[ContactRead]:
     """Every one of the community's own contacts, by name, or 503
     ``INITIATIVE_UNAVAILABLE``."""
-    found: list[ContactRead] = []
+    return [c for item in await community_items(plugin, community_ref) if (c := _contact(item))]
+
+
+async def community_items(plugin: Plugin, community_ref: str) -> list[dict[str, Any]]:
+    """Every one of the community's own contacts as Initiative lists it, with
+    its email addresses and the organization it belongs to, or 503
+    ``INITIATIVE_UNAVAILABLE``."""
+    found: list[dict[str, Any]] = []
     page = 1
     while True:
         try:
@@ -89,7 +96,7 @@ async def community_contacts(plugin: Plugin, community_ref: str) -> list[Contact
             raise _unavailable() from None
         if not isinstance(answer, dict):
             raise _unavailable()
-        found.extend(c for item in answer.get("items", []) if (c := _contact(item)))
+        found.extend(item for item in answer.get("items", []) if isinstance(item, dict))
         if not answer.get("has_next"):
             return found
         page += 1

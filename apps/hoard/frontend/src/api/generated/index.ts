@@ -4,6 +4,7 @@ export * from "./bases/bases";
 export * from "./contacts/contacts";
 export * from "./declarations/declarations";
 export * from "./documents/documents";
+export * from "./emails/emails";
 export * from "./export/export";
 export * from "./files/files";
 export * from "./health/health";
