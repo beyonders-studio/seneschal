@@ -22,9 +22,10 @@ from the set it publishes at ``<api>/plugin-platform/jwks.json``, issued by
 Every token names one community and its install, and where the community stands.
 
 For a person who opens the app at its own address, Initiative also signs an
-**ID token** (Sign in with Initiative, OpenID Connect): the handoff's claims for
-the place they chose, under the same keys, but issued by the deployment's own
-address to the bare public id, with ``typ`` ``JWT``.
+**ID token** (Sign in with Initiative, OpenID Connect), under the same keys but
+issued by the deployment's own address to the bare public id, with ``typ``
+``JWT``: the sign-in, and every community where the person may open the app,
+each with the handoff's claims for each of its places.
 
 Billing signs its statement of what a community holds, and Initiative hands it
 on unchanged in the ``entitlement`` hook. It is checked against billing's own
@@ -203,16 +204,21 @@ class Initiative:
         already spent is the caller's to check, by its ``jti``."""
         return _handoff_claims(await self._tokens.handoff(token))
 
-    async def verify_id_token(self, token: str, *, issuer: str, nonce: str | None) -> HandoffClaims:
-        """A Sign in with Initiative ID token's claims, or :class:`TokenRefused`.
-        It carries a handoff's claims for the place the person chose, but is
-        issued by the deployment's own address (``issuer``) to the bare public
-        id, with ``typ`` ``JWT``: never taken for a handoff, nor a handoff for
-        it. ``nonce`` is the sign-in's own; a renewed token carries none."""
+    async def verify_id_token(
+        self, token: str, *, issuer: str, nonce: str | None
+    ) -> sdk_tokens.IdTokenClaims:
+        """A Sign in with Initiative ID token's claims, or :class:`TokenRefused`:
+        the sign-in, and each community with its places, every one naming its
+        install. It is issued by the deployment's own address (``issuer``) to
+        the bare public id, with ``typ`` ``JWT``: never taken for a handoff,
+        nor a handoff for it. ``nonce`` is the sign-in's own; a renewed token
+        carries none."""
         claims = await self._tokens.id_token(token, issuer=issuer, nonce=nonce)
         if nonce is None and "nonce" in claims.raw:
             raise TokenRefused("a renewal's ID token carries no nonce")
-        return _handoff_claims(claims)
+        if any(community.plugin_install_id is None for community in claims.communities):
+            raise TokenRefused("plugin_install_id is not a number")
+        return claims
 
     async def verify_context(
         self, token: str, *, public: Collection[str] = frozenset()
@@ -262,7 +268,7 @@ def _install(claims: sdk_tokens.TokenClaims) -> int:
 
 
 def _handoff_claims(claims: sdk_tokens.HandoffClaims) -> HandoffClaims:
-    """The handoff's claims, which a handoff and an ID token both carry."""
+    """A handoff's claims."""
     permissions = claims.raw.get("permissions", [])
     if not isinstance(permissions, list) or not all(
         isinstance(permission, str) and permission for permission in permissions

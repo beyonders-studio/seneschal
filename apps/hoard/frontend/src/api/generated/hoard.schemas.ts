@@ -825,6 +825,24 @@ export interface DeviceCode {
 }
 
 /**
+ * A phone app's renewal, from its install, and the place to open it in.
+ */
+export interface DevicePick {
+  organization_id: number;
+  initiative_id?: number | null;
+  /**
+   * @minLength 1
+   * @maxLength 1024
+   */
+  renewal: string;
+  /**
+   * @minLength 8
+   * @maxLength 64
+   */
+  install: string;
+}
+
+/**
  * A phone app's renewal, from its install.
  */
 export interface DeviceRenewal {
@@ -865,14 +883,27 @@ export interface Me {
 }
 
 /**
- * A phone app's session, sent as a Bearer token until it expires, and
- * the renewal that renews it, which the app keeps and spends once.
+ * A place the person may act in: a community as a whole, or an
+ * initiative in it.
+ */
+export interface Place {
+  organization_id: number;
+  community_name: string | null;
+  initiative_id: number | null;
+  initiative_name: string | null;
+}
+
+/**
+ * A phone app's session in the place it is open in, sent as a Bearer
+ * token until it expires (none until a place is picked), and the renewal
+ * that renews it, which the app keeps and spends once.
  */
 export interface DeviceSession {
-  session: string;
-  session_expires_at: string;
+  me: Me | null;
+  places: Place[];
+  session: string | null;
+  session_expires_at: string | null;
   renewal: string;
-  me: Me;
 }
 
 /**
@@ -2397,6 +2428,15 @@ export const Picking = {
 } as const;
 
 /**
+ * A place to open the app in: its organization, and its initiative, or
+ * null for the community as a whole.
+ */
+export interface PlacePick {
+  organization_id: number;
+  initiative_id?: number | null;
+}
+
+/**
  * What one of a variation costs, by its parts.
  */
 export interface PriceCost {
@@ -3496,6 +3536,16 @@ export interface SignInOffer {
   app: string;
   browser: boolean;
   device: boolean;
+}
+
+/**
+ * Where a person signed in at the app's own address stands: their session
+ * in the place it is open in (``me``), none until they pick one, and every
+ * place they may open the app in.
+ */
+export interface SignedIn {
+  me: Me | null;
+  places: Place[];
 }
 
 /**

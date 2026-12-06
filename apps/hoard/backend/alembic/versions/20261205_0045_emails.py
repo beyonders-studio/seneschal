@@ -1,8 +1,8 @@
 """Emails a member forwards to Hoard's address, each kept as it was received
 with the purchase it is about, or none while it waits for one (``emails``).
 
-Revision ID: 0044
-Revises: 0043
+Revision ID: 0045
+Revises: 0044
 """
 
 from collections.abc import Sequence
@@ -13,8 +13,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from seneschal_core.migrations import isolate, quote, stamp
 
-revision: str = "0044"
-down_revision: str | None = "0043"
+revision: str = "0045"
+down_revision: str | None = "0044"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

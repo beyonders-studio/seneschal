@@ -1,17 +1,20 @@
 /**
  * An app at its own address: nobody frames it, so the reader signs in with
  * their Initiative account (Sign in with Initiative), and their session is
- * renewed from the renewal the backend keeps in a cookie of its own.
+ * renewed from the renewal the backend keeps in a cookie of its own. The
+ * sign-in reaches every place the reader may open the app in, and the session
+ * is open in one of them at a time, which the reader picks.
  *
  * A renewal is spent once, and one presented again ends the whole sign-in.
- * So renewing happens one at a time across every tab of the app the reader has open
+ * So renewing, and opening the session in another place, happens one at a
+ * time across every tab of the app the reader has open
  * (the Web Locks API), and a tab that waited first looks whether another tab
  * already renewed: their cookies are the same.
  */
 
 import { type AxiosInstance, type InternalAxiosRequestConfig, isAxiosError } from "axios";
 
-import { auth, type Me } from "./auth";
+import { auth, type Me, type Place, type PlacePick, type SignedIn } from "./auth";
 import { browser } from "./browser";
 
 const SIGN_IN = "/api/v1/auth/sign-in/start";
@@ -27,35 +30,57 @@ const oneAtATime = <T>(work: () => Promise<T>): Promise<T> =>
     ? navigator.locks.request(LOCK, work)
     : work();
 
-let renewing: Promise<Me | null> | null = null;
+/** Where the reader stands: as a renewal answered, or as the session still
+ *  open says, which names no places (null). */
+export interface Standing {
+  me: Me | null;
+  places: Place[] | null;
+}
+
+/** Spend the renewal with `renewal`: null when the reader must sign in again. */
+async function spend(renewal: () => Promise<SignedIn>): Promise<SignedIn | null> {
+  try {
+    return await renewal();
+  } catch (error) {
+    if (unauthorized(error)) return null;
+    throw error;
+  }
+}
+
+let renewing: Promise<Standing | null> | null = null;
 
 /**
- * Who is signed in, renewing the session when it has ended. Null when the
- * reader must sign in again; throws when the app or Initiative couldn't answer,
- * which leaves the sign-in as it was.
+ * Where the reader stands, renewing the session when it has ended. Null when
+ * the reader must sign in again; throws when the app or Initiative couldn't
+ * answer, which leaves the sign-in as it was.
  */
-export function renewSession(): Promise<Me | null> {
+export function renewSession(): Promise<Standing | null> {
   renewing ??= oneAtATime(async () => {
     try {
-      return await auth.readMe();
+      return { me: await auth.readMe(), places: null };
     } catch (error) {
       if (!unauthorized(error)) throw error;
     }
-    try {
-      return await auth.refresh();
-    } catch (error) {
-      if (unauthorized(error)) return null;
-      throw error;
-    }
+    return spend(auth.refresh);
   }).finally(() => {
     renewing = null;
   });
   return renewing;
 }
 
+/**
+ * Spend the renewal for a session in `place`, or in the place it keeps open,
+ * and learn every place the reader may open the app in. Null when the reader
+ * must sign in again; throws as {@link renewSession} does.
+ */
+export const renew = (place?: PlacePick): Promise<SignedIn | null> =>
+  oneAtATime(() => spend(() => (place ? auth.place(place) : auth.refresh())));
+
+/** This page's address on the app's site. */
+export const here = () => `${window.location.pathname}${window.location.search}`;
+
 /** Where the reader signs in, to come back to `next` (this page, by default). */
-export const signInAddress = (next = `${window.location.pathname}${window.location.search}`) =>
-  `${SIGN_IN}?${new URLSearchParams({ next })}`;
+export const signInAddress = (next = here()) => `${SIGN_IN}?${new URLSearchParams({ next })}`;
 
 /** Send the reader to Initiative to sign in, and back here after. */
 export const goToSignIn = (next?: string) => browser.go(signInAddress(next));
@@ -92,14 +117,3 @@ export function retryWhenRenewed(client: AxiosInstance, renew: () => Promise<boo
   });
   return () => client.interceptors.response.eject(id);
 }
-
-/**
- * Renew once when a call finds the session ended, then make the call again;
- * send the reader to sign in when it can't be renewed. Returns the undo.
- */
-export const renewWhenEnded = (client: AxiosInstance): (() => void) =>
-  retryWhenRenewed(client, async () => {
-    if ((await renewSession()) !== null) return true;
-    goToSignIn();
-    return false;
-  });

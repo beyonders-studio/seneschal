@@ -7,15 +7,18 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
+import sqlalchemy as sa
 from httpx2 import URL, AsyncClient, Response
 from initiative_plugin_sdk.web.renewals import RenewalUnavailable
 
+from seneschal_core.api import Plugin
 from seneschal_core.sign_in import CHAINS, Sealer, Unsealable
-from seneschal_core.testing import InitiativeStandIn
+from seneschal_core.testing import InitiativeStandIn, sign_in_community
 
 START = "/api/v1/auth/sign-in/start"
 RETURN = "/api/v1/auth/sign-in/return"
 REFRESH = "/api/v1/auth/refresh"
+PLACE = "/api/v1/auth/place"
 SIGN_OUT = "/api/v1/auth/sign-out"
 ME = "/api/v1/auth/me"
 #: The test app's origin (conftest's APP_ORIGIN).
@@ -30,7 +33,7 @@ async def sign_in(
     next: str = "/production",
     **place: Any,
 ) -> Response:
-    """Start a sign-in, choose a place at Initiative, and come back."""
+    """Start a sign-in, sign in at Initiative, and come back."""
     started = await client.get(START, params={"next": next})
     assert started.status_code == 303
     back = initiative.authorize(started.headers["location"], community_ref=community_ref, **place)
@@ -95,7 +98,7 @@ async def test_a_renewal_is_spent_for_a_new_session_and_a_new_renewal(
     renewed = await client.post(REFRESH)
 
     assert renewed.status_code == 200
-    assert renewed.json()["member_ref"] == "member-6"
+    assert renewed.json()["me"]["member_ref"] == "member-6"
     assert renewed.headers["cache-control"] == "no-store"
     assert _renewal(client) != first
     assert (await client.post(REFRESH)).status_code == 200
@@ -256,15 +259,81 @@ async def test_a_sign_in_lands_only_on_the_apps_own_pages(
     assert landed.headers["location"] == "/"
 
 
-async def test_a_community_level_place_opens_for_its_admins_alone(
+async def test_a_community_as_a_whole_is_a_place_for_its_admins_alone(
     client, initiative_stand_in, community_ref
 ):
     landed = await sign_in(
         client, initiative_stand_in, community_ref, page="settings", initiative_id=None
     )
 
-    assert landed.headers["location"] == "/?sign_in_error=COMMUNITY_PAGE_ADMIN_ONLY"
+    assert landed.headers["location"] == "/?sign_in_error=NO_PLACE"
     assert "core_session" not in client.cookies
+
+
+async def test_a_sign_in_with_several_places_opens_the_one_picked(
+    client, initiative_stand_in, community_ref
+):
+    reach = sign_in_community(community_ref)
+    reach["places"].append(
+        {"initiative_id": 2, "initiative_name": "Initiative 2", "permissions": ["use"]}
+    )
+    await sign_in(client, initiative_stand_in, community_ref, communities=[reach])
+
+    assert "core_session" not in client.cookies
+    waiting = (await client.post(REFRESH)).json()
+    assert waiting["me"] is None
+    assert [place["initiative_id"] for place in waiting["places"]] == [1, 2]
+    organization_id = waiting["places"][0]["organization_id"]
+
+    picked = await client.post(PLACE, json={"organization_id": organization_id, "initiative_id": 2})
+
+    assert picked.json()["me"]["initiative_id"] == 2
+    assert (await client.get(ME)).json()["initiative_id"] == 2
+    # The renewal keeps the place it opened.
+    assert (await client.post(REFRESH)).json()["me"]["initiative_id"] == 2
+
+
+async def _chain_rows(plugin: Plugin, organization_id: int | None) -> int:
+    """How many of the chains' rows a session for ``organization_id`` (or for
+    none) sees."""
+    session = (
+        plugin.database.session()
+        if organization_id is None
+        else plugin.database.organization_session(organization_id)
+    )
+    async with session as db:
+        return (await db.execute(sa.text("SELECT count(*) FROM sign_ins"))).scalar_one()
+
+
+async def test_a_chain_lives_in_the_organization_it_was_opened_in(
+    client, initiative_stand_in, community_ref, plugin: Plugin
+):
+    await sign_in(client, initiative_stand_in, community_ref)
+    home = (await client.post(REFRESH)).json()["places"][0]["organization_id"]
+
+    assert await _chain_rows(plugin, home) == 2
+    assert await _chain_rows(plugin, home + 1) == 0
+    assert await _chain_rows(plugin, None) == 0
+
+
+async def test_a_chain_stays_where_it_opened_when_the_person_leaves_there(
+    client, initiative_stand_in, community_ref, plugin: Plugin
+):
+    await sign_in(client, initiative_stand_in, community_ref)
+    home = (await client.post(REFRESH)).json()["places"][0]["organization_id"]
+    # The person left that community, and joined another with the app.
+    for grant in initiative_stand_in.refresh_tokens.values():
+        grant.communities[:] = [sign_in_community("other-community")]
+
+    moved = (await client.post(REFRESH)).json()
+    again = await client.post(REFRESH)
+
+    [place] = moved["places"]
+    assert place["organization_id"] != home
+    assert moved["me"]["community_ref"] == "other-community"
+    assert again.status_code == 200
+    assert await _chain_rows(plugin, home) == 4
+    assert await _chain_rows(plugin, place["organization_id"]) == 0
 
 
 def test_a_sealed_value_reads_back_only_for_its_own_use_and_unaltered():

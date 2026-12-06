@@ -9,18 +9,21 @@ organization the community's reference was traded for. The page's theme and
 locale ride with it; they come from the message that carried the handoff, and
 say how the page looks rather than what it may reach.
 
+A session is for one place (:class:`SessionPlace`): a community as a whole, or
+an initiative in it. An MCP client's holds every place its sign-in reaches,
+and each of its requests names the one it acts in.
+
 Minting, checking and carrying sessions is the plug-in SDK's
 (``initiative_plugin_sdk.web.sessions``): each is taken only the way it was
-made to travel, and an MCP client's only on the routes the app names as its
-tools. What is here is the app's own: its claims' shape, with the theme and
-locale.
+made to travel, an MCP client's only on the routes the app names as its tools,
+and only in a place it holds. What is here is the app's own: its claims'
+shape, with the theme and locale.
 """
 
 from __future__ import annotations
 
 from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Literal
 
 from cryptography.hazmat.primitives import serialization
@@ -28,15 +31,20 @@ from cryptography.hazmat.primitives.asymmetric import ed25519
 from fastapi import Response
 from initiative_plugin_sdk import keys as sdk_keys
 from initiative_plugin_sdk.web import sessions as sdk_sessions
-from initiative_plugin_sdk.web.sessions import BEARER_VIAS, SessionRefused
+from initiative_plugin_sdk.web.sessions import (
+    BEARER_VIAS,
+    PlaceRefused,
+    SessionPlace,
+    SessionRefused,
+)
 from starlette.requests import HTTPConnection
-
-from seneschal_core.initiative import HandoffClaims
 
 __all__ = [
     "BEARER_VIAS",
     "SESSION_LIFETIME",
+    "PlaceRefused",
     "SessionClaims",
+    "SessionPlace",
     "SessionRefused",
     "Sessions",
     "Theme",
@@ -100,28 +108,19 @@ class Sessions:
 
     def mint(
         self,
-        handoff: HandoffClaims,
+        place: SessionPlace,
         *,
-        organization_id: int,
         theme: Theme | None,
         locale: str | None,
-        not_after: datetime | None = None,
+        not_after: int | None = None,
         via: Via = "frame",
     ) -> str:
-        """A session for what ``handoff`` says, for :data:`SESSION_LIFETIME`
-        or until ``not_after``, whichever comes first: a session made from a
-        sign-in never outlives the ID token it was made from."""
+        """A session for ``place``, for :data:`SESSION_LIFETIME` or until
+        ``not_after`` (seconds since the epoch), whichever comes first: a
+        session made from a sign-in never outlives the ID token it was made
+        from."""
         return self.sdk.mint(
-            organization_id=organization_id,
-            community_ref=handoff.community_ref,
-            member_ref=handoff.member_ref,
-            page=handoff.page,
-            initiative_id=handoff.initiative_id,
-            admin=handoff.admin,
-            permissions=handoff.permissions,
-            via=via,
-            not_after=int(not_after.timestamp()) if not_after is not None else None,
-            extra={"theme": theme, "locale": locale},
+            place, via=via, not_after=not_after, extra={"theme": theme, "locale": locale}
         )
 
     def set_cookie(self, response: Response, token: str, *, framed: bool) -> None:
@@ -148,8 +147,21 @@ class Sessions:
         mcp_routes: Collection[str] | None = None,
     ) -> SessionClaims:
         """The request's session, taken only the way it was made to travel,
-        and an MCP client's only on a route in ``mcp_routes``."""
+        and an MCP client's only on a route in ``mcp_routes``, in the place
+        the request names (:class:`PlaceRefused` for one it does not hold)."""
         return _claims(self.sdk.from_request(connection, route=route, mcp_routes=mcp_routes))
+
+    def places_from_request(
+        self,
+        connection: HTTPConnection,
+        *,
+        route: str | None = None,
+        mcp_routes: Collection[str] | None = None,
+    ) -> tuple[SessionPlace, ...]:
+        """Every place the request's session may act in, taken as
+        :meth:`from_request` takes it but needing none named: an MCP
+        client's every place, any other session's one."""
+        return self.sdk.places_from_request(connection, route=route, mcp_routes=mcp_routes).places
 
 
 def _claims(session: sdk_sessions.SessionClaims) -> SessionClaims:

@@ -9,7 +9,13 @@ import json
 import pytest
 from httpx2 import AsyncClient
 
-from seneschal_core.testing import InitiativeStandIn, McpClientStandIn, call_mcp
+from seneschal_core.testing import (
+    InitiativeStandIn,
+    McpClientStandIn,
+    at_place,
+    call_mcp,
+    places,
+)
 
 pytestmark = pytest.mark.usefixtures("mcp_served")
 
@@ -52,16 +58,24 @@ async def test_a_tool_calls_the_route_as_the_person_who_signed_the_client_in(
 
     listed = await call_mcp(client, token, "tools/list")
     assert listed.status_code == 200, listed.text
-    tools = listed.json()["result"]["tools"]
-    assert len(tools) == 1
-    assert "outputSchema" not in tools[0]
+    tools = {tool["name"]: tool for tool in listed.json()["result"]["tools"]}
+    assert tools.keys() == {"read_me", "list_places"}
+    assert "outputSchema" not in tools["read_me"]
+    # Every tool but one that acts in no place names the place it acts in.
+    assert "organization_id" in tools["read_me"]["inputSchema"]["required"]
+    assert "organization_id" not in tools["list_places"]["inputSchema"].get("properties", {})
 
-    called = await call_mcp(client, token, "tools/call", name=tools[0]["name"], arguments={})
+    async def call(name: str, **arguments: object) -> dict:
+        called = await call_mcp(client, token, "tools/call", name=name, arguments=arguments)
+        assert called.status_code == 200, called.text
+        result = called.json()["result"]
+        assert result.get("isError") is not True, result
+        return json.loads(result["content"][0]["text"])
 
-    assert called.status_code == 200, called.text
-    result = called.json()["result"]
-    assert result.get("isError") is not True
-    me = json.loads(result["content"][0]["text"])
+    # A list comes back under ``result``, as MCP carries one.
+    [place] = (await call("list_places"))["result"]
+    me = await call("read_me", organization_id=place["organization_id"], initiative_id=1)
+
     assert (me["community_ref"], me["member_ref"]) == (community_ref, "member-ref")
 
 
@@ -86,10 +100,11 @@ async def test_an_mcp_clients_session_reaches_only_the_apps_tools(
     client: AsyncClient, initiative_stand_in: InitiativeStandIn, community_ref: str
 ):
     token = await _access_token(client, initiative_stand_in, community_ref)
-    bearer = {"Authorization": f"Bearer {token}"}
+    [place] = await places(client, token)
+    there = at_place(token, place["organization_id"], place["initiative_id"])
 
-    tool = await client.get("/api/v1/auth/me", headers=bearer)
-    other = await client.get("/api/v1/jobs", headers=bearer)
+    tool = await client.get("/api/v1/auth/me", headers=there)
+    other = await client.get("/api/v1/jobs", headers=there)
 
     assert tool.status_code == 200
     assert (other.status_code, other.json()) == (401, {"detail": "NOT_AUTHENTICATED"})

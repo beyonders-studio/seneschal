@@ -22,12 +22,16 @@ import type {
 
 import type {
   DeviceCode,
+  DevicePick,
   DeviceRenewal,
   DeviceSession,
   HTTPValidationError,
   HandoffExchange,
   Me,
+  Place,
+  PlacePick,
   SignInOffer,
+  SignedIn,
 } from "../hoard.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -248,6 +252,133 @@ export function useReadMe<TData = Awaited<ReturnType<typeof readMe>>, TError = E
 }
 
 /**
+ * Every place you may act in: a community as a whole, or an initiative in
+ * it. Each of the other tools acts in one of them, named by its
+ * organization_id and, inside an initiative, its initiative_id.
+ * @summary List Places
+ */
+export const listPlaces = (options?: SecondParameter<typeof apiMutator>, signal?: AbortSignal) => {
+  return apiMutator<Place[]>({ url: `/api/v1/auth/places`, method: "GET", signal }, options);
+};
+
+export const getListPlacesQueryKey = () => {
+  return [`/api/v1/auth/places`] as const;
+};
+
+export const getListPlacesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listPlaces>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listPlaces>>, TError, TData>>;
+  request?: SecondParameter<typeof apiMutator>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListPlacesQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listPlaces>>> = ({ signal }) =>
+    listPlaces(requestOptions, signal);
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listPlaces>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListPlacesQueryResult = NonNullable<Awaited<ReturnType<typeof listPlaces>>>;
+export type ListPlacesQueryError = ErrorType<void>;
+
+/**
+ * Every place you may act in: a community as a whole, or an initiative in
+ * it. Each of the other tools acts in one of them, named by its
+ * organization_id and, inside an initiative, its initiative_id.
+ * @summary List Places
+ */
+export function useListPlaces<
+  TData = Awaited<ReturnType<typeof listPlaces>>,
+  TError = ErrorType<void>,
+>(
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listPlaces>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPlaces>>,
+          TError,
+          Awaited<ReturnType<typeof listPlaces>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Every place you may act in: a community as a whole, or an initiative in
+ * it. Each of the other tools acts in one of them, named by its
+ * organization_id and, inside an initiative, its initiative_id.
+ * @summary List Places
+ */
+export function useListPlaces<
+  TData = Awaited<ReturnType<typeof listPlaces>>,
+  TError = ErrorType<void>,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listPlaces>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPlaces>>,
+          TError,
+          Awaited<ReturnType<typeof listPlaces>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Every place you may act in: a community as a whole, or an initiative in
+ * it. Each of the other tools acts in one of them, named by its
+ * organization_id and, inside an initiative, its initiative_id.
+ * @summary List Places
+ */
+export function useListPlaces<
+  TData = Awaited<ReturnType<typeof listPlaces>>,
+  TError = ErrorType<void>,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listPlaces>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Every place you may act in: a community as a whole, or an initiative in
+ * it. Each of the other tools acts in one of them, named by its
+ * organization_id and, inside an initiative, its initiative_id.
+ * @summary List Places
+ */
+export function useListPlaces<
+  TData = Awaited<ReturnType<typeof listPlaces>>,
+  TError = ErrorType<void>,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listPlaces>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListPlacesQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
  * The app, and whether people may sign in to it in a browser and from
  * its phone app.
  * @summary Read Sign In Offer
@@ -373,14 +504,15 @@ export function useReadSignInOffer<
 }
 
 /**
- * Renew the session of a person who signed in at the app's own address.
+ * Renew the session of a person who signed in at the app's own address,
+ * in the place it is open in, and answer every place they may open it in.
  * @summary Refresh Session
  */
 export const refreshSession = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<Me>({ url: `/api/v1/auth/refresh`, method: "POST", signal }, options);
+  return apiMutator<SignedIn>({ url: `/api/v1/auth/refresh`, method: "POST", signal }, options);
 };
 
 export const getRefreshSessionMutationKey = () => ["refreshSession"] as const;
@@ -411,7 +543,8 @@ export type RefreshSessionMutationResult = NonNullable<Awaited<ReturnType<typeof
 export type RefreshSessionMutationError = ErrorType<void>;
 
 /**
- * Renew the session of a person who signed in at the app's own address.
+ * Renew the session of a person who signed in at the app's own address,
+ * in the place it is open in, and answer every place they may open it in.
  * @summary Refresh Session
  */
 export const useRefreshSession = <TError = ErrorType<void>, TContext = unknown>(
@@ -427,6 +560,95 @@ export const useRefreshSession = <TError = ErrorType<void>, TContext = unknown>(
   queryClient?: QueryClient
 ): UseMutationResult<Awaited<ReturnType<typeof refreshSession>>, TError, void, TContext> => {
   return useMutation(getRefreshSessionMutationOptions(options), queryClient);
+};
+/**
+ * Open the session of a person who signed in at the app's own address in
+ * another place, when Initiative answers that they may open the app there.
+ * @summary Open Place
+ */
+export const openPlace = (
+  placePick: BodyType<PlacePick>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<SignedIn>(
+    {
+      url: `/api/v1/auth/place`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: placePick,
+      signal,
+    },
+    options
+  );
+};
+
+export const getOpenPlaceMutationKey = () => ["openPlace"] as const;
+
+export const getOpenPlaceMutationOptions = <
+  TError = ErrorType<void | HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof openPlace>>,
+    TError,
+    OpenPlaceMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof openPlace>>,
+  TError,
+  OpenPlaceMutationVariables,
+  TContext
+> => {
+  const mutationKey = getOpenPlaceMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof openPlace>>,
+    OpenPlaceMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return openPlace(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type OpenPlaceMutationResult = NonNullable<Awaited<ReturnType<typeof openPlace>>>;
+export type OpenPlaceMutationBody = BodyType<PlacePick>;
+export type OpenPlaceMutationError = ErrorType<void | HTTPValidationError>;
+export type OpenPlaceMutationVariables = { data: BodyType<PlacePick> };
+
+/**
+ * Open the session of a person who signed in at the app's own address in
+ * another place, when Initiative answers that they may open the app there.
+ * @summary Open Place
+ */
+export const useOpenPlace = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof openPlace>>,
+      TError,
+      OpenPlaceMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof openPlace>>,
+  TError,
+  OpenPlaceMutationVariables,
+  TContext
+> => {
+  return useMutation(getOpenPlaceMutationOptions(options), queryClient);
 };
 /**
  * End the sign-in at the app's own address, and forget its cookies. The
@@ -577,7 +799,8 @@ export const useExchangeDeviceCode = <
   return useMutation(getExchangeDeviceCodeMutationOptions(options), queryClient);
 };
 /**
- * Renew a phone app's session: spend its renewal, from its install.
+ * Renew a phone app's session in the place it is open in: spend its
+ * renewal, from its install, and answer every place it may open in.
  * @summary Refresh Device Session
  */
 export const refreshDeviceSession = (
@@ -643,7 +866,8 @@ export type RefreshDeviceSessionMutationError = ErrorType<void | HTTPValidationE
 export type RefreshDeviceSessionMutationVariables = { data: BodyType<DeviceRenewal> };
 
 /**
- * Renew a phone app's session: spend its renewal, from its install.
+ * Renew a phone app's session in the place it is open in: spend its
+ * renewal, from its install, and answer every place it may open in.
  * @summary Refresh Device Session
  */
 export const useRefreshDeviceSession = <
@@ -667,6 +891,100 @@ export const useRefreshDeviceSession = <
   TContext
 > => {
   return useMutation(getRefreshDeviceSessionMutationOptions(options), queryClient);
+};
+/**
+ * Open a phone app's session in another place, when Initiative answers
+ * that the person may open the app there.
+ * @summary Open Device Place
+ */
+export const openDevicePlace = (
+  devicePick: BodyType<DevicePick>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<DeviceSession>(
+    {
+      url: `/api/v1/auth/device/place`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: devicePick,
+      signal,
+    },
+    options
+  );
+};
+
+export const getOpenDevicePlaceMutationKey = () => ["openDevicePlace"] as const;
+
+export const getOpenDevicePlaceMutationOptions = <
+  TError = ErrorType<void | HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof openDevicePlace>>,
+    TError,
+    OpenDevicePlaceMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof openDevicePlace>>,
+  TError,
+  OpenDevicePlaceMutationVariables,
+  TContext
+> => {
+  const mutationKey = getOpenDevicePlaceMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof openDevicePlace>>,
+    OpenDevicePlaceMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return openDevicePlace(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type OpenDevicePlaceMutationResult = NonNullable<
+  Awaited<ReturnType<typeof openDevicePlace>>
+>;
+export type OpenDevicePlaceMutationBody = BodyType<DevicePick>;
+export type OpenDevicePlaceMutationError = ErrorType<void | HTTPValidationError>;
+export type OpenDevicePlaceMutationVariables = { data: BodyType<DevicePick> };
+
+/**
+ * Open a phone app's session in another place, when Initiative answers
+ * that the person may open the app there.
+ * @summary Open Device Place
+ */
+export const useOpenDevicePlace = <
+  TError = ErrorType<void | HTTPValidationError>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof openDevicePlace>>,
+      TError,
+      OpenDevicePlaceMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof openDevicePlace>>,
+  TError,
+  OpenDevicePlaceMutationVariables,
+  TContext
+> => {
+  return useMutation(getOpenDevicePlaceMutationOptions(options), queryClient);
 };
 /**
  * End a phone app's sign-in. The person stays signed in to Initiative.

@@ -1,8 +1,9 @@
+import { browser } from "@seneschal/app/browser";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import axios from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { answerApi, openPageAt, signedIn } from "@/testing";
+import { answerApi, openPageAt, reach, signedIn } from "@/testing";
 
 // Hoard as its phone app, with the phone's plug-ins standing in.
 vi.mock("@seneschal/app/native/platform", () => ({ isNative: () => true }));
@@ -58,6 +59,14 @@ vi.mock("@capacitor/app", () => ({
 const CLOUD = "https://hoard.initiativetasks.com";
 const DEVICE_REFRESH = "POST /api/v1/auth/device/refresh";
 const DEVICE_TOKEN = "POST /api/v1/auth/device/token";
+const DEVICE_PLACE = "POST /api/v1/auth/device/place";
+
+// The place picker's list measures itself, which jsdom has nothing to do with.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 
 /** What the phone keeps, before the app starts. */
 async function keep(credentials: Record<string, string>, settings: Record<string, string>) {
@@ -73,6 +82,7 @@ const deviceSession = (overrides = {}) => ({
   session_expires_at: new Date(Date.now() + 600_000).toISOString(),
   renewal: "renewal-2",
   me: signedIn(),
+  places: reach(),
   ...overrides,
 });
 
@@ -145,6 +155,34 @@ describe("Hoard as its phone app", () => {
     const later = asked.find((request) => !request.url?.startsWith("/api/v1/auth/device/"));
     expect(later?.headers.get("Authorization")).toBe("Bearer device-session");
     expect(phone.groups.get("SeneschalCredentials")?.get("seneschal-renewal")).toBe("renewal-2");
+  });
+
+  it("asks which place to open, and opens the one picked from this install", async () => {
+    await keep(
+      { "seneschal-renewal": "renewal-1" },
+      { "seneschal-server": CLOUD, "seneschal-install": "install-0001" }
+    );
+    const asked = answerApi({
+      [DEVICE_REFRESH]: {
+        status: 200,
+        data: deviceSession({ me: null, session: null, session_expires_at: null }),
+      },
+      [DEVICE_PLACE]: { status: 200, data: deviceSession({ renewal: "renewal-3" }) },
+    });
+    window.history.replaceState(null, "", "/stock");
+    openPageAt("/stock");
+
+    fireEvent.click(await screen.findByRole("option", { name: "Packing" }));
+
+    await waitFor(() => expect(browser.go).toHaveBeenCalledWith("/stock"));
+    const picked = asked.find((request) => request.url === "/api/v1/auth/device/place");
+    expect(JSON.parse(picked?.data)).toEqual({
+      renewal: "renewal-2",
+      install: "install-0001",
+      organization_id: 2,
+      initiative_id: 3,
+    });
+    expect(phone.groups.get("SeneschalCredentials")?.get("seneschal-renewal")).toBe("renewal-3");
   });
 
   it("signs in through the system browser and takes the code it brings back", async () => {
