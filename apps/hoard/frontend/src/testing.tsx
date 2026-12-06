@@ -4,7 +4,7 @@ import { render, screen } from "@testing-library/react";
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
 import { vi } from "vitest";
 
-import type { JobRead, Me } from "@/api/generated/hoard.schemas";
+import type { JobRead, Me, Place } from "@/api/generated/hoard.schemas";
 import { apiClient } from "@/api/mutator";
 import { createAppRouter } from "@/router";
 
@@ -22,6 +22,19 @@ export const signedIn = (overrides: Partial<Me> = {}): Me => ({
   plan: "standard",
   ...overrides,
 });
+
+/** Where a sign-in at Hoard's own address reaches: one community as a whole
+ *  and an initiative in it, and an initiative in another. */
+export const reach = (): Place[] => [
+  {
+    organization_id: 1,
+    community_name: "Riverside",
+    initiative_id: 7,
+    initiative_name: "Blending",
+  },
+  { organization_id: 1, community_name: "Riverside", initiative_id: null, initiative_name: null },
+  { organization_id: 2, community_name: "Hilltop", initiative_id: 3, initiative_name: "Packing" },
+];
 
 /** A job as `GET /jobs/{id}` reads it: an export, queued. */
 export const buildJob = (overrides: Partial<JobRead> = {}): JobRead => ({
