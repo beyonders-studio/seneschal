@@ -46,6 +46,7 @@ import psycopg
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
+from initiative_plugin_sdk.web.sessions import PLACE_INITIATIVE_HEADER, PLACE_ORGANIZATION_HEADER
 from jwt.algorithms import OKPAlgorithm
 from psycopg import sql
 from sqlalchemy.engine import make_url
@@ -184,14 +185,48 @@ def new_key_pem() -> str:
 
 @dataclass(frozen=True)
 class _SignInGrant:
-    """A place a person chose when signing in with Initiative."""
+    """A person signing in with Initiative, to their whole account."""
 
-    #: One per sign-in, kept across its renewals.
+    #: One per sign-in, kept across its renewals: the ID token's ``sub``.
     sign_in: str
     redirect_uri: str
     challenge: str
     nonce: str
-    claims: dict[str, Any]
+    #: Each community the sign-in reaches, as the ID token lists it. A test
+    #: changes it to change what the next renewal answers.
+    communities: list[dict[str, Any]]
+
+
+def sign_in_community(
+    community_ref: str,
+    *,
+    member_ref: str = "member-ref",
+    page: str = "stock",
+    initiative_id: int | None = 1,
+    admin: bool = False,
+    permissions: tuple[str, ...] = ("use",),
+    community_status: str = "active",
+    plugin_install_id: int = 1,
+) -> dict[str, Any]:
+    """A community as a Sign in with Initiative ID token lists it, with one
+    place: ``initiative_id``, or the community as a whole when None."""
+    place: dict[str, Any] = {"permissions": list(permissions)}
+    if initiative_id is not None:
+        place |= {
+            "initiative_id": initiative_id,
+            "initiative_name": f"Initiative {initiative_id}",
+            "initiative_moderator": False,
+        }
+    return {
+        "sub": member_ref,
+        "community_ref": community_ref,
+        "community_name": f"Community {community_ref}",
+        "community_status": community_status,
+        "plugin_install_id": plugin_install_id,
+        "surface_id": page,
+        "community_admin": admin,
+        "places": [place],
+    }
 
 
 def _s256(verifier: str) -> str:
@@ -278,11 +313,11 @@ class InitiativeStandIn:
         #: Each static connection's values, by community and connection id, as
         #: the install's configuration hands them over.
         self.connections: dict[str, dict[str, dict[str, Any]]] = {}
-        #: Sign in with Initiative: each code not yet spent, and what it was
-        #: bound to when the person chose their place.
+        #: Sign in with Initiative: each code not yet spent, and the sign-in
+        #: it was made for.
         self.codes: dict[str, _SignInGrant] = {}
-        #: Each refresh token, and the place it renews. Like Initiative's, one
-        #: stays good while the sign-in stands; :meth:`end_sign_in` ends it.
+        #: Each refresh token, and the sign-in it renews. Like Initiative's,
+        #: one stays good while the sign-in stands; :meth:`end_sign_in` ends it.
         self.refresh_tokens: dict[str, _SignInGrant] = {}
         #: How many ID tokens each sign-in was answered with: its first, then
         #: one per renewal.
@@ -409,7 +444,7 @@ class InitiativeStandIn:
 
     def _sign_in_grant(self, form: Mapping[str, str]) -> httpx2.Response:
         """A code spent, or a refresh token renewed: an ID token for the
-        place, and a refresh token."""
+        sign-in, and a refresh token."""
         if not self._client_assertion_holds(form):
             return httpx2.Response(401, json={"error": "invalid_client"})
         refused = httpx2.Response(400, json={"error": "invalid_grant"})
@@ -445,16 +480,14 @@ class InitiativeStandIn:
         self,
         authorize_url: str,
         *,
-        community_ref: str,
-        member_ref: str = "member-ref",
-        page: str = "stock",
-        initiative_id: int | None = 1,
-        admin: bool = False,
-        permissions: tuple[str, ...] = ("use",),
-        community_status: str = "active",
+        community_ref: str | None = None,
+        communities: list[dict[str, Any]] | None = None,
+        **place: Any,
     ) -> str:
         """The address Initiative sends the person back to, once they signed
-        in and chose a place, for the authorize request ``authorize_url``."""
+        in, for the authorize request ``authorize_url``: reaching
+        ``communities``, or the one :func:`sign_in_community` makes of
+        ``community_ref`` and ``place``."""
         url = httpx2.URL(authorize_url)
         params = url.params
         assert f"{url.scheme}://{url.host}" == self.ORIGIN, url
@@ -468,19 +501,9 @@ class InitiativeStandIn:
             redirect_uri=params["redirect_uri"],
             challenge=params["code_challenge"],
             nonce=params["nonce"],
-            claims={
-                "sub": member_ref,
-                "community_ref": community_ref,
-                "community_status": community_status,
-                "surface_id": page,
-                "community_admin": admin,
-                "permissions": list(permissions),
-                **(
-                    {"initiative_id": initiative_id, "initiative_moderator": False}
-                    if initiative_id is not None
-                    else {}
-                ),
-            },
+            communities=communities
+            if communities is not None
+            else [sign_in_community(str(community_ref), **place)],
         )
         back = httpx2.URL(params["redirect_uri"]).copy_merge_params(
             {"code": code, "state": params["state"], "iss": self.ORIGIN}
@@ -488,7 +511,7 @@ class InitiativeStandIn:
         return str(back)
 
     def id_token(self, grant: _SignInGrant, *, nonce: str | None = None, **claims: Any) -> str:
-        """An ID token for the grant's place, as Initiative signs one."""
+        """An ID token for the grant's sign-in, as Initiative signs one."""
         now = datetime.now(UTC)
         payload: dict[str, Any] = {
             "jti": secrets.token_hex(16),
@@ -496,8 +519,8 @@ class InitiativeStandIn:
             "aud": self.public_id,
             "iat": int(now.timestamp()),
             "exp": int((now + timedelta(seconds=600)).timestamp()),
-            "plugin_install_id": 1,
-            **grant.claims,
+            "sub": grant.sign_in,
+            "communities": grant.communities,
             **claims,
         }
         if nonce is not None:
@@ -891,6 +914,29 @@ class McpClientStandIn:
         )
         assert answer.status_code == 200, answer.text
         return answer.json()
+
+
+def at_place(
+    access_token: str, organization_id: int, initiative_id: int | None = None
+) -> dict[str, str]:
+    """The headers of an MCP client's call to a tool's route, as the MCP server
+    sends them: its session, and the place the call acts in."""
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        PLACE_ORGANIZATION_HEADER: str(organization_id),
+    }
+    if initiative_id is not None:
+        headers[PLACE_INITIATIVE_HEADER] = str(initiative_id)
+    return headers
+
+
+async def places(client: httpx2.AsyncClient, access_token: str) -> list[dict[str, Any]]:
+    """Every place an MCP client's session may act in, as ``list_places`` answers."""
+    answer = await client.get(
+        "/api/v1/auth/places", headers={"Authorization": f"Bearer {access_token}"}
+    )
+    assert answer.status_code == 200, answer.text
+    return answer.json()
 
 
 async def call_mcp(

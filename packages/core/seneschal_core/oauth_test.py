@@ -9,7 +9,7 @@ import secrets
 import pytest
 from httpx2 import URL, AsyncClient
 
-from seneschal_core.testing import InitiativeStandIn, McpClientStandIn
+from seneschal_core.testing import InitiativeStandIn, McpClientStandIn, at_place, places
 
 ORIGIN = "http://test"
 ME = "/api/v1/auth/me"
@@ -18,10 +18,6 @@ REGISTER = "/api/v1/auth/oauth/register"
 REVOKE = "/api/v1/auth/oauth/revoke"
 
 pytestmark = pytest.mark.usefixtures("mcp_served")
-
-
-def bearer(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def test_the_metadata_names_the_app_as_the_mcp_servers_authorization_server(
@@ -44,14 +40,15 @@ async def test_the_metadata_names_the_app_as_the_mcp_servers_authorization_serve
 @pytest.mark.parametrize(
     "redirect_uri",
     [
-        "https://assistant.example/callback",
         "http://assistant.example/callback",
         "http://127.0.0.1:53682/callback#fragment",
         "http://user@localhost:53682/callback",
         "custom-scheme://callback",
     ],
 )
-async def test_only_a_loopback_redirect_is_registered(client: AsyncClient, redirect_uri: str):
+async def test_only_an_https_or_loopback_redirect_is_registered(
+    client: AsyncClient, redirect_uri: str
+):
     answer = await client.post(REGISTER, json={"redirect_uris": [redirect_uri]})
 
     assert (answer.status_code, answer.json()) == (400, {"error": "invalid_redirect_uri"})
@@ -59,9 +56,14 @@ async def test_only_a_loopback_redirect_is_registered(client: AsyncClient, redir
 
 @pytest.mark.parametrize(
     "redirect_uri",
-    ["http://127.0.0.1:53682/callback", "http://localhost:9/cb", "http://[::1]:8080/"],
+    [
+        "https://assistant.example/callback",
+        "http://127.0.0.1:53682/callback",
+        "http://localhost:9/cb",
+        "http://[::1]:8080/",
+    ],
 )
-async def test_a_loopback_redirect_is_registered(client: AsyncClient, redirect_uri: str):
+async def test_an_https_or_loopback_redirect_is_registered(client: AsyncClient, redirect_uri: str):
     answer = await client.post(REGISTER, json={"redirect_uris": [redirect_uri]})
 
     assert answer.status_code == 201
@@ -120,10 +122,15 @@ async def test_an_mcp_client_signs_in_and_calls_with_its_session(
     assert tokens["token_type"] == "Bearer"
     assert 0 < tokens["expires_in"] <= 15 * 60
     assert tokens["refresh_token"]
-    me = await client.get(ME, headers=bearer(tokens["access_token"]))
+    [place] = await places(client, tokens["access_token"])
+    assert (place["initiative_id"], place["initiative_name"]) == (7, "Initiative 7")
+    me = await client.get(ME, headers=at_place(tokens["access_token"], place["organization_id"], 7))
     assert me.status_code == 200
     assert (me.json()["community_ref"], me.json()["member_ref"]) == (community_ref, "member-ref")
     assert me.json()["initiative_id"] == 7
+    # A place the session does not hold is refused.
+    elsewhere = at_place(tokens["access_token"], place["organization_id"], 8)
+    assert (await client.get(ME, headers=elsewhere)).json() == {"detail": "PLACE_REFUSED"}
     # Taken only as a Bearer token, never in the cookie.
     client.cookies.set("core_session", tokens["access_token"])
     assert (await client.get(ME)).status_code == 401
@@ -184,8 +191,7 @@ async def test_a_refresh_token_spends_once_and_presented_again_ends_the_sign_in(
     assert renewed.status_code == 200
     second = renewed.json()["refresh_token"]
     assert second != first
-    me = await client.get(ME, headers=bearer(renewed.json()["access_token"]))
-    assert me.status_code == 200
+    assert await places(client, renewed.json()["access_token"])
 
     replayed = await mcp.token(client, grant_type="refresh_token", refresh_token=first)
     current = await mcp.token(client, grant_type="refresh_token", refresh_token=second)

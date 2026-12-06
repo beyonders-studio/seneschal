@@ -9,6 +9,9 @@
 3. Later calls carry the cookie. ``GET /auth/me`` answers the same as the
    exchange did, with where the organization stands now. When the session has
    ended (401), the page asks Initiative for a fresh handoff.
+
+``GET /auth/places`` answers every place a session may act in, naming none:
+an MCP client's every place, which each of its other calls names one of.
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from seneschal_core import organizations
 from seneschal_core.api import (
     ErrorCode,
     OrganizationDep,
+    PlacesDep,
     Plugin,
     PluginDep,
     SessionDep,
@@ -35,7 +39,7 @@ from seneschal_core.api import (
 from seneschal_core.db import REGISTRY_TABLE
 from seneschal_core.initiative import HandoffClaims, TokenRefused
 from seneschal_core.organizations import Organization
-from seneschal_core.sessions import SessionClaims, Theme
+from seneschal_core.sessions import SessionClaims, SessionPlace, Theme
 
 #: How long a spent ``jti`` is kept past its token's expiry, for clocks that
 #: disagree a little. Past it, the token's own expiry refuses it.
@@ -100,6 +104,28 @@ class Me(BaseModel):
     plan: str | None
 
 
+class Place(BaseModel):
+    """A place the person may act in: a community as a whole, or an
+    initiative in it."""
+
+    #: The app's own id for the community.
+    organization_id: int
+    #: Known for a place a sign-in reaches; null inside Initiative's frame.
+    community_name: str | None
+    #: The initiative; null for the community as a whole.
+    initiative_id: int | None
+    initiative_name: str | None
+
+
+def place_read(place: SessionPlace) -> Place:
+    return Place(
+        organization_id=place.organization_id,
+        community_name=place.community_name,
+        initiative_id=place.initiative_id,
+        initiative_name=place.initiative_name,
+    )
+
+
 def me_for(session: SessionClaims, organization: Organization) -> Me:
     return Me(
         member_ref=session.member_ref,
@@ -118,8 +144,7 @@ def me_for(session: SessionClaims, organization: Organization) -> Me:
 async def spend_jti(
     db: AsyncSession, jti: str, *, organization_id: int, expires_at: datetime
 ) -> bool:
-    """Record a one-time token's ``jti``: true the first time, false after. A
-    handoff and a phone app's sign-in code are each spent through it."""
+    """Record a handoff's ``jti``: true the first time, false after."""
     await db.execute(
         delete(HandoffRedemption).where(
             col(HandoffRedemption.expires_at) < datetime.now(UTC) - JTI_GRACE
@@ -134,12 +159,11 @@ async def spend_jti(
     return spent.first() is not None
 
 
-async def admit(plugin: Plugin, claims: HandoffClaims, *, spend: bool) -> Organization:
-    """The organization a person may open the app in, for what Initiative
-    signed about them and the place they opened it: a handoff, or a sign-in's
-    ID token. Refuses a community-level page to anyone but its admins, and a
-    community that reaches nothing. ``spend`` records the token's ``jti`` so
-    it is taken once (a handoff, which the page carries)."""
+async def admit(plugin: Plugin, claims: HandoffClaims) -> Organization:
+    """The organization a person may open the app in, for what Initiative's
+    handoff says about them and the place they opened it, spending its
+    ``jti`` so it is taken once. Refuses a community-level page to anyone but
+    its admins, and a community that reaches nothing."""
     # A community-level page reaches every initiative the app is placed in.
     if claims.initiative_id is None and not claims.admin:
         raise refuse(status.HTTP_403_FORBIDDEN, ErrorCode.COMMUNITY_PAGE_ADMIN_ONLY)
@@ -149,7 +173,7 @@ async def admit(plugin: Plugin, claims: HandoffClaims, *, spend: bool) -> Organi
         )
         await db.commit()
     async with plugin.database.organization_session(organization_id) as db:
-        if spend and not await spend_jti(
+        if not await spend_jti(
             db, claims.jti, organization_id=organization_id, expires_at=claims.expires_at
         ):
             raise refuse(status.HTTP_409_CONFLICT, ErrorCode.HANDOFF_ALREADY_REDEEMED)
@@ -178,10 +202,17 @@ async def exchange_handoff(body: HandoffExchange, response: Response, plugin: Pl
         claims = await plugin.initiative.verify_handoff(body.handoff_token)
     except TokenRefused:
         raise refuse(status.HTTP_401_UNAUTHORIZED, ErrorCode.INVALID_HANDOFF_TOKEN) from None
-    organization = await admit(plugin, claims, spend=True)
-    token = plugin.sessions.mint(
-        claims, organization_id=organization.id, theme=body.theme, locale=body.locale
+    organization = await admit(plugin, claims)
+    place = SessionPlace(
+        organization_id=organization.id,
+        community_ref=claims.community_ref,
+        member_ref=claims.member_ref,
+        page=claims.page,
+        initiative_id=claims.initiative_id,
+        admin=claims.admin,
+        permissions=claims.permissions,
     )
+    token = plugin.sessions.mint(place, theme=body.theme, locale=body.locale)
     plugin.sessions.set_cookie(response, token, framed=True)
     return me_for(plugin.sessions.verify(token), organization)
 
@@ -190,3 +221,11 @@ async def exchange_handoff(body: HandoffExchange, response: Response, plugin: Pl
 async def read_me(session: SessionDep, organization: OrganizationDep) -> Me:
     """Who is signed in, for a page that already holds a session."""
     return me_for(session, organization)
+
+
+@router.get("/places", responses={401: {"description": "NOT_AUTHENTICATED"}})
+async def list_places(places: PlacesDep) -> list[Place]:
+    """Every place you may act in: a community as a whole, or an initiative in
+    it. Each of the other tools acts in one of them, named by its
+    organization_id and, inside an initiative, its initiative_id."""
+    return [place_read(place) for place in places]

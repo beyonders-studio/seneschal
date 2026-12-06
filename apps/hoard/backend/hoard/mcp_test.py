@@ -12,9 +12,15 @@ from fastapi import FastAPI
 from httpx2 import AsyncClient
 
 from hoard import plugin_manifest
-from hoard.mcp import NOT_READ, READ_TAGS, WRITES, build_mcp_server
+from hoard.mcp import NOT_READ, PLACE_FREE, READ_TAGS, WRITES, build_mcp_server
 from seneschal_core.db import WriteSession
-from seneschal_core.testing import InitiativeStandIn, McpClientStandIn, call_mcp, running
+from seneschal_core.testing import (
+    InitiativeStandIn,
+    McpClientStandIn,
+    call_mcp,
+    places,
+    running,
+)
 
 
 @pytest.fixture
@@ -43,9 +49,11 @@ async def test_the_tools_are_the_reads_of_the_named_areas_and_the_named_writes(a
         for name, (method, tags) in operations.items()
         if method == "GET" and not READ_TAGS.isdisjoint(tags) and name not in NOT_READ
     }
-    assert tools == reads | WRITES
+    assert tools == reads | WRITES | PLACE_FREE
     assert all(operations[name][0] != "DELETE" for name in tools)
-    assert not any(operations[name][1] in (["stores"], ["imports"], ["auth"]) for name in tools)
+    assert not any(
+        operations[name][1] in (["stores"], ["imports"], ["auth"]) for name in tools - PLACE_FREE
+    )
 
 
 async def _signed_in(
@@ -61,6 +69,9 @@ async def _signed_in(
 
 
 async def _call(client: AsyncClient, token: str, name: str, **arguments: Any) -> dict[str, Any]:
+    """Call the tool ``name`` in the session's one place."""
+    [place] = await places(client, token)
+    arguments |= {"organization_id": place["organization_id"], "initiative_id": 1}
     answer = await call_mcp(client, token, "tools/call", name=name, arguments=arguments)
     assert answer.status_code == 200, answer.text
     return answer.json()["result"]

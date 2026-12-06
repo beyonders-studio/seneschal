@@ -104,8 +104,7 @@ def _migrate(database: AppDatabase) -> None:
                 create=True,
             )
             search.create_table()
-            sign_in.create_table()
-            sign_in.adopt_renewal_chains()
+            sign_in.create_chains()
             op.create_table(
                 "gadgets",
                 sa.Column("id", sa.BigInteger(), sa.Identity(), primary_key=True),
@@ -315,8 +314,9 @@ async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
         yield client
 
 
-#: The one route the test app's MCP server makes a tool: who the session is.
-MCP_TOOL_PATH = "/api/v1/auth/me"
+#: The routes the test app's MCP server makes tools: who the session is, in
+#: the place a call names, and every place it may act in, which names none.
+MCP_TOOL_PATHS = ("/api/v1/auth/me", "/api/v1/auth/places")
 
 
 @pytest.fixture
@@ -326,7 +326,8 @@ async def mcp_served(app: FastAPI, plugin: Plugin) -> AsyncIterator[FastAPI]:
         app,
         name="Core",
         instructions="Says who signed you in.",
-        tools=lambda route, name: route.method == "GET" and route.path == MCP_TOOL_PATH,
+        tools=lambda route, name: route.method == "GET" and route.path in MCP_TOOL_PATHS,
+        place_free={"list_places"},
     )
     served = mcp.mount(app, plugin, server)
     async with running(served):

@@ -6,7 +6,10 @@ An app builds one :class:`Plugin` and installs it on its FastAPI app
 the session the app signed for the handoff Initiative signed: never through a
 path, query, body or header.
 
-* :data:`SessionDep`: the page's session, or 401.
+* :data:`SessionDep`: the page's session, or 401; an MCP client's in the
+  place its request names, or 403 for one it does not hold.
+* :data:`PlacesDep`: every place the session may act in, naming none, for a
+  route that acts in no place.
 * :data:`OrganizationDep`: its organization from the registry, or 401 when it
   was erased, or 403 when its community reaches nothing.
 * :data:`OrganizationSessionDep`: a database session for that organization.
@@ -21,7 +24,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from initiative_plugin_sdk.web.sessions import route_key
@@ -31,7 +34,13 @@ from seneschal_core.db import Database, OrganizationSession, WriteSession, verif
 from seneschal_core.initiative import Initiative
 from seneschal_core.initiative_api import InitiativeApi
 from seneschal_core.organizations import Organization
-from seneschal_core.sessions import SessionClaims, SessionRefused, Sessions
+from seneschal_core.sessions import (
+    PlaceRefused,
+    SessionClaims,
+    SessionPlace,
+    SessionRefused,
+    Sessions,
+)
 
 if TYPE_CHECKING:
     from seneschal_core.sign_in import SignIn
@@ -61,6 +70,10 @@ class ErrorCode(StrEnum):
     SIGN_IN_EXPIRED = "SIGN_IN_EXPIRED"
     SIGN_IN_FAILED = "SIGN_IN_FAILED"
     SIGN_IN_CANCELLED = "SIGN_IN_CANCELLED"
+    #: The sign-in reaches no place the person may open the app in.
+    NO_PLACE = "NO_PLACE"
+    #: An MCP client's call names no place, or one its session does not hold.
+    PLACE_REFUSED = "PLACE_REFUSED"
     INITIATIVE_UNAVAILABLE = "INITIATIVE_UNAVAILABLE"
     CROSS_SITE_REQUEST = "CROSS_SITE_REQUEST"
     #: A hook answered what Initiative would not take, such as a setup
@@ -108,23 +121,42 @@ def _plugin(request: Request) -> Plugin:
 PluginDep = Annotated[Plugin, Depends(_plugin)]
 
 
+def _route(request: Request) -> dict[str, Any]:
+    """The route a session is taken on, and the routes an MCP client's
+    reaches: the ones the app names as its tools (:func:`seneschal_core.mcp.mount`),
+    none when it serves no MCP."""
+    endpoint = request.scope.get("endpoint")
+    return {
+        "route": route_key(endpoint) if endpoint is not None else None,
+        "mcp_routes": getattr(request.app.state, "mcp_tools", frozenset()),
+    }
+
+
 def _session(request: Request, plugin: PluginDep) -> SessionClaims:
     """The request's session: a phone app's or an MCP client's as a Bearer
     token, a page's in the cookie. Each is taken only the way it was made to
-    travel, and an MCP client's only on the routes the app names as its tools
-    (:func:`seneschal_core.mcp.mount`): none, when it serves no MCP."""
-    endpoint = request.scope.get("endpoint")
+    travel, and an MCP client's only on the app's tools and in a place it holds."""
     try:
-        return plugin.sessions.from_request(
-            request,
-            route=route_key(endpoint) if endpoint is not None else None,
-            mcp_routes=getattr(request.app.state, "mcp_tools", frozenset()),
-        )
+        return plugin.sessions.from_request(request, **_route(request))
+    except PlaceRefused:
+        raise refuse(status.HTTP_403_FORBIDDEN, ErrorCode.PLACE_REFUSED) from None
     except SessionRefused:
         raise refuse(status.HTTP_401_UNAUTHORIZED, ErrorCode.NOT_AUTHENTICATED) from None
 
 
 SessionDep = Annotated[SessionClaims, Depends(_session)]
+
+
+def _places(request: Request, plugin: PluginDep) -> tuple[SessionPlace, ...]:
+    """Every place the request's session may act in, taken as :data:`SessionDep`
+    takes it but needing none named."""
+    try:
+        return plugin.sessions.places_from_request(request, **_route(request))
+    except SessionRefused:
+        raise refuse(status.HTTP_401_UNAUTHORIZED, ErrorCode.NOT_AUTHENTICATED) from None
+
+
+PlacesDep = Annotated[tuple[SessionPlace, ...], Depends(_places)]
 
 
 async def _organization(plugin: PluginDep, session: SessionDep) -> Organization:

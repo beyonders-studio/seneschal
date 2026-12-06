@@ -163,7 +163,7 @@ def _sessions(settings: Settings) -> sdk_sessions.Sessions:
 
 def session_for(settings: Settings, organization_id: int, person: Person) -> str:
     """A browser session for ``person`` in the organization."""
-    return _sessions(settings).mint(
+    place = sdk_sessions.SessionPlace(
         organization_id=organization_id,
         community_ref=COMMUNITY,
         member_ref=person.member_ref,
@@ -171,8 +171,8 @@ def session_for(settings: Settings, organization_id: int, person: Person) -> str
         initiative_id=person.initiative_id,
         admin=person.admin,
         permissions=("use", *([plugin_manifest.SEE_COSTS] if person.sees_costs else [])),
-        via="browser",
     )
+    return _sessions(settings).mint(place, via="browser")
 
 
 def set_cookie(settings: Settings, organization_id: int, person: Person) -> str:

@@ -8,29 +8,35 @@ Initiative as the provider and the app's server as the client:
 1. ``GET /auth/sign-in/start`` keeps a ``state``, a ``nonce`` and a PKCE
    verifier in a short sealed cookie and sends the person to Initiative's
    authorize page.
-2. They sign in to Initiative and choose the place to open the app in: an
-   initiative, or the community.
+2. They sign in to Initiative, once for their whole account.
 3. Initiative sends them back to ``GET /auth/sign-in/return`` with a code. The
-   app spends it with its own key and checks the ID token, which carries what a
-   handoff carries for that place, then admits them as a handoff would
-   (:func:`~seneschal_core.auth.admit`).
-4. They get the app's session, which lasts no longer than the ID token, and a
-   **renewal**.
+   app spends it with its own key and checks the ID token, which names every
+   community where they may open the app, each with its **places**: the
+   community as a whole, and each initiative they may open it in. A community
+   as a whole is a place only for its admins, as a handoff's page is.
+4. They get a **renewal**, and the app's session in their one place, lasting
+   no longer than the ID token. With several places they pick one in the app
+   (``POST /auth/place``), and may switch to another the same way.
 
-**A renewal is spent once.** It is a random secret, sealed with the organization
-it belongs to, and kept only as its SHA-256 in ``sign_ins``, with Initiative's
-refresh token sealed beside it. ``POST /auth/refresh`` spends it: the row is
-claimed in one statement, Initiative is asked again, and a new row takes its
-place in the sign-in's chain. Presenting a renewal that was already renewed is
-taken as theft: the whole chain ends, for the thief and the person both. The
-chain is the plug-in SDK's (``initiative_plugin_sdk.web.renewals``): the claim
-is committed before Initiative is asked and given back when it does not answer,
-and a chain ended while a renewal asks writes no renewal after it.
-Initiative checks on every renewal that the person is still signed in there
-and may still open the page in that place, so signing out of Initiative,
-leaving the community or the initiative, a changed role and an uninstall each
-end the app's sign-in too, as does Initiative's own longest sign-in. A renewal
-not used for :data:`BROWSER_IDLE` ends on its own.
+**A renewal is spent once.** It is a random secret, sealed with the
+organization its chain lives in and the place it keeps open, and kept only as
+its SHA-256 in ``sign_ins``, with Initiative's refresh token sealed beside it.
+``sign_ins`` is an organization's table like every other: a chain lives in the
+organization it was opened in, the first place's, whatever the sign-in reaches
+later, and is spent in a session for that organization. Erasing it ends the
+chain. ``POST /auth/refresh`` spends it: the
+row is claimed in one statement, Initiative is asked again, and a new row takes
+its place in the sign-in's chain. A renewal presented again after it was
+renewed ends the whole chain. The chain is the plug-in SDK's
+(``initiative_plugin_sdk.web.renewals``): the claim is committed before
+Initiative is asked and given back when it does not answer, and a chain ended
+while a renewal asks writes no renewal after it.
+Every renewal answers every place the person may open the app in as it stands
+then, and a session opens only in one of those: a place the client picks is
+opened only when that answer holds it. Leaving a community or an initiative, a
+changed role and an uninstall each close that place; signing out of
+Initiative, Initiative's own longest sign-in and reaching no place at all end
+the app's sign-in. A renewal not used for :data:`BROWSER_IDLE` ends on its own.
 
 ``POST /auth/sign-out`` ends the chain and clears the cookies. It signs the
 person out of the app, not out of Initiative.
@@ -43,16 +49,18 @@ browser back to the app (``<scheme>://sign-in/callback``) with a code: sealed,
 good for :data:`DEVICE_CODE_LIFETIME`, spent at the first attempt. The app
 spends it at ``POST /auth/device/token`` with its verifier and install, and
 gets a session it sends as a Bearer token and a renewal it keeps itself, which
-``POST /auth/device/refresh`` spends as the browser's is spent. A device's
-renewal is bound to its install: presented from another, or at the browser's
-route, it ends the sign-in.
+``POST /auth/device/refresh`` spends as the browser's is spent, and
+``POST /auth/device/place`` spends to switch place. A device's renewal is bound
+to its install: presented from another, or at the browser's route, it ends the
+sign-in.
 
 **An MCP client signs in the same way too**, as an OAuth client of the app,
 whose authorization server is the plug-in SDK's (:func:`mcp_authorization`):
 its authorize request starts the sign-in with ``client=mcp``, and once the
 person is admitted the browser goes back to the client's own redirect URI with
 a code the client spends at the app's token endpoint. Its renewal is its
-refresh token, bound to the client it was made for.
+refresh token, bound to the client it was made for, and its session holds
+every place; each of its calls names the one it acts in.
 
 The renewal travels in an HttpOnly cookie sent only to ``/api/v1/auth``, so no
 other call carries it. Every answer here is ``no-store``. A renewal that is
@@ -66,9 +74,8 @@ import hashlib
 import logging
 import re
 import secrets
-import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 from urllib.parse import urlencode
@@ -76,24 +83,24 @@ from urllib.parse import urlencode
 import jwt
 import sqlalchemy as sa
 from alembic import op
-from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Query, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
+from initiative_plugin_sdk.tokens import IdTokenClaims
 from initiative_plugin_sdk.web import oauth as sdk_oauth
 from initiative_plugin_sdk.web import renewals as sdk_renewals
 from initiative_plugin_sdk.web import sealing as sdk_sealing
 from initiative_plugin_sdk.web.sealing import Unsealable
 from pydantic import BaseModel
 from pydantic import Field as BodyField
-from sqlalchemy import CheckConstraint, Column, DateTime, LargeBinary
-from sqlmodel import Field
 
+from seneschal_core import organizations
 from seneschal_core.api import ErrorCode, Plugin, PluginDep, refuse
-from seneschal_core.auth import Me, admit, me_for, spend_jti
-from seneschal_core.initiative import HandoffClaims, TokenRefused
+from seneschal_core.auth import Me, Place, me_for, place_read
+from seneschal_core.initiative import TokenRefused
 from seneschal_core.initiative_api import GrantRefused, InitiativeUnavailable
 from seneschal_core.migrations import isolate
-from seneschal_core.models import OrganizationRow
-from seneschal_core.organizations import Organization
+from seneschal_core.organizations import CommunityStatus, Organization
+from seneschal_core.sessions import SessionPlace, Via
 
 logger = logging.getLogger(__name__)
 
@@ -164,45 +171,8 @@ class Sealer:
 _CLIENT_CHECK = "client IN (" + ", ".join(f"'{client}'" for client in CLIENTS) + ")"
 
 
-class SignInRow(OrganizationRow, table=True):
-    """One renewal of a sign-in. A renewal spent is revoked, and the row that
-    replaced it names it as its parent; together they are the sign-in's chain."""
-
-    __tablename__ = "sign_ins"
-    __table_args__ = (
-        CheckConstraint("parent_id IS NULL OR parent_id <> id", name="ck_sign_ins_parent"),
-        CheckConstraint(_CLIENT_CHECK, name="ck_sign_ins_client"),
-    )
-
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    parent_id: uuid.UUID | None = Field(default=None, index=True)
-    #: The renewal's SHA-256; the renewal itself is never kept.
-    token_hash: bytes = Field(sa_column=Column(LargeBinary, nullable=False, unique=True))
-    #: Initiative's refresh token, sealed.
-    initiative_refresh: str
-    #: The member, by the app's reference for them.
-    subject: str
-    #: The initiative the sign-in opened the app in; None for the community.
-    initiative_id: int | None = None
-    #: One of :data:`CLIENTS`.
-    client: str
-    #: The phone app's install, when a device signed in; the client's
-    #: fingerprint, when an MCP client did.
-    client_key: str | None = None
-    user_agent: str | None = None
-    #: When the person signed in: the chain's first row's time, kept on each.
-    started_at: datetime = Field(sa_type=DateTime(timezone=True))
-    created_at: datetime = Field(sa_type=DateTime(timezone=True))
-    #: When the renewal ends unused.
-    expires_at: datetime = Field(sa_type=DateTime(timezone=True))
-    revoked_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
-    #: Why the row stopped being live: ``renewed``, ``reused``, ``misused``,
-    #: ``ended``, ``expired``, ``signed_out`` or ``replaced``.
-    revoked_reason: str | None = None
-
-
 def create_table() -> None:
-    """Make the ``sign_ins`` table, an organization's table, for :class:`SignInRow`."""
+    """Make the ``sign_ins`` table, an organization's table, as it first was."""
     moment = sa.DateTime(timezone=True)
     op.create_table(
         "sign_ins",
@@ -238,9 +208,9 @@ def drop_table() -> None:
 
 
 def adopt_renewal_chains() -> None:
-    """Give ``sign_ins`` the columns the plug-in SDK's renewal chains keep:
-    the member as ``subject``, the install or fingerprint as ``client_key``,
-    and the initiative the sign-in opened the app in."""
+    """Give ``sign_ins`` the columns the plug-in SDK's renewal chains kept for
+    one community: the member as ``subject``, the install or fingerprint as
+    ``client_key``, and the initiative the sign-in opened the app in."""
     op.alter_column("sign_ins", "member_ref", new_column_name="subject")
     op.alter_column("sign_ins", "install_id", new_column_name="client_key")
     op.add_column("sign_ins", sa.Column("initiative_id", sa.BigInteger(), nullable=True))
@@ -259,10 +229,47 @@ def drop_renewal_chains() -> None:
     op.alter_column("sign_ins", "subject", new_column_name="member_ref")
 
 
-#: Every sign-in's chain of renewals, in ``sign_ins``.
+#: Every sign-in's chain of renewals, in ``sign_ins``, each in the
+#: organization it was opened in.
 CHAINS = sdk_renewals.RenewalChains(
     table="sign_ins", tenant="organization_id", idle=BROWSER_IDLE, keep_ended=KEEP_ENDED
 )
+
+
+def create_chains() -> None:
+    """Make ``sign_ins`` the plug-in SDK's table of renewal chains, one for
+    every sign-in to a whole account, as an organization's table: a chain
+    lives in the organization it was opened in."""
+    moment = sa.DateTime(timezone=True)
+    op.create_table(
+        "sign_ins",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("parent_id", sa.Uuid(), nullable=True),
+        sa.Column("token_hash", sa.LargeBinary(), nullable=False, unique=True),
+        sa.Column("initiative_refresh", sa.Text(), nullable=False),
+        sa.Column("sign_in", sa.Text(), nullable=False),
+        sa.Column("client", sa.Text(), nullable=False),
+        sa.Column("client_key", sa.Text(), nullable=True),
+        sa.Column("user_agent", sa.Text(), nullable=True),
+        sa.Column("started_at", moment, nullable=False),
+        sa.Column("created_at", moment, nullable=False),
+        sa.Column("expires_at", moment, nullable=False),
+        sa.Column("revoked_at", moment, nullable=True),
+        sa.Column("revoked_reason", sa.Text(), nullable=True),
+        sa.CheckConstraint("parent_id IS NULL OR parent_id <> id", name="ck_sign_ins_parent"),
+        sa.CheckConstraint(_CLIENT_CHECK, name="ck_sign_ins_client"),
+        sa.CheckConstraint(
+            "(revoked_at IS NULL) = (revoked_reason IS NULL)", name="ck_sign_ins_revoked_together"
+        ),
+    )
+    isolate("sign_ins")
+    op.create_index("ix_sign_ins_parent_id", "sign_ins", ["parent_id"])
+    op.create_index(
+        "ix_sign_ins_client",
+        "sign_ins",
+        ["client", "client_key"],
+        postgresql_where=sa.text("revoked_at IS NULL"),
+    )
 
 
 def _s256(verifier: str) -> str:
@@ -271,20 +278,45 @@ def _s256(verifier: str) -> str:
 
 
 class SignInEnded(Exception):
-    """The renewal is spent, ended or not the app's: the person signs in again.
-    ``code`` says why to the page when it can act on it."""
+    """The renewal is spent, ended or not the app's: the person signs in again."""
 
-    def __init__(self, code: str = ErrorCode.SIGN_IN_ENDED) -> None:
-        super().__init__(code)
-        self.code = code
+
+#: A place by the app's ids for it: its organization, and its initiative or
+#: None for the community as a whole.
+type Where = tuple[int, int | None]
+
+
+@dataclass(frozen=True)
+class Reach:
+    """Every place a sign-in may open the app in now, as Initiative answered,
+    and the organizations they are in."""
+
+    admitted: sdk_oauth.Admitted
+    organizations: Mapping[int, Organization]
+
+    def place(self, where: Where | None) -> SessionPlace | None:
+        """The place ``where`` names, when the sign-in reaches it; failing
+        that, its only place, when it has just one."""
+        places = self.admitted.places
+        found = next(
+            (place for place in places if (place.organization_id, place.initiative_id) == where),
+            None,
+        )
+        return found or (places[0] if len(places) == 1 else None)
+
+    def places(self) -> list[Place]:
+        return [place_read(place) for place in self.admitted.places]
 
 
 @dataclass(frozen=True)
 class Renewed:
-    claims: HandoffClaims
-    organization: Organization
-    #: The new renewal, to hand back in place of the one spent.
-    renewal: str
+    reach: Reach
+    #: The organization the chain lives in.
+    home: int
+    #: The place the spent renewal kept open, if it kept one.
+    named: Where | None
+    #: The new renewal's secret, which :func:`seal_renewal` seals with its place.
+    secret: str
 
 
 # --- the client of Initiative ------------------------------------------------
@@ -322,7 +354,9 @@ class SignIn:
     def device_callback(self, params: Mapping[str, str]) -> str:
         return f"{self.device_scheme}://{DEVICE_CALLBACK}?{urlencode(params)}"
 
-    def authorize_url(self, *, client_id: str, state: str, nonce: str, verifier: str) -> str:
+    def authorize_url(
+        self, *, client_id: str, state: str, nonce: str, verifier: str, extra: Mapping[str, str]
+    ) -> str:
         query = urlencode(
             {
                 "response_type": "code",
@@ -333,6 +367,7 @@ class SignIn:
                 "nonce": nonce,
                 "code_challenge": _s256(verifier),
                 "code_challenge_method": "S256",
+                **extra,
             }
         )
         return f"{self.issuer}{AUTHORIZE_PATH}?{query}"
@@ -401,7 +436,7 @@ def _user_agent(request: Request) -> str | None:
     return agent[:USER_AGENT_LIMIT] if agent else None
 
 
-async def _verified(plugin: Plugin, answer: Mapping[str, Any], nonce: str | None) -> HandoffClaims:
+async def _verified(plugin: Plugin, answer: Mapping[str, Any], nonce: str | None) -> IdTokenClaims:
     id_token = answer.get("id_token")
     if not isinstance(id_token, str) or not isinstance(answer.get("refresh_token"), str):
         raise TokenRefused("the answer carries no ID token or refresh token")
@@ -410,37 +445,105 @@ async def _verified(plugin: Plugin, answer: Mapping[str, Any], nonce: str | None
     )
 
 
+async def _reach(plugin: Plugin, claims: IdTokenClaims) -> Reach:
+    """Every place an ID token lets the person open the app in: each community
+    traded for its organization and its status recorded, leaving out one that
+    reaches nothing, and a community as a whole for anyone but its admins."""
+    found: dict[str, Organization] = {}
+    async with plugin.database.session() as db:
+        for community in claims.communities:
+            if community.plugin_install_id is None:
+                continue
+            organization_id = await organizations.organization_for(
+                db,
+                community_ref=community.community_ref,
+                plugin_install_id=community.plugin_install_id,
+            )
+            await organizations.set_status(
+                db, organization_id, CommunityStatus(community.community_status)
+            )
+            organization = await organizations.get(db, organization_id)
+            if organization is not None and organization.available:
+                found[community.community_ref] = organization
+        await db.commit()
+    admitted = sdk_oauth.Admitted.of(
+        claims, organizations={ref: org.id for ref, org in found.items()}, renewal=""
+    )
+    # A community-level page reaches every initiative the app is placed in.
+    places = tuple(
+        place for place in admitted.places if place.initiative_id is not None or place.admin
+    )
+    return Reach(
+        admitted=replace(admitted, places=places),
+        organizations={organization.id: organization for organization in found.values()},
+    )
+
+
+def seal_renewal(sign_in: SignIn, home: int, secret: str, place: SessionPlace | None) -> str:
+    """A renewal to hand out, of a chain living in the organization ``home``,
+    keeping ``place`` open, or none until one is picked."""
+    where = None if place is None else [place.organization_id, place.initiative_id]
+    return sign_in.sealer.seal("renewal", {"o": home, "t": secret, "p": where})
+
+
+def _unseal_renewal(sign_in: SignIn, renewal: str) -> tuple[int, str, Where | None]:
+    """The organization a renewal's chain lives in, its secret, and the place
+    it keeps open; :class:`SignInEnded` for one that is not the app's."""
+    try:
+        sealed = sign_in.sealer.unseal("renewal", renewal)
+        where = sealed["p"]
+        named = (
+            None if where is None else (int(where[0]), None if where[1] is None else int(where[1]))
+        )
+        return int(sealed["o"]), str(sealed["t"]), named
+    except (Unsealable, KeyError, IndexError, TypeError, ValueError):
+        raise SignInEnded from None
+
+
+async def _spend(plugin: Plugin, key: str, until: datetime) -> bool:
+    """Record ``key`` as spent until ``until``: true the first time, false
+    after. Kept in the record of spent tokens, which names no organization:
+    a pending sign-in or a code is spent before anything it carries is read."""
+    async with plugin.database.session() as db:
+        first = (
+            await db.execute(
+                sa.text("SELECT spend_token(:jti, :until)"), {"jti": key, "until": until}
+            )
+        ).scalar_one()
+        await db.commit()
+    return bool(first)
+
+
 async def open_chain(
     plugin: Plugin,
-    organization: Organization,
-    claims: HandoffClaims,
+    home: int,
+    sign_in_id: str,
     initiative_refresh: str,
     *,
     client: str,
     user_agent: str | None,
-    install_id: str | None = None,
+    client_key: str | None = None,
 ) -> str:
-    """Start a sign-in's chain, and answer its first renewal. A device or MCP
-    client signing in anew ends its earlier sign-in (``replaced``)."""
+    """Start the chain of the sign-in ``sign_in_id`` (the ID token's) in the
+    organization ``home``, and answer its first renewal's secret. A phone
+    app's install signing in anew there ends its earlier sign-in
+    (``replaced``)."""
     sign_in = _offered(plugin)
-    async with plugin.database.organization_session(organization.id) as db:
-        if install_id is not None:
-            await CHAINS.replace(
-                db, client=client, client_key=install_id, subject=claims.member_ref
-            )
+    async with plugin.database.organization_session(home) as db:
+        if client == "device" and client_key is not None:
+            await CHAINS.replace(db, client=client, client_key=client_key)
         secret = await CHAINS.open(
             db,
-            organization_id=organization.id,
-            subject=claims.member_ref,
-            initiative_id=claims.initiative_id,
+            tenant_id=home,
+            sign_in=sign_in_id,
             initiative_refresh=sign_in.sealer.seal("initiative-refresh", {"t": initiative_refresh}),
             client=client,
-            client_key=install_id,
+            client_key=client_key,
             user_agent=user_agent,
             idle=DEVICE_IDLE if client == "device" else BROWSER_IDLE,
         )
         await db.commit()
-    return sign_in.sealer.seal("renewal", {"o": organization.id, "t": secret})
+    return secret
 
 
 async def renew(
@@ -449,26 +552,21 @@ async def renew(
     *,
     user_agent: str | None,
     client: str = "browser",
-    install_id: str | None = None,
+    client_key: str | None = None,
 ) -> Renewed:
-    """Spend ``renewal``, made for ``client`` (and a device's for its
-    ``install_id``): ask Initiative again, and answer the claims as they stand
-    now and the renewal that replaces it. A renewal presented by another kind
-    of client, or from another install, ends its sign-in. Raises
-    :class:`SignInEnded` when the person must sign in again, and
+    """Spend ``renewal``, made for ``client`` (a device's for its install,
+    an MCP client's for its fingerprint, as ``client_key``): ask Initiative
+    again, and answer every place the sign-in reaches now. A renewal presented
+    by another kind of client, or from another, ends its sign-in. Raises
+    :class:`SignInEnded` when the person must sign in again, among them one
+    who reaches no place, and
     :class:`~seneschal_core.initiative_api.InitiativeUnavailable` when
     Initiative did not answer, or another presentation of the renewal is still
     being renewed, leaving the renewal as it was."""
     sign_in = _offered(plugin)
-    try:
-        sealed = sign_in.sealer.unseal("renewal", renewal)
-        organization_id, secret = int(sealed["o"]), str(sealed["t"])
-    except (Unsealable, KeyError, TypeError, ValueError):
-        raise SignInEnded from None
+    home, secret, named = _unseal_renewal(sign_in, renewal)
 
-    async def ask(
-        claimed: sdk_renewals.Claimed,
-    ) -> tuple[str, tuple[HandoffClaims, Organization]]:
+    async def ask(claimed: sdk_renewals.Claimed) -> tuple[str, str, Reach]:
         # Initiative not answering raises InitiativeUnavailable, which gives
         # the renewal back; anything that is the sign-in's end ends its chain.
         try:
@@ -479,25 +577,22 @@ async def renew(
                 {"grant_type": "refresh_token", "refresh_token": initiative_refresh}
             )
             claims = await _verified(plugin, answer, nonce=None)
-            if claims.member_ref != claimed.subject:
-                raise TokenRefused("the ID token names another member")
-            organization = await admit(plugin, claims, spend=False)
-            if organization.id != organization_id:
-                raise TokenRefused("the ID token names another community")
         except (GrantRefused, TokenRefused, Unsealable, KeyError) as exc:
             logger.info("a sign-in ended at renewal: %s", type(exc).__name__)
-            raise _Ended(ErrorCode.SIGN_IN_ENDED) from None
-        except HTTPException as exc:
-            raise _Ended(str(exc.detail)) from None
+            raise sdk_renewals.SignInEnded("ended") from None
+        reach = await _reach(plugin, claims)
+        if not reach.admitted.places:
+            logger.info("a sign-in ended at renewal: it reaches no place")
+            raise sdk_renewals.SignInEnded("ended")
         refresh = sign_in.sealer.seal("initiative-refresh", {"t": answer["refresh_token"]})
-        return refresh, (claims, organization)
+        return refresh, claims.sign_in, reach
 
     try:
         renewed = await CHAINS.renew(
-            lambda: plugin.database.organization_session(organization_id),
+            lambda: plugin.database.organization_session(home),
             secret,
             client=client,
-            client_key=install_id,
+            client_key=client_key,
             ask=ask,
             user_agent=user_agent,
             idle=DEVICE_IDLE if client == "device" else BROWSER_IDLE,
@@ -506,30 +601,9 @@ async def renew(
         # Another presentation of the same renewal is still asking Initiative:
         # the renewal stands, to be presented again once that one finishes.
         raise InitiativeUnavailable("the renewal is being renewed") from None
-    except sdk_renewals.SignInEnded as ended:
-        if ended.reason in ("misused", "reused"):
-            logger.warning(
-                "a renewal was presented %s; its sign-in is ended (organization %s)",
-                "by another client" if ended.reason == "misused" else "again after it was renewed",
-                organization_id,
-            )
-        raise SignInEnded(
-            ended.code if isinstance(ended, _Ended) else ErrorCode.SIGN_IN_ENDED
-        ) from None
-    claims, organization = renewed.answer
-    return Renewed(
-        claims=claims,
-        organization=organization,
-        renewal=sign_in.sealer.seal("renewal", {"o": organization_id, "t": renewed.renewal}),
-    )
-
-
-class _Ended(sdk_renewals.SignInEnded):
-    """The sign-in ended at renewal, with the code the page is told."""
-
-    def __init__(self, code: str) -> None:
-        super().__init__("ended")
-        self.code = code
+    except sdk_renewals.SignInEnded:
+        raise SignInEnded from None
+    return Renewed(reach=renewed.answer, home=home, named=named, secret=renewed.renewal)
 
 
 async def end(
@@ -537,15 +611,23 @@ async def end(
 ) -> None:
     """End the sign-in ``renewal`` belongs to, wherever its chain has got to:
     the person signed out, or (``misused``) a code for it was presented wrongly."""
-    sign_in = _offered(plugin)
     try:
-        sealed = sign_in.sealer.unseal("renewal", renewal)
-        organization_id, secret = int(sealed["o"]), str(sealed["t"])
-    except (Unsealable, KeyError, TypeError, ValueError):
+        home, secret, _ = _unseal_renewal(_offered(plugin), renewal)
+    except SignInEnded:
         return
-    async with plugin.database.organization_session(organization_id) as db:
+    async with plugin.database.organization_session(home) as db:
         if await CHAINS.end(db, secret, reason=reason):
             await db.commit()
+
+
+def _mint(plugin: Plugin, reach: Reach, place: SessionPlace, via: Via) -> tuple[str, Me]:
+    """A session in ``place``, lasting no longer than Initiative's ID token,
+    and who it is for."""
+    token = plugin.sessions.mint(
+        place, theme=None, locale=None, not_after=reach.admitted.expires_at, via=via
+    )
+    organization = reach.organizations[place.organization_id]
+    return token, me_for(plugin.sessions.verify(token), organization)
 
 
 # --- MCP clients -----------------------------------------------------------------
@@ -566,38 +648,22 @@ class _McpSignIns:
     ) -> sdk_oauth.Admitted:
         try:
             renewed = await renew(
-                self.plugin, renewal, user_agent=user_agent, client="mcp", install_id=client_key
+                self.plugin, renewal, user_agent=user_agent, client="mcp", client_key=client_key
             )
-        except SignInEnded as ended:
-            raise sdk_oauth.SignInEnded(ended.code) from None
+        except SignInEnded:
+            raise sdk_oauth.SignInEnded("ended") from None
         except InitiativeUnavailable:
             raise sdk_oauth.RenewalUnavailable from None
-        claims = renewed.claims
-        return sdk_oauth.Admitted(
-            organization_id=renewed.organization.id,
-            community_ref=claims.community_ref,
-            member_ref=claims.member_ref,
-            page=claims.page,
-            initiative_id=claims.initiative_id,
-            admin=claims.admin,
-            permissions=claims.permissions,
-            expires_at=int(claims.expires_at.timestamp()),
-            renewal=renewed.renewal,
+        return replace(
+            renewed.reach.admitted,
+            renewal=seal_renewal(_offered(self.plugin), renewed.home, renewed.secret, None),
         )
 
     async def end(self, renewal: str, *, misused: bool) -> None:
         await end(self.plugin, renewal, reason="misused" if misused else "signed_out")
 
-    async def spend(self, key: str, *, organization_id: int, until: int) -> bool:
-        async with self.plugin.database.organization_session(organization_id) as db:
-            first = await spend_jti(
-                db,
-                key,
-                organization_id=organization_id,
-                expires_at=datetime.fromtimestamp(until, UTC),
-            )
-            await db.commit()
-        return first
+    async def spend(self, key: str, *, until: int) -> bool:
+        return await _spend(self.plugin, key, datetime.fromtimestamp(until, UTC))
 
 
 def mcp_authorization(plugin: Plugin) -> sdk_oauth.McpAuthorization:
@@ -691,7 +757,8 @@ async def start_sign_in(
 
 def send_to_initiative(plugin: Plugin, pending: Mapping[str, Any]) -> RedirectResponse:
     """Send the person to Initiative's authorize page, keeping ``pending``
-    (where to go after, and for which client) for their return."""
+    (where to go after, and for which client) for their return. An MCP
+    client's name and host go with it, for Initiative's consent page."""
     sign_in = _offered(plugin)
     oidc_state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
     response = RedirectResponse(
@@ -700,6 +767,7 @@ def send_to_initiative(plugin: Plugin, pending: Mapping[str, Any]) -> RedirectRe
             state=oidc_state,
             nonce=nonce,
             verifier=verifier,
+            extra=sdk_oauth.McpAuthorization.consent_params(pending),
         ),
         status_code=status.HTTP_303_SEE_OTHER,
         headers=_NO_STORE,
@@ -713,26 +781,12 @@ def send_to_initiative(plugin: Plugin, pending: Mapping[str, Any]) -> RedirectRe
     return response
 
 
-async def _spend_pending(plugin: Plugin, state: str) -> bool:
-    """Record a pending sign-in as come back, by its ``state``: true the first
-    time, false after. Kept as long as a pending sign-in lasts, in the record
-    of spent tokens, which names no organization because none is known yet."""
-    async with plugin.database.session() as db:
-        first = (
-            await db.execute(
-                sa.text("SELECT spend_token(:jti, :until)"),
-                {"jti": f"sign-in:{state}", "until": datetime.now(UTC) + PENDING_LIFETIME},
-            )
-        ).scalar_one()
-        await db.commit()
-    return bool(first)
-
-
 @router.get("/sign-in/return", include_in_schema=False)
 async def finish_sign_in(request: Request, plugin: PluginDep) -> RedirectResponse:
     """Where Initiative sends the person back: spend the code, admit them,
-    and give them a session and a renewal; or, for the phone app or an MCP
-    client, send the browser back to it with a code for them."""
+    and give them a renewal, and a session when they have one place; or, for
+    the phone app or an MCP client, send the browser back to it with a code
+    for them."""
     sign_in = _offered(plugin)
     params = request.query_params
     try:
@@ -770,7 +824,9 @@ async def finish_sign_in(request: Request, plugin: PluginDep) -> RedirectRespons
     ):
         return fail(ErrorCode.SIGN_IN_FAILED)
     # A pending sign-in comes back once: Initiative is asked only the first time.
-    if not await _spend_pending(plugin, str(pending["state"])):
+    if not await _spend(
+        plugin, f"sign-in:{pending['state']}", datetime.now(UTC) + PENDING_LIFETIME
+    ):
         return fail(ErrorCode.SIGN_IN_EXPIRED)
     if params.get("error") is not None:
         cancelled = params.get("error") == "access_denied"
@@ -788,35 +844,36 @@ async def finish_sign_in(request: Request, plugin: PluginDep) -> RedirectRespons
             }
         )
         claims = await _verified(plugin, answer, nonce=str(pending.get("nonce", "")))
-        organization = await admit(plugin, claims, spend=False)
     except InitiativeUnavailable:
         return fail(ErrorCode.INITIATIVE_UNAVAILABLE)
     except (GrantRefused, TokenRefused):
         return fail(ErrorCode.SIGN_IN_FAILED)
-    except HTTPException as exc:
-        return fail(str(exc.detail))
+    reach = await _reach(plugin, claims)
+    if not reach.admitted.places:
+        return fail(ErrorCode.NO_PLACE)
     # The client a device's or an MCP client's sign-in is bound to.
-    install_id: str | None = None
+    client_key: str | None = None
     if device:
-        install_id = str(pending["install"])
+        client_key = str(pending["install"])
     elif mcp:
-        install_id = str(pending["client_key"])
-    renewal = await open_chain(
+        client_key = str(pending["client_key"])
+    # The chain lives in the first place's organization.
+    home = reach.admitted.places[0].organization_id
+    secret = await open_chain(
         plugin,
-        organization,
-        claims,
+        home,
+        claims.sign_in,
         str(answer["refresh_token"]),
         client=client,
         user_agent=_user_agent(request),
-        install_id=install_id,
+        client_key=client_key,
     )
     if device:
         device_code = sign_in.sealer.seal(
             "device-code",
             {
-                "o": organization.id,
                 "jti": secrets.token_urlsafe(16),
-                "renewal": renewal,
+                "renewal": seal_renewal(sign_in, home, secret, None),
                 "challenge": pending["challenge"],
                 "install": pending["install"],
             },
@@ -826,74 +883,104 @@ async def finish_sign_in(request: Request, plugin: PluginDep) -> RedirectRespons
         )
     if mcp:
         response = mcp_authorization(plugin).signed_in(
-            pending, organization_id=organization.id, renewal=renewal
+            pending, renewal=seal_renewal(sign_in, home, secret, None)
         )
         sign_in.clear_pending(response)
         return response
     response = _back(sign_in, next_path)
-    plugin.sessions.set_cookie(
-        response,
-        plugin.sessions.mint(
-            claims,
-            organization_id=organization.id,
-            theme=None,
-            locale=None,
-            not_after=claims.expires_at,
-            via="browser",
-        ),
-        framed=False,
-    )
-    sign_in.set_renewal(response, renewal)
+    place = reach.place(None)
+    if place is not None:
+        token, _ = _mint(plugin, reach, place, "browser")
+        plugin.sessions.set_cookie(response, token, framed=False)
+    sign_in.set_renewal(response, seal_renewal(sign_in, home, secret, place))
     return response
 
 
-def _ended(plugin: Plugin, sign_in: SignIn, code: str) -> JSONResponse:
+class SignedIn(BaseModel):
+    """Where a person signed in at the app's own address stands: their session
+    in the place it is open in (``me``), none until they pick one, and every
+    place they may open the app in."""
+
+    me: Me | None
+    places: list[Place]
+
+
+class PlacePick(BaseModel):
+    """A place to open the app in: its organization, and its initiative, or
+    null for the community as a whole."""
+
+    organization_id: int
+    initiative_id: int | None = None
+
+
+def _ended(plugin: Plugin, sign_in: SignIn) -> JSONResponse:
     """A refused renewal, answered rather than raised so its cookies are cleared."""
     response = JSONResponse(
-        {"detail": code}, status_code=status.HTTP_401_UNAUTHORIZED, headers=_NO_STORE
+        {"detail": ErrorCode.SIGN_IN_ENDED},
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        headers=_NO_STORE,
     )
     plugin.sessions.clear_cookie(response, framed=False)
     sign_in.clear_renewal(response)
     return response
 
 
-@router.post(
-    "/refresh",
-    response_model=Me,
-    responses={
-        401: {"description": "SIGN_IN_ENDED, or why it ended"},
-        404: {"description": "SIGN_IN_NOT_OFFERED"},
-        503: {"description": "INITIATIVE_UNAVAILABLE"},
-    },
-)
-async def refresh_session(
-    request: Request, response: Response, plugin: PluginDep
-) -> Me | JSONResponse:
-    """Renew the session of a person who signed in at the app's own address."""
+async def _renew_browser(
+    request: Request, response: Response, plugin: Plugin, pick: Where | None
+) -> SignedIn | JSONResponse:
+    """Spend the browser's renewal, and open its session in ``pick`` when the
+    sign-in reaches it, else in the place the renewal kept open, or in its
+    only place."""
     sign_in = _offered(plugin)
     response.headers.update(_NO_STORE)
     renewal = request.cookies.get(sign_in.renewal_cookie)
     if not renewal:
-        return _ended(plugin, sign_in, ErrorCode.SIGN_IN_ENDED)
+        return _ended(plugin, sign_in)
     try:
         renewed = await renew(plugin, renewal, user_agent=_user_agent(request))
-    except SignInEnded as ended:
-        return _ended(plugin, sign_in, ended.code)
+    except SignInEnded:
+        return _ended(plugin, sign_in)
     except InitiativeUnavailable:
         raise refuse(
             status.HTTP_503_SERVICE_UNAVAILABLE, ErrorCode.INITIATIVE_UNAVAILABLE
         ) from None
-    token = plugin.sessions.mint(
-        renewed.claims,
-        organization_id=renewed.organization.id,
-        theme=None,
-        locale=None,
-        not_after=renewed.claims.expires_at,
-        via="browser",
+    reach = renewed.reach
+    place = reach.place(pick or renewed.named)
+    me = None
+    if place is None:
+        plugin.sessions.clear_cookie(response, framed=False)
+    else:
+        token, me = _mint(plugin, reach, place, "browser")
+        plugin.sessions.set_cookie(response, token, framed=False)
+    sign_in.set_renewal(response, seal_renewal(sign_in, renewed.home, renewed.secret, place))
+    return SignedIn(me=me, places=reach.places())
+
+
+_RENEWAL_REFUSALS: dict[int | str, dict[str, Any]] = {
+    401: {"description": "SIGN_IN_ENDED"},
+    404: {"description": "SIGN_IN_NOT_OFFERED"},
+    503: {"description": "INITIATIVE_UNAVAILABLE"},
+}
+
+
+@router.post("/refresh", response_model=SignedIn, responses=_RENEWAL_REFUSALS)
+async def refresh_session(
+    request: Request, response: Response, plugin: PluginDep
+) -> SignedIn | JSONResponse:
+    """Renew the session of a person who signed in at the app's own address,
+    in the place it is open in, and answer every place they may open it in."""
+    return await _renew_browser(request, response, plugin, None)
+
+
+@router.post("/place", response_model=SignedIn, responses=_RENEWAL_REFUSALS)
+async def open_place(
+    body: PlacePick, request: Request, response: Response, plugin: PluginDep
+) -> SignedIn | JSONResponse:
+    """Open the session of a person who signed in at the app's own address in
+    another place, when Initiative answers that they may open the app there."""
+    return await _renew_browser(
+        request, response, plugin, (body.organization_id, body.initiative_id)
     )
-    plugin.sessions.set_cookie(response, token, framed=False)
-    sign_in.set_renewal(response, renewed.renewal)
-    return me_for(plugin.sessions.verify(token), renewed.organization)
 
 
 @router.post("/sign-out", status_code=status.HTTP_204_NO_CONTENT)
@@ -928,49 +1015,48 @@ class DeviceRenewal(BaseModel):
     install: str = BodyField(min_length=8, max_length=64)
 
 
-class DeviceSession(BaseModel):
-    """A phone app's session, sent as a Bearer token until it expires, and
-    the renewal that renews it, which the app keeps and spends once."""
+class DevicePick(DeviceRenewal, PlacePick):
+    """A phone app's renewal, from its install, and the place to open it in."""
 
-    session: str
-    session_expires_at: datetime
+
+class DeviceSession(SignedIn):
+    """A phone app's session in the place it is open in, sent as a Bearer
+    token until it expires (none until a place is picked), and the renewal
+    that renews it, which the app keeps and spends once."""
+
+    session: str | None
+    session_expires_at: datetime | None
     renewal: str
-    me: Me
-
-
-def _device_session(plugin: Plugin, renewed: Renewed) -> DeviceSession:
-    token = plugin.sessions.mint(
-        renewed.claims,
-        organization_id=renewed.organization.id,
-        theme=None,
-        locale=None,
-        not_after=renewed.claims.expires_at,
-        via="device",
-    )
-    session = plugin.sessions.verify(token)
-    expires = jwt.decode(token, options={"verify_signature": False})["exp"]
-    return DeviceSession(
-        session=token,
-        session_expires_at=datetime.fromtimestamp(expires, tz=UTC),
-        renewal=renewed.renewal,
-        me=me_for(session, renewed.organization),
-    )
 
 
 async def _renew_device(
-    plugin: Plugin, renewal: str, install: str, request: Request
+    plugin: Plugin, renewal: str, install: str, request: Request, pick: Where | None = None
 ) -> DeviceSession:
+    sign_in = _offered(plugin)
     try:
         renewed = await renew(
-            plugin, renewal, user_agent=_user_agent(request), client="device", install_id=install
+            plugin, renewal, user_agent=_user_agent(request), client="device", client_key=install
         )
-    except SignInEnded as ended:
-        raise refuse(status.HTTP_401_UNAUTHORIZED, ErrorCode(ended.code)) from None
+    except SignInEnded:
+        raise refuse(status.HTTP_401_UNAUTHORIZED, ErrorCode.SIGN_IN_ENDED) from None
     except InitiativeUnavailable:
         raise refuse(
             status.HTTP_503_SERVICE_UNAVAILABLE, ErrorCode.INITIATIVE_UNAVAILABLE
         ) from None
-    return _device_session(plugin, renewed)
+    reach = renewed.reach
+    place = reach.place(pick or renewed.named)
+    token = me = expires_at = None
+    if place is not None:
+        token, me = _mint(plugin, reach, place, "device")
+        expires = jwt.decode(token, options={"verify_signature": False})["exp"]
+        expires_at = datetime.fromtimestamp(expires, tz=UTC)
+    return DeviceSession(
+        me=me,
+        places=reach.places(),
+        session=token,
+        session_expires_at=expires_at,
+        renewal=seal_renewal(sign_in, renewed.home, renewed.secret, place),
+    )
 
 
 @router.post(
@@ -996,20 +1082,11 @@ async def exchange_device_code(
         raise refuse(status.HTTP_400_BAD_REQUEST, ErrorCode.REQUEST_INVALID)
     try:
         sealed = sign_in.sealer.unseal("device-code", body.code, max_age=DEVICE_CODE_LIFETIME)
-        organization_id = int(sealed["o"])
         jti, renewal = str(sealed["jti"]), str(sealed["renewal"])
         challenge, install = str(sealed["challenge"]), str(sealed["install"])
     except (Unsealable, KeyError, TypeError, ValueError):
         raise failed from None
-    async with plugin.database.organization_session(organization_id) as db:
-        first = await spend_jti(
-            db,
-            f"device-code:{jti}",
-            organization_id=organization_id,
-            expires_at=datetime.now(UTC) + DEVICE_CODE_LIFETIME,
-        )
-        await db.commit()
-    if not first:
+    if not await _spend(plugin, f"device-code:{jti}", datetime.now(UTC) + DEVICE_CODE_LIFETIME):
         raise failed
     if not secrets.compare_digest(_s256(body.verifier), challenge) or not secrets.compare_digest(
         body.install, install
@@ -1019,21 +1096,28 @@ async def exchange_device_code(
     return await _renew_device(plugin, renewal, install, request)
 
 
-@router.post(
-    "/device/refresh",
-    responses={
-        401: {"description": "SIGN_IN_ENDED, or why it ended"},
-        404: {"description": "SIGN_IN_NOT_OFFERED"},
-        503: {"description": "INITIATIVE_UNAVAILABLE"},
-    },
-)
+@router.post("/device/refresh", responses=_RENEWAL_REFUSALS)
 async def refresh_device_session(
     body: DeviceRenewal, request: Request, response: Response, plugin: PluginDep
 ) -> DeviceSession:
-    """Renew a phone app's session: spend its renewal, from its install."""
+    """Renew a phone app's session in the place it is open in: spend its
+    renewal, from its install, and answer every place it may open in."""
     _offered(plugin)
     response.headers.update(_NO_STORE)
     return await _renew_device(plugin, body.renewal, body.install, request)
+
+
+@router.post("/device/place", responses=_RENEWAL_REFUSALS)
+async def open_device_place(
+    body: DevicePick, request: Request, response: Response, plugin: PluginDep
+) -> DeviceSession:
+    """Open a phone app's session in another place, when Initiative answers
+    that the person may open the app there."""
+    _offered(plugin)
+    response.headers.update(_NO_STORE)
+    return await _renew_device(
+        plugin, body.renewal, body.install, request, (body.organization_id, body.initiative_id)
+    )
 
 
 @router.post("/device/sign-out", status_code=status.HTTP_204_NO_CONTENT)
