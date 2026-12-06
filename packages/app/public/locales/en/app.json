@@ -8,6 +8,10 @@
     "signIn": "Sign in with Initiative",
     "signOut": "Sign out",
     "switchPlace": "Switch place",
+    "pickPlace": "Where do you want to open {{app}}?",
+    "findPlace": "Find a place",
+    "noPlaceFound": "No place by that name.",
+    "wholeCommunity": "The whole community",
     "pages": "{{app}}'s pages",
     "tryAgain": "Try again"
   },
@@ -26,6 +30,7 @@
   "errors": {
     "SIGN_IN_FAILED": "{{app}} couldn't sign you in. Try again.",
     "SIGN_IN_CANCELLED": "You didn't finish signing in with Initiative.",
+    "NO_PLACE": "You can't open {{app}} anywhere yet. Ask your community's admins to add you to an initiative that uses it.",
     "SIGN_IN_EXPIRED": "Signing in took too long. Try again.",
     "SIGN_IN_ENDED": "Your sign-in ended. Sign in again with Initiative.",
     "SIGNED_OUT": "You signed out of {{app}}. You're still signed in to Initiative.",

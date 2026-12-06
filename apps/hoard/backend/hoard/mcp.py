@@ -13,8 +13,9 @@ The surface is chosen, and a new route is not a tool until it is named here:
   that changes settings, a store's sync or a hold; no import or export. Those
   are done in Hoard's pages.
 
-What each call may see and do is still what the person may, where they chose
-to open Hoard when they signed the assistant in.
+Every tool but :data:`PLACE_FREE` acts in the place its call names, one of
+those the person may open Hoard in, and may see and do there only what the
+person may.
 """
 
 from __future__ import annotations
@@ -65,6 +66,9 @@ NOT_READ = frozenset(
         "suggest_records",
     }
 )
+
+#: The tools that act in no place: where the assistant may act.
+PLACE_FREE = frozenset({"list_places"})
 
 #: The writes that are tools.
 WRITES = frozenset(
@@ -125,9 +129,12 @@ piece of work uses as a kit, and records what was used up, which draws it
 from stock. Stock is counted per item, per
 location and per lot.
 
-You act as the person who signed you in, in the community and place they chose
-then; you see and change only what they may. Costs and prices are left out
-for a person who may not see them.
+You act as the person who signed you in, in each place where they may open
+Hoard: a community as a whole, or an initiative in it. Call list_places first:
+it lists them. Every other tool names the one it acts in, by its
+organization_id and, inside an initiative, its initiative_id, and sees and
+changes only what the person may there. Costs and prices are left out for a
+person who may not see them.
 
 Find a record by name or code with search_records, then read it by id. The
 settings' lists (units, types, categories, locations, reasons) give the ids
@@ -139,6 +146,8 @@ your change. Preview a recipe, a run or a use before you make one.
 
 def is_tool(route: HTTPRoute, name: str) -> bool:
     """Whether a route of Hoard's API, answered by the function ``name``, is a tool."""
+    if name in PLACE_FREE:
+        return True
     if route.method == "GET":
         return name not in NOT_READ and not READ_TAGS.isdisjoint(route.tags)
     return name in WRITES
@@ -146,4 +155,6 @@ def is_tool(route: HTTPRoute, name: str) -> bool:
 
 def build_mcp_server(app: FastAPI) -> McpServer:
     """Hoard's MCP server, from Hoard's app once its routers are included."""
-    return build_server(app, name="Hoard", instructions=INSTRUCTIONS, tools=is_tool)
+    return build_server(
+        app, name="Hoard", instructions=INSTRUCTIONS, tools=is_tool, place_free=PLACE_FREE
+    )

@@ -9,13 +9,15 @@
  * - **as its phone app**: the server it talks to, then a sign-in through the
  *   system browser, its session sent as a Bearer token.
  *
- * Outside Initiative's frame the app draws its own bar, with its pages, a way
- * to open it in another place, and signing out.
+ * Outside Initiative's frame the sign-in reaches every place the reader may
+ * open the app in, and the session is open in one of them at a time: the
+ * reader picks one when there are several, and the app draws its own bar,
+ * with its pages, a way to open it in another place, and signing out.
  */
 
 import axios, { type AxiosInstance } from "axios";
 import i18n from "i18next";
-import { Loader2 } from "lucide-react";
+import { Loader2, MapPin } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -24,7 +26,7 @@ import { setClock } from "@/ui/host";
 import { Input } from "@/ui/input";
 import { StatusMessage } from "@/ui/status-message";
 
-import { auth, bindApiClient, type Me, type Theme } from "./auth";
+import { auth, bindApiClient, type Me, type Place, type SignedIn, type Theme } from "./auth";
 import { browser } from "./browser";
 import { followBackButton, listenForLinks } from "./native/device";
 import { isNative } from "./native/platform";
@@ -46,14 +48,16 @@ import {
   subscribeToLocale,
   subscribeToTheme,
 } from "./parentBridge";
-import { type BarPage, StandaloneBar } from "./StandaloneBar";
+import { type BarPage, PlaceList, StandaloneBar } from "./StandaloneBar";
 import { HandheldScanner } from "./scan";
 import {
   forgetSignInError,
   goToSignIn,
+  here,
+  renew,
   renewSession,
-  renewWhenEnded,
   retryWhenRenewed,
+  type Standing,
   signInError,
 } from "./standalone";
 import { applyHostTheme } from "./theme";
@@ -132,12 +136,57 @@ type SessionState =
   | { status: "notSignedIn"; code: string | null }
   /** The phone app, before it knows its server. */
   | { status: "chooseServer" }
-  | { status: "ready"; me: Me };
+  /** `places`: outside Initiative's frame, every place the reader may open
+   *  the app in, as the last renewal answered; null until one has. */
+  | { status: "ready"; me: Me; places: Place[] | null }
+  /** Outside Initiative's frame: signed in, in no place until the reader picks one. */
+  | { status: "pickPlace"; places: Place[] };
+
+/** Outside Initiative's frame: signing out, and the places the app opens in. */
+interface Own {
+  signOut: () => Promise<void>;
+  /** As the last renewal answered; null until one has. */
+  places: Place[] | null;
+  /** Renew, to learn the places. Rejects when the server couldn't answer. */
+  learnPlaces: () => Promise<void>;
+  openPlace: (place: Place) => void;
+}
 
 interface Signed {
   me: Me;
-  /** Outside Initiative's frame: sign out, and open the app in another place. */
-  own?: { signOut: () => Promise<void>; switchPlace: () => void };
+  own?: Own;
+}
+
+/** Where an answer leaves the reader: in the app in its place, or picking one. */
+const standing = ({ me, places }: Standing): SessionState =>
+  me ? { status: "ready", me, places } : { status: "pickPlace", places: places ?? [] };
+
+/**
+ * Opening the app in a place, outside Initiative's frame. `renew` spends the
+ * renewal, in a place or in the one it keeps open; `ended` is where the reader
+ * goes when the sign-in has ended. A place opens on a fresh page, so nothing
+ * read in one place shows in another: one switched to from the bar at `/`,
+ * one picked otherwise on the page the reader came to.
+ */
+function placeActions(
+  state: SessionState,
+  setState: (next: SessionState) => void,
+  renew: (place?: Place) => Promise<SignedIn | null>,
+  ended: () => void
+): Omit<Own, "signOut"> {
+  const settle = (signed: SignedIn | null) => (signed ? setState(standing(signed)) : ended());
+  return {
+    places: "places" in state ? state.places : null,
+    learnPlaces: () => renew().then(settle),
+    openPlace: (place) => {
+      const next = state.status === "ready" ? "/" : here();
+      setState({ status: "connecting" });
+      renew(place).then(
+        (signed) => (signed?.me ? browser.go(next) : settle(signed)),
+        () => setState({ status: "failed" })
+      );
+    },
+  };
 }
 
 const SessionContext = createContext<Signed | null>(null);
@@ -150,7 +199,7 @@ export function useSession(): Me {
   return signed.me;
 }
 
-/** Signing out and switching place, outside Initiative's frame. */
+/** Signing out and opening another place, outside Initiative's frame. */
 export const useOwnSession = () => useContext(SessionContext)?.own;
 
 export const useAppIdentity = (): AppIdentity => {
@@ -230,7 +279,7 @@ function FramedSession({ app, children }: { app: AppIdentity; children: ReactNod
         // Only once the first handoff is spent: asking for another before
         // then would race it.
         stops.push(retryWhenRenewed(app.client, renewFramed));
-        setState({ status: "ready", me });
+        setState({ status: "ready", me, places: null });
       } catch {
         if (cancelled) return;
         setState({ status: "failed" });
@@ -254,17 +303,23 @@ function StandaloneSession({ app, children }: { app: AppIdentity; children: Reac
   );
 
   useEffect(() => {
-    const stop = renewWhenEnded(app.client);
+    const settle = (signed: Standing | null) =>
+      signed ? setState(standing(signed)) : goToSignIn();
+    // A call that finds the session ended renews it once and is made again.
+    const stop = retryWhenRenewed(app.client, async () => {
+      const signed = await renewSession();
+      if (signed?.me) return true;
+      settle(signed);
+      return false;
+    });
     let cancelled = false;
     if (code !== null) {
       forgetSignInError();
     } else {
       void (async () => {
         try {
-          const me = await renewSession();
-          if (cancelled) return;
-          if (me) setState({ status: "ready", me });
-          else goToSignIn();
+          const signed = await renewSession();
+          if (!cancelled) settle(signed);
         } catch {
           if (!cancelled) setState({ status: "failed" });
         }
@@ -276,7 +331,7 @@ function StandaloneSession({ app, children }: { app: AppIdentity; children: Reac
     };
   }, [app.client, code]);
 
-  const own = {
+  const own: Own = {
     signOut: async () => {
       try {
         await auth.signOut();
@@ -284,7 +339,7 @@ function StandaloneSession({ app, children }: { app: AppIdentity; children: Reac
         browser.go("/?sign_in_error=SIGNED_OUT");
       }
     },
-    switchPlace: () => goToSignIn("/"),
+    ...placeActions(state, setState, renew, goToSignIn),
   };
   return (
     <Session state={state} own={own} signIn={() => goToSignIn("/")}>
@@ -316,13 +371,15 @@ function NativeSession({ app, children }: { app: AppIdentity; children: ReactNod
       if (!cancelled) setState(next);
     };
     const stops = [
-      device.onSignInEnded(() => settle({ status: "notSignedIn", code: "SIGN_IN_ENDED" })),
+      device.onSessionEnded((signed) =>
+        settle(signed ? standing(signed) : { status: "notSignedIn", code: "SIGN_IN_ENDED" })
+      ),
       listenForLinks((url) => {
         if (!isCallback(url, phone.scheme)) return;
         settle({ status: "connecting" });
         finishSignIn(url, server)
           .then(async (answer) => {
-            if (answer) settle({ status: "ready", me: await device.adopt(answer) });
+            if (answer) settle(standing(await device.adopt(answer)));
             else if (!device.holdsSignIn()) settle({ status: "notSignedIn", code: null });
           })
           .catch((error: unknown) =>
@@ -336,7 +393,7 @@ function NativeSession({ app, children }: { app: AppIdentity; children: ReactNod
     if (device.holdsSignIn()) {
       device
         .renew()
-        .then((me) => settle(me ? { status: "ready", me } : { status: "notSignedIn", code: null }))
+        .then((signed) => settle(signed ? standing(signed) : { status: "notSignedIn", code: null }))
         .catch(() => settle({ status: "failed" }));
     } else {
       settle({ status: "notSignedIn", code: null });
@@ -358,12 +415,14 @@ function NativeSession({ app, children }: { app: AppIdentity; children: ReactNod
       />
     );
   }
-  const own = {
+  const own: Own = {
     signOut: async () => {
       await device.signOut();
       setState({ status: "notSignedIn", code: "SIGNED_OUT" });
     },
-    switchPlace: () => void beginSignIn(server),
+    ...placeActions(state, setState, device.renew, () =>
+      setState({ status: "notSignedIn", code: "SIGN_IN_ENDED" })
+    ),
   };
   return (
     <>
@@ -472,6 +531,14 @@ function Session({
           {own && <OwnBar community={state.me.initiative_id === null} />}
           {children}
         </SessionContext>
+      );
+    case "pickPlace":
+      return (
+        <StatusMessage
+          icon={<MapPin />}
+          title={t("session.pickPlace", words)}
+          action={own && <PlaceList places={state.places} onPick={own.openPlace} />}
+        />
       );
     case "notSignedIn":
       return (

@@ -4,10 +4,18 @@ import { AxiosError, type AxiosResponse } from "axios";
 import { describe, expect, it } from "vitest";
 
 import { apiClient } from "@/api/mutator";
-import { answerApi, openPageAt, signedIn } from "@/testing";
+import { answerApi, openPageAt, reach, signedIn } from "@/testing";
 
 const ME = "GET /api/v1/auth/me";
 const REFRESH = "POST /api/v1/auth/refresh";
+const PLACE = "POST /api/v1/auth/place";
+
+// The place picker's list measures itself, which jsdom has nothing to do with.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 
 /** Opens Hoard at its own address, at `path`. */
 async function openStandalone(path: string) {
@@ -43,7 +51,7 @@ describe("Hoard at its own address", () => {
   it("renews a session that ended, and asks for no handoff", async () => {
     const asked = answerApi({
       [ME]: { status: 401 },
-      [REFRESH]: { status: 200, data: signedIn() },
+      [REFRESH]: { status: 200, data: { me: signedIn(), places: reach() } },
     });
     await openStandalone("/stock");
 
@@ -51,6 +59,47 @@ describe("Hoard at its own address", () => {
     const calls = asked.map((request) => `${request.method?.toUpperCase()} ${request.url}`);
     expect(calls.slice(0, 2)).toEqual([ME, REFRESH]);
     expect(calls).not.toContain("POST /api/v1/auth/handoff/exchange");
+  });
+
+  it("asks which place to open when the sign-in reaches several, and opens the one picked", async () => {
+    const asked = answerApi({
+      [ME]: { status: 401 },
+      [REFRESH]: { status: 200, data: { me: null, places: reach() } },
+      [PLACE]: { status: 200, data: { me: signedIn(), places: reach() } },
+    });
+    await openStandalone("/stock");
+
+    await screen.findByText("Where do you want to open Hoard?");
+    const names = (community: string) =>
+      within(screen.getByRole("group", { name: community }))
+        .getAllByRole("option")
+        .map((option) => option.textContent);
+    expect(names("Riverside")).toEqual(["The whole community", "Blending"]);
+    expect(names("Hilltop")).toEqual(["Packing"]);
+    fireEvent.click(screen.getByRole("option", { name: "Packing" }));
+
+    await waitFor(() => expect(browser.go).toHaveBeenCalledWith("/stock"));
+    const picked = asked.find((request) => request.url === "/api/v1/auth/place");
+    expect(JSON.parse(picked?.data)).toEqual({ organization_id: 2, initiative_id: 3 });
+  });
+
+  it("switches place from its bar, among the places a renewal answers", async () => {
+    const asked = answerApi({
+      [ME]: { status: 200, data: signedIn() },
+      [REFRESH]: { status: 200, data: { me: signedIn(), places: reach() } },
+      [PLACE]: { status: 200, data: { me: signedIn({ initiative_id: null }), places: reach() } },
+    });
+    await openStandalone("/stock");
+    await screen.findByRole("heading", { name: "Stock" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch place" }));
+    fireEvent.click(await screen.findByRole("option", { name: "The whole community" }));
+
+    await waitFor(() => expect(browser.go).toHaveBeenCalledWith("/"));
+    const calls = asked.map((request) => `${request.method?.toUpperCase()} ${request.url}`);
+    expect(calls.filter((call) => call === REFRESH)).toHaveLength(1);
+    const picked = asked.find((request) => request.url === "/api/v1/auth/place");
+    expect(JSON.parse(picked?.data)).toEqual({ organization_id: 1, initiative_id: null });
   });
 
   it("sends the reader to sign in with Initiative, and back to this page", async () => {
@@ -77,7 +126,7 @@ describe("Hoard at its own address", () => {
   it("renews once when a call finds the session ended, and makes the call again", async () => {
     const asked = answerApi({
       [ME]: { status: 200, data: signedIn() },
-      [REFRESH]: { status: 200, data: signedIn() },
+      [REFRESH]: { status: 200, data: { me: signedIn(), places: reach() } },
     });
     await openStandalone("/stock");
     await screen.findByRole("heading", { name: "Stock" });
