@@ -6,6 +6,8 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-07
+
 ### Added
 
 - **Mark the events you sell at.** On an Initiative calendar event, such as a convention or a market, choose **Selling details** and say how many people are expected (a range), how many tables you have, which store location its sales are rung up at, and how many days before it you need stock ready. Hoard keeps them with the event's dates and shows them in a **Selling event** section you can add to the event's view. Leave a detail blank to keep what's there. Hoard follows a move or a new name as soon as it's made, and deleting the event cancels it until it's restored. It also checks each event that isn't over yet every 15 minutes, which is all it does on a server where Hoard has no public address of its own. Hoard now asks to read your community's calendars.
@@ -17,6 +19,12 @@ All notable changes to Hoard are recorded here. The format follows
 
 - **What to make next plans from online sales only.** A Shopify order rung up at your point of sale, such as at a convention, and a wholesale order no longer count toward the sales rate, so a busy event no longer swells the plan for the weeks after it. Hoard reads your recent Shopify orders again on its next reconcile to tell which were sold in person; orders older than Shopify lets Hoard read stay counted as online.
 - **Signing in reaches your whole account.** Initiative no longer asks where to open Hoard. With more than one place, you pick one in Hoard, and switch to another from the bar at the top. An AI assistant sees every place, and each of its calls names the one it acts in. Everyone signed in at Hoard's own address, on the phone app or through an assistant signs in again once.
+
+### Deploying
+
+- **Needs Initiative 0.83 or later**, which delivers a community's email to plug-ins and signs people in to a plug-in across their whole account. Update Initiative first.
+- **Hoard asks to read calendars** (`calendars:read`); a community's admins approve it when they update Hoard.
+- **Calendar changes reach Hoard at once** where Initiative can deliver to Hoard's own address over public `https` (`/v1/deliveries`). Elsewhere Hoard checks every 15 minutes.
 
 ## [0.8.0] - 2026-12-04
 
