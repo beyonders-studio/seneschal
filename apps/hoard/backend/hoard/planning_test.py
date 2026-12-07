@@ -172,6 +172,27 @@ async def test_a_year_of_history_scales_the_rate_by_last_years_same_weeks(
     assert (made["needed"], made["batches"]) == (["28.000000"], [3])
 
 
+async def test_what_sold_in_person_or_wholesale_is_not_a_rate_to_plan_from(
+    client, initiative_stand_in, community_ref, db: WriteSession, sell
+):
+    _, brew = await add_product(db, Product(name="Cold brew"))
+    await _recipe(db, batch="10", variation_id=brew.id)
+    await sell((brew.id, "28", "4"), status=OrderStatus.SHIPPED, ordered_on=_days(-5))
+    # An event's sales and a wholesale order come in bursts, not at a rate.
+    await sell(
+        (brew.id, "100", "4"), status=OrderStatus.SHIPPED, ordered_on=_days(-4), in_person=True
+    )
+    await sell(
+        (brew.id, "100", "4"), status=OrderStatus.SHIPPED, ordered_on=_days(-3), wholesale=True
+    )
+    await db.commit()
+
+    made = await _read(client, initiative_stand_in, community_ref, plugin_manifest.MAKE_NEXT)
+
+    # 28 sold online over 28 days, over the 14 days ahead.
+    assert (made["needed"], made["batches"]) == (["14.000000"], [2])
+
+
 async def test_nothing_to_make_is_not_listed(
     client, initiative_stand_in, community_ref, db: WriteSession, lot, sell
 ):

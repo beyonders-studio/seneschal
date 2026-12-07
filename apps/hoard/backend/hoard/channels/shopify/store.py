@@ -30,7 +30,10 @@
 * **Orders** carry their lines, each with how many it sells now and how
   many were refunded, the total refunded, the customer's number and nothing
   else about them, whether a company bought them (the order's purchasing
-  entity, or its webhook body's ``company``), whether it looks like a
+  entity, or its webhook body's ``company``), whether it was sold in
+  person at the store's point of sale and the location it was rung up at
+  (``sourceName`` and ``retailLocation``, or the webhook body's
+  ``source_name`` and ``location_id``), whether it looks like a
   delivery of a subscription paid for on another order
   (:func:`_prepaid_delivery`), the fulfillments sent, and,
   where the store granted a fulfillment order permission, the parts still to
@@ -183,6 +186,8 @@ _PART_KEYS = ("fulfillment_order", "original_fulfillment_order")
 
 #: What the store calls an order made from a draft order.
 DRAFT_SOURCE = "shopify_draft_order"
+#: What the store calls an order rung up at its point of sale.
+POS_SOURCE = "pos"
 
 #: The webhook topics whose body is the order whole.
 ORDER_BODY_TOPICS = frozenset({"orders/create", "orders/updated", "orders/cancelled"})
@@ -1395,6 +1400,7 @@ def _store_order(
     for line_id, disposition in dispositions:
         if line_id is not None and disposition.get("type") == "NOT_RESTOCKED":
             unsellable[line_id] += _count(disposition.get("quantity"))
+    retail_location = _id(node.get("retailLocation"))
     return StoreOrder(
         id=str(node["id"]),
         number=str(node.get("name") or ""),
@@ -1440,6 +1446,8 @@ def _store_order(
         # The number at the end of the customer's id.
         customer=None if customer is None else customer.rsplit("/", 1)[-1],
         company=(node.get("purchasingEntity") or {}).get("__typename") == "PurchasingCompany",
+        in_person=node.get("sourceName") == POS_SOURCE or retail_location is not None,
+        retail_location=retail_location,
         prepaid_delivery=_prepaid_delivery(
             node.get("subtotalPriceSet"),
             node.get("tags"),
@@ -1544,6 +1552,7 @@ def _webhook_order(body: Mapping[str, Any]) -> StoreOrder | None:
     customer = body.get("customer")
     # Of the customer, only their number.
     number = customer.get("id") if isinstance(customer, dict) else None
+    in_person = body.get("source_name") == POS_SOURCE
     return StoreOrder(
         id=order_id,
         number=str(body.get("name") or ""),
@@ -1560,6 +1569,9 @@ def _webhook_order(body: Mapping[str, Any]) -> StoreOrder | None:
         customer=str(number) if _count(number) else None,
         # The REST order's purchasing company: null when none bought it.
         company=isinstance(body.get("company"), dict),
+        in_person=in_person,
+        # The REST order's location is where it was rung up, sold in person.
+        retail_location=_gid("Location", body.get("location_id")) if in_person else None,
         prepaid_delivery=_prepaid_delivery(
             body.get("subtotal_price_set"),
             body.get("tags"),

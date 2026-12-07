@@ -12,6 +12,7 @@ All notable changes to Hoard are recorded here. The format follows
 
 ### Changed
 
+- **What to make next plans from online sales only.** A Shopify order rung up at your point of sale, such as at a convention, and a wholesale order no longer count toward the sales rate, so a busy event no longer swells the plan for the weeks after it. Hoard reads your recent Shopify orders again on its next reconcile to tell which were sold in person; orders older than Shopify lets Hoard read stay counted as online.
 - **Signing in reaches your whole account.** Initiative no longer asks where to open Hoard. With more than one place, you pick one in Hoard, and switch to another from the bar at the top. An AI assistant sees every place, and each of its calls names the one it acts in. Everyone signed in at Hoard's own address, on the phone app or through an assistant signs in again once.
 
 ## [0.8.0] - 2026-12-04

@@ -2244,6 +2244,12 @@ class Order(OrganizationRow, Stamped, table=True):
     #: Whether the store says a company bought it, which makes it wholesale;
     #: never for an order made by hand.
     wholesale: bool = False
+    #: Whether the store says it was sold in person, at its point of sale,
+    #: rather than online; never for an order made by hand.
+    in_person: bool = False
+    #: The store's id for the location an order sold in person was rung up
+    #: at, when the store says.
+    retail_location: str | None = None
 
 
 class OrderLine(OrganizationRow, Stamped, table=True):

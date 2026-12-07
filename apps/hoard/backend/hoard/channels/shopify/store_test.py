@@ -1107,6 +1107,25 @@ async def test_an_order_says_whether_it_completed_a_draft():
     assert hooked is not None and hooked.from_draft
 
 
+async def test_an_order_says_whether_it_was_sold_in_person_and_where():
+    shop = FakeShop()
+    _orders(shop)
+    order = await shop.connector().order(ORDER)
+    assert order is not None and (order.in_person, order.retail_location) == (False, None)
+    till = "gid://shopify/Location/5"
+    shop.answer(
+        "HoardOrder",
+        {"order": {**_order_node(_page([])), "sourceName": "pos", "retailLocation": {"id": till}}},
+    )
+    order = await shop.connector().order(ORDER)
+    assert order is not None and (order.in_person, order.retail_location) == (True, till)
+    # The REST order names its location whatever sold it: only in person is
+    # it where the order was rung up.
+    for source, sold in (("pos", (True, till)), ("web", (False, None))):
+        hooked = shop.connector().webhook_order({"id": 7, "source_name": source, "location_id": 5})
+        assert hooked is not None and (hooked.in_person, hooked.retail_location) == sold
+
+
 async def test_a_free_order_marked_a_subscriptions_looks_like_a_prepaid_delivery():
     shop = FakeShop()
     _orders(shop)
