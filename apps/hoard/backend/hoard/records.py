@@ -1863,6 +1863,7 @@ class SellingEvent(OrganizationRow, Stamped, table=True):
         # Cleared when the store no longer has the location.
         reference("selling_events", "store_location_id", "store_locations"),
         UniqueConstraint("organization_id", "event_id", name="uq_selling_events_event"),
+        Index("ix_selling_events_ends", "organization_id", "ends_at"),
         CheckConstraint(
             "attendance_low >= 0 AND attendance_high >= 0 AND attendance_high >= attendance_low"
             " AND tables >= 0 AND prep_days >= 0",
@@ -1887,6 +1888,9 @@ class SellingEvent(OrganizationRow, Stamped, table=True):
     store_location_id: int | None = Field(default=None, sa_type=BigInteger)
     #: How many days before it starts its stock must be ready.
     prep_days: int | None = None
+    #: When Hoard found Initiative no longer has it, as deleting an event
+    #: cancels it; None while it has.
+    cancelled_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
 
 
 class OutboxEvent(OrganizationRow, table=True):

@@ -1,10 +1,11 @@
 """An event's button keeps what the organization expects of an event it sells
 at, with the event's title and dates as Initiative answers them, and shows
-the details as Hoard's fields on the event."""
+the details as Hoard's fields on the event. Each reconcile keeps them in step,
+an event deleted cancelled."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx2
@@ -180,3 +181,92 @@ async def test_the_form_offers_the_stores_locations_by_name(
         "place": [str(portland.id), str(seattle.id)],
         "place_name": ["Portland", "Seattle"],
     }
+
+
+def _answer(event_id: int, title: str, start: datetime, end: datetime) -> httpx2.Response:
+    return httpx2.Response(
+        200,
+        json={
+            "id": event_id,
+            "title": title,
+            "start_at": start.isoformat(),
+            "end_at": end.isoformat(),
+            "initiative_id": 12,
+        },
+    )
+
+
+async def test_each_reconcile_keeps_the_events_not_over_in_step_and_a_deleted_one_cancelled(
+    client, initiative_stand_in: InitiativeStandIn, community_ref, db: WriteSession
+):
+    now = datetime.now(UTC).replace(microsecond=0)
+    week = timedelta(days=7)
+    for event_id, title, start in (
+        (77, "Fall con", now + 4 * week),
+        (78, "Spring market", now + 8 * week),
+        (79, "Old fair", now - 2 * week),
+        (80, "Members' night", now + 2 * week),
+    ):
+        db.add(
+            SellingEvent(
+                organization_id=db.organization_id,
+                event_id=event_id,
+                initiative_id=12,
+                title=title,
+                starts_at=start,
+                ends_at=start + timedelta(days=2),
+                tables=2,
+            )
+        )
+    await db.commit()
+    read: list[str] = []
+
+    def answering(response: httpx2.Response):
+        def answer(request: httpx2.Request) -> httpx2.Response:
+            read.append(request.url.path.rsplit("/", 1)[1])
+            return response
+
+        return answer
+
+    routes = initiative_stand_in.routes
+    # Fall con moved a week and was renamed; Spring market was deleted; Old fair
+    # is over; Hoard may no longer read Members' night.
+    moved = _answer(77, "Fall con 2027", now + 5 * week, now + 5 * week + timedelta(days=2))
+    routes[("GET", "/calendar-events/77")] = answering(moved)
+    deleted = httpx2.Response(404, json={"detail": "CALENDAR_EVENT_NOT_FOUND"})
+    routes[("GET", "/calendar-events/78")] = answering(deleted)
+    routes[("GET", "/calendar-events/79")] = answering(_answer(79, "Renamed", now, now))
+    refused = httpx2.Response(403, json={"detail": "FORBIDDEN"})
+    routes[("GET", "/calendar-events/80")] = answering(refused)
+
+    async def reconcile() -> dict[int, SellingEvent]:
+        token = initiative_stand_in.lifecycle("schedule", community_ref=community_ref)
+        answer = await client.post(
+            "/v1/hooks/schedule",
+            json={"schedule": "reconcile", "since": None},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert answer.status_code == 204, answer.text
+        db.expire_all()
+        return {event.event_id: event for event in (await db.exec(select(SellingEvent))).all()}
+
+    events = await reconcile()
+
+    assert read == ["80", "77", "78"]
+    assert (events[77].title, events[77].starts_at, events[77].cancelled_at) == (
+        "Fall con 2027",
+        now + 5 * week,
+        None,
+    )
+    assert events[77].tables == 2
+    assert events[78].cancelled_at is not None
+    assert (events[79].title, events[79].cancelled_at) == ("Old fair", None)
+    assert (events[80].title, events[80].cancelled_at) == ("Members' night", None)
+
+    # Spring market was restored.
+    restored = _answer(78, "Spring market", now + 8 * week, now + 8 * week + timedelta(days=2))
+    routes[("GET", "/calendar-events/78")] = answering(restored)
+
+    events = await reconcile()
+
+    assert events[78].cancelled_at is None
