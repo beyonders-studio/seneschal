@@ -28,11 +28,9 @@ export function HoardPage({
   const { t } = useTranslation();
   const { read_only } = useSession();
   return (
-    // Room at the foot of the page, so what it ends with scrolls clear of the
-    // buttons Initiative floats over the frame's bottom corner.
     <div
       className={cn(
-        "flex min-h-full flex-col gap-4 p-4 pb-24 sm:p-6 sm:pb-24",
+        "flex min-h-full flex-col gap-4 p-4 sm:p-6",
         nav && "canvas-md:flex-row canvas-md:items-start canvas-md:gap-8"
       )}
     >
