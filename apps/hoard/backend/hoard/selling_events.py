@@ -8,12 +8,19 @@ how many days before it starts the stock must be ready. A detail left blank
 keeps what was held. Hoard reads the event's title and when it runs from
 Initiative as it saves them, and writes the details back as its fields on the
 event (:func:`fields`).
+
+Each reconcile reads again the selling events not over yet
+(:func:`keep_in_step`), soonest first, and takes their title and dates as
+Initiative answers them now. One Initiative no longer has is cancelled, as
+deleting an event cancels it, and comes back if the event is restored. One
+Initiative refuses otherwise, or doesn't answer, is left as it is until the
+next reconcile.
 """
 
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -25,7 +32,12 @@ from hoard.api.deps import HoardError
 from hoard.records import SellingEvent, StoreLocation
 from seneschal_core.api import ErrorCode, refuse
 from seneschal_core.initiative_api import InitiativeRefused, InitiativeUnavailable
-from seneschal_core.platform import EndpointCall, organization_session, write_session
+from seneschal_core.platform import (
+    EndpointCall,
+    HookCall,
+    organization_session,
+    write_session,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +46,9 @@ CALENDAR_EVENT = "calendar_event"
 
 #: The counts the form asks for, each kept in the column of its name.
 COUNTS = ("attendance_low", "attendance_high", "tables", "prep_days")
+
+#: The most selling events one reconcile reads again, soonest first.
+PER_PASS = 100
 
 
 class SellingError(StrEnum):
@@ -83,38 +98,38 @@ def _moment(value: object) -> datetime:
     return moment
 
 
-async def _read_event(call: EndpointCall, event_id: int) -> dict[str, Any]:
-    """The event as Initiative answers it: its ``title``, ``starts_at``,
-    ``ends_at`` and ``initiative_id``."""
+async def _read_event(
+    call: EndpointCall | HookCall, event_id: int, initiative_id: int | None
+) -> dict[str, Any] | None:
+    """The event as Initiative answers it, read narrowed to ``initiative_id``:
+    its ``title``, ``starts_at``, ``ends_at`` and ``initiative_id``; None when
+    Initiative has no such event, or none Hoard may read. Raises
+    :class:`InitiativeRefused` for any other refusal, and
+    :class:`InitiativeUnavailable` for no answer, or one Hoard can't read."""
     try:
         event = await call.plugin.api.call(
             call.claims.community_ref,
             "GET",
             f"/calendar-events/{event_id}",
-            narrowed_to=call.claims.initiative_id,
+            narrowed_to=initiative_id,
         )
-    except InitiativeRefused:
-        raise refuse(status.HTTP_404_NOT_FOUND, SellingError.NOT_FOUND) from None
-    except InitiativeUnavailable:
-        raise refuse(
-            status.HTTP_503_SERVICE_UNAVAILABLE, HoardError.INITIATIVE_UNAVAILABLE
-        ) from None
+    except InitiativeRefused as refused:
+        if refused.status_code == status.HTTP_404_NOT_FOUND:
+            return None
+        raise
     try:
         if not isinstance(event, dict) or not isinstance(event.get("title"), str):
             raise ValueError(event)
-        initiative_id = event.get("initiative_id")
+        found_in = event.get("initiative_id")
         return {
             "title": event["title"],
             "starts_at": _moment(event.get("start_at")),
             "ends_at": _moment(event.get("end_at")),
-            "initiative_id": initiative_id if isinstance(initiative_id, int) else None,
+            "initiative_id": found_in if isinstance(found_in, int) else None,
         }
     except ValueError:
-        logger.warning(
-            "Initiative answered calendar event %s in a shape Hoard can't read", event_id
-        )
-        raise refuse(
-            status.HTTP_503_SERVICE_UNAVAILABLE, HoardError.INITIATIVE_UNAVAILABLE
+        raise InitiativeUnavailable(
+            f"Initiative answered calendar event {event_id} in a shape Hoard can't read"
         ) from None
 
 
@@ -143,7 +158,17 @@ async def selling_details(call: EndpointCall) -> dict[str, Any]:
         raise refuse(status.HTTP_400_BAD_REQUEST, ErrorCode.REQUEST_INVALID)
     counts = {key: _whole(call, key) for key in COUNTS}
     place_id = _whole(call, "sells_at")
-    read = await _read_event(call, subject.id)
+    try:
+        read = await _read_event(call, subject.id, call.claims.initiative_id)
+    except InitiativeRefused:
+        read = None
+    except InitiativeUnavailable as unavailable:
+        logger.warning("could not read calendar event %s: %s", subject.id, unavailable)
+        raise refuse(
+            status.HTTP_503_SERVICE_UNAVAILABLE, HoardError.INITIATIVE_UNAVAILABLE
+        ) from None
+    if read is None:
+        raise refuse(status.HTTP_404_NOT_FOUND, SellingError.NOT_FOUND)
     async with write_session(call) as db:
         if place_id is not None and await db.get(StoreLocation, place_id) is None:
             raise refuse(status.HTTP_404_NOT_FOUND, SellingError.PLACE_NOT_FOUND)
@@ -153,6 +178,7 @@ async def selling_details(call: EndpointCall) -> dict[str, Any]:
         )
         for key, value in read.items():
             setattr(event, key, value)
+        event.cancelled_at = None
         for key, value in counts.items():
             if value is not None:
                 setattr(event, key, value)
@@ -177,3 +203,48 @@ async def selling_details(call: EndpointCall) -> dict[str, Any]:
         # Kept in Hoard; the fields are written again with the next details.
         logger.warning("Hoard's fields on calendar event %s wait: %s", subject.id, failed)
     return {"event_id": subject.id, **{key: getattr(event, key) for key in COUNTS}}
+
+
+async def keep_in_step(call: HookCall) -> None:
+    """Read again the selling events not over yet, soonest first, and keep
+    what Initiative answers now: an event it no longer has is cancelled, and
+    one it has again comes back."""
+    now = datetime.now(UTC)
+    async with organization_session(call) as db:
+        found = await db.exec(
+            select(SellingEvent.event_id, SellingEvent.initiative_id)
+            .where(col(SellingEvent.ends_at) >= now)
+            .order_by(col(SellingEvent.starts_at), col(SellingEvent.id))
+            .limit(PER_PASS)
+        )
+        held = found.all()
+    answers: dict[int, dict[str, Any] | None] = {}
+    for event_id, initiative_id in held:
+        try:
+            answers[event_id] = await _read_event(call, event_id, initiative_id)
+        except InitiativeRefused as refused:
+            logger.warning(
+                "Initiative refused calendar event %s (%s, %s)",
+                event_id,
+                refused.status_code,
+                refused.detail,
+            )
+        except InitiativeUnavailable as unavailable:
+            # The rest wait for the next reconcile.
+            logger.warning("could not read calendar event %s: %s", event_id, unavailable)
+            break
+    if not answers:
+        return
+    async with write_session(call) as db:
+        found_events = await db.exec(
+            select(SellingEvent).where(col(SellingEvent.event_id).in_(answers))
+        )
+        for event in found_events.all():
+            read = answers[event.event_id]
+            if read is None:
+                event.cancelled_at = event.cancelled_at or now
+            else:
+                for key, value in read.items():
+                    setattr(event, key, value)
+                event.cancelled_at = None
+        await db.commit()

@@ -28,7 +28,8 @@ and the schedules, by ``body["schedule"]``, for each synced store:
   answered at once: what changed since the store's last reconcile copied in
   (``hoard.sync``), and Hoard's stock put back and pushed where the store
   holds something else (``hoard.push``). Each reads on from the store's own
-  marks, not from the schedule's ``since``;
+  marks, not from the schedule's ``since``. Then the selling events not over
+  yet are read again from Initiative (``hoard.selling_events``);
 * ``upkeep``: each synced store's subscriptions finished, the push log
   pruned (``hoard.push``), the holds whose ready date has come noted
   (``hoard.holds``), the lots come to expire soon or expired noted
@@ -56,6 +57,7 @@ from hoard import (
     holds,
     plugin_manifest,
     push,
+    selling_events,
     stock,
     store_setup,
     store_sync,
@@ -380,6 +382,7 @@ def hooks(address: str) -> dict[str, HookHandler]:
                 for store in stores:
                     await sync.queue_reconcile(db, store)
                 await db.commit()
+            await selling_events.keep_in_step(call)
             return
         async with write_session(call) as db:
             await push.prune(db)
