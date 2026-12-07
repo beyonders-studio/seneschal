@@ -29,7 +29,8 @@ and the schedules, by ``body["schedule"]``, for each synced store:
   (``hoard.sync``), and Hoard's stock put back and pushed where the store
   holds something else (``hoard.push``). Each reads on from the store's own
   marks, not from the schedule's ``since``. Then the selling events not over
-  yet are read again from Initiative (``hoard.selling_events``);
+  yet are read again from Initiative (``hoard.selling_events``), and the
+  subscription to their changes kept (``hoard.calendar_changes``);
 * ``upkeep``: each synced store's subscriptions finished, the push log
   pruned (``hoard.push``), the holds whose ready date has come noted
   (``hoard.holds``), the lots come to expire soon or expired noted
@@ -52,6 +53,7 @@ from sqlmodel import col, select
 
 from hoard import (
     automanufacture,
+    calendar_changes,
     channels,
     expiry,
     holds,
@@ -383,6 +385,7 @@ def hooks(address: str) -> dict[str, HookHandler]:
                     await sync.queue_reconcile(db, store)
                 await db.commit()
             await selling_events.keep_in_step(call)
+            await calendar_changes.keep_subscribed(call)
             return
         async with write_session(call) as db:
             await push.prune(db)

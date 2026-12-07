@@ -14,12 +14,14 @@ Each reconcile reads again the selling events not over yet
 Initiative answers them now. One Initiative no longer has is cancelled, as
 deleting an event cancels it, and comes back if the event is restored. One
 Initiative refuses otherwise, or doesn't answer, is left as it is until the
-next reconcile.
+next reconcile. A delivery of the events' changes has the ones it names read
+again at once (:func:`keep_events_in_step`, ``hoard.calendar_changes``).
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
@@ -30,8 +32,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from hoard.api.deps import HoardError
 from hoard.records import SellingEvent, StoreLocation
-from seneschal_core.api import ErrorCode, refuse
+from seneschal_core.api import ErrorCode, Plugin, refuse
 from seneschal_core.initiative_api import InitiativeRefused, InitiativeUnavailable
+from seneschal_core.organizations import Organization
 from seneschal_core.platform import (
     EndpointCall,
     HookCall,
@@ -99,7 +102,7 @@ def _moment(value: object) -> datetime:
 
 
 async def _read_event(
-    call: EndpointCall | HookCall, event_id: int, initiative_id: int | None
+    plugin: Plugin, community_ref: str, event_id: int, initiative_id: int | None
 ) -> dict[str, Any] | None:
     """The event as Initiative answers it, read narrowed to ``initiative_id``:
     its ``title``, ``starts_at``, ``ends_at`` and ``initiative_id``; None when
@@ -107,8 +110,8 @@ async def _read_event(
     :class:`InitiativeRefused` for any other refusal, and
     :class:`InitiativeUnavailable` for no answer, or one Hoard can't read."""
     try:
-        event = await call.plugin.api.call(
-            call.claims.community_ref,
+        event = await plugin.api.call(
+            community_ref,
             "GET",
             f"/calendar-events/{event_id}",
             narrowed_to=initiative_id,
@@ -159,7 +162,9 @@ async def selling_details(call: EndpointCall) -> dict[str, Any]:
     counts = {key: _whole(call, key) for key in COUNTS}
     place_id = _whole(call, "sells_at")
     try:
-        read = await _read_event(call, subject.id, call.claims.initiative_id)
+        read = await _read_event(
+            call.plugin, call.claims.community_ref, subject.id, call.claims.initiative_id
+        )
     except InitiativeRefused:
         read = None
     except InitiativeUnavailable as unavailable:
@@ -209,19 +214,45 @@ async def keep_in_step(call: HookCall) -> None:
     """Read again the selling events not over yet, soonest first, and keep
     what Initiative answers now: an event it no longer has is cancelled, and
     one it has again comes back."""
-    now = datetime.now(UTC)
     async with organization_session(call) as db:
-        found = await db.exec(
-            select(SellingEvent.event_id, SellingEvent.initiative_id)
-            .where(col(SellingEvent.ends_at) >= now)
+        organization_id = db.organization_id
+    if organization_id is not None:
+        await _keep_in_step(call.plugin, call.claims.community_ref, organization_id)
+
+
+async def keep_events_in_step(
+    plugin: Plugin, organization: Organization, event_ids: Collection[int]
+) -> None:
+    """Read again the selling events among ``event_ids``, as :func:`keep_in_step`
+    does, in an organization that may change."""
+    if not organization.read_only:
+        await _keep_in_step(plugin, organization.community_ref, organization.id, event_ids)
+
+
+async def _keep_in_step(
+    plugin: Plugin,
+    community_ref: str,
+    organization_id: int,
+    event_ids: Collection[int] | None = None,
+) -> None:
+    """Read again the selling events among ``event_ids``, or with None the
+    :data:`PER_PASS` not over yet, soonest first."""
+    now = datetime.now(UTC)
+    held_events = select(SellingEvent.event_id, SellingEvent.initiative_id)
+    if event_ids is None:
+        held_events = (
+            held_events.where(col(SellingEvent.ends_at) >= now)
             .order_by(col(SellingEvent.starts_at), col(SellingEvent.id))
             .limit(PER_PASS)
         )
-        held = found.all()
+    else:
+        held_events = held_events.where(col(SellingEvent.event_id).in_(event_ids))
+    async with plugin.database.organization_session(organization_id) as db:
+        held = (await db.exec(held_events)).all()
     answers: dict[int, dict[str, Any] | None] = {}
     for event_id, initiative_id in held:
         try:
-            answers[event_id] = await _read_event(call, event_id, initiative_id)
+            answers[event_id] = await _read_event(plugin, community_ref, event_id, initiative_id)
         except InitiativeRefused as refused:
             logger.warning(
                 "Initiative refused calendar event %s (%s, %s)",
@@ -235,7 +266,7 @@ async def keep_in_step(call: HookCall) -> None:
             break
     if not answers:
         return
-    async with write_session(call) as db:
+    async with plugin.database.write_session(organization_id, actor=None) as db:
         found_events = await db.exec(
             select(SellingEvent).where(col(SellingEvent.event_id).in_(answers))
         )
