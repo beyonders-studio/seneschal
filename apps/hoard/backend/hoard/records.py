@@ -2255,6 +2255,15 @@ class Order(OrganizationRow, Stamped, table=True):
         UniqueConstraint("organization_id", "store_id", "external_id", name="uq_orders_external"),
         Index("ix_orders_status", "organization_id", "status"),
         Index("ix_orders_store_customer", "organization_id", "store_id", "store_customer"),
+        # A selling event's sales: what sold in person at its store location on its days.
+        Index(
+            "ix_orders_in_person",
+            "organization_id",
+            "store_id",
+            "retail_location",
+            "ordered_on",
+            postgresql_where=text("in_person"),
+        ),
         CheckConstraint("(store_id IS NULL) = (external_id IS NULL)", name="ck_orders_external"),
         CheckConstraint(
             "store_id IS NOT NULL OR customer_contact_id IS NOT NULL", name="ck_orders_customer"

@@ -16,6 +16,10 @@ wholesale come in bursts, not at a rate.
   Once Hoard holds a year of orders, and the :data:`RATE_DAYS` days before
   it, the rate is scaled by how those days last year compared with the
   :data:`RATE_DAYS` days before them.
+* **Coming events.** To that, each variation's share of what the coming
+  selling events are expected to sell (``hoard.forecasts``), for each event
+  whose stock must be ready, its prep days before it starts, before a run
+  started today would be.
 * **Suggested runs.** What a variation is short is its expected sales less
   what is available (``hoard.summary``), what is curing (its lots on
   a curing hold) and what its planned and started runs will make, in whole
@@ -66,7 +70,7 @@ from sqlalchemy import and_, func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from hoard import expiry, orders, recipes, summary, units
+from hoard import expiry, forecasts, orders, recipes, summary, units
 from hoard import recall as recalls
 from hoard.events import item_name
 from hoard.records import (
@@ -144,6 +148,8 @@ class Suggestion:
     item_id: int
     #: Expected sales of a variation; what the runs take of a base.
     needed: Decimal
+    #: What of ``needed`` the coming selling events are expected to sell.
+    events: Decimal
     available: Decimal
     curing: Decimal
     #: What its planned and started runs will make.
@@ -303,7 +309,9 @@ async def plan(db: AsyncSession, today: date) -> Plan:
 
     suggestions: list[Suggestion] = []
 
-    async def suggest(item_id: int, needed: Decimal, needed_on: date, base: bool) -> None:
+    async def suggest(
+        item_id: int, needed: Decimal, needed_on: date, base: bool, events: Decimal = Decimal(0)
+    ) -> None:
         recipe = made_by[item_id]
         available = (await summary.stock_at(db, item_id)).available
         short = needed - available - curing[item_id] - planned[item_id]
@@ -315,6 +323,7 @@ async def plan(db: AsyncSession, today: date) -> Plan:
             Suggestion(
                 item_id,
                 needed,
+                events,
                 available,
                 curing[item_id],
                 planned[item_id],
@@ -348,11 +357,17 @@ async def plan(db: AsyncSession, today: date) -> Plan:
     resting = await _resting(db)
     sales = await _sales(db, today - timedelta(YEAR_DAYS + RATE_DAYS), online=True)
     seasonal = await _seasonal(db, today)
+    coming, shares = await forecasts.outlook(
+        db, today, {variation_id for variation_id, _ in variations if variation_id not in resting}
+    )
     for variation_id, cure_days in variations:
         if variation_id in made_by and variation_id not in resting:
             horizon = HORIZON_DAYS + (cure_days or 0)
             needed = expected(sales.get(variation_id, {}), today, horizon, seasonal)
-            await suggest(variation_id, needed, today, base=False)
+            ready = today + timedelta(horizon)
+            due = sum((each.units for each in coming if each.ready_on < ready), Decimal(0))
+            events = (due * shares.get(variation_id, Decimal(0))).quantize(PLACES)
+            await suggest(variation_id, needed + events, today, base=False, events=events)
 
     # The bases, each once every base holding it has been worked out.
     bases = {recipe.base_id for recipe in found if recipe.base_id is not None}
@@ -474,13 +489,15 @@ def _hours(minutes: Decimal) -> str:
 
 async def make_next(call: EndpointCall) -> dict[str, Any]:
     """Answer ``make-next``: each variation, then each base, to make, by
-    name, with the whole batches that make what it is short and the hours
-    they take."""
+    name, with what of what is needed the coming events are expected to
+    sell, the whole batches that make what it is short and the hours they
+    take."""
     keys = (
         "kind",
         "item",
         "unit",
         "needed",
+        "events",
         "available",
         "curing",
         "planned",
@@ -499,7 +516,7 @@ async def make_next(call: EndpointCall) -> dict[str, Any]:
             columns["kind"].append("base" if suggestion.base else "product")
             columns["item"].append(name)
             columns["unit"].append(await unit_name(db, suggestion.item_id))
-            for key in ("needed", "available", "curing", "planned", "short"):
+            for key in ("needed", "events", "available", "curing", "planned", "short"):
                 columns[key].append(_amount(getattr(suggestion, key)))
             columns["batches"].append(suggestion.batches)
             columns["hours"].append(_hours(suggestion.minutes))

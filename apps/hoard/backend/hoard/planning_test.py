@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -17,6 +17,7 @@ from hoard.records import (
     AdjustmentKind,
     Channel,
     DefaultHoldReason,
+    ItemStatus,
     Listing,
     Location,
     MatchedBy,
@@ -29,7 +30,9 @@ from hoard.records import (
     Recipe,
     RecipeLine,
     RunStatus,
+    SellingEvent,
     Store,
+    StoreLocation,
     StoreProductCopy,
     Unit,
 )
@@ -145,6 +148,7 @@ async def test_what_to_make_next_counts_sales_stock_curing_runs_and_bases_inside
         "item": ["Lavender soap", "Lye solution", "Soap base"],
         "unit": [None, "g", "g"],
         "needed": ["45.000000", "900.000000", "3000.000000"],
+        "events": ["0.000000", "0.000000", "0.000000"],
         "available": ["5.000000", "0.000000", "500.000000"],
         "curing": ["10.000000", "0.000000", "0.000000"],
         "planned": ["10.000000", "0.000000", "0.000000"],
@@ -241,6 +245,85 @@ async def test_what_sold_in_person_or_wholesale_is_not_a_rate_to_plan_from(
 
     # 28 sold online over 28 days, over the 14 days ahead.
     assert (made["needed"], made["batches"]) == (["14.000000"], [2])
+
+
+async def test_coming_events_add_what_they_are_expected_to_sell_by_each_products_share(
+    client, initiative_stand_in, community_ref, db: WriteSession, sell
+):
+    store = Store(organization_id=db.organization_id, channel=Channel.SHOPIFY, connected=True)
+    db.add(store)
+    await db.flush()
+    booth, shop = (
+        StoreLocation(organization_id=db.organization_id, store_id=store.id, external_id=place)
+        for place in ("booth", "shop")
+    )
+    db.add_all([booth, shop])
+    await db.flush()
+    _, brew = await add_product(db, Product(name="Cold brew"))
+    _, cake = await add_product(db, Product(name="Tea cake"))
+    retired, old = await add_product(db, Product(name="Old blend"))
+    for variation in (brew, cake):
+        await _recipe(db, batch="10", variation_id=variation.id)
+    retired.status = ItemStatus.ARCHIVED
+
+    def event(title: str, start: int, days: int = 2, **fields: Any) -> SellingEvent:
+        starts = datetime.combine(_days(start), time(9), UTC)
+        return SellingEvent(
+            organization_id=db.organization_id,
+            event_id=start,
+            title=title,
+            starts_at=starts,
+            ends_at=starts + timedelta(days - 1, hours=9),
+            **fields,
+        )
+
+    # Last year's: 1,000 people at one table over two days, rung up at the booth.
+    last = event("Fall Con 2025", -30, attendance_low=1000, attendance_high=1000, tables=1)
+    last.store_location_id = booth.id
+    db.add_all(
+        [
+            last,
+            # Twice as many tables and up to 1,500 people, its stock ready 3 days before.
+            event(
+                "Fall Con 2026",
+                10,
+                attendance_low=1000,
+                attendance_high=1500,
+                tables=2,
+                prep_days=3,
+                store_location_id=booth.id,
+            ),
+            # Cancelled, and one far enough ahead to be made for later.
+            event("Fall Con 2026", 5, tables=2, cancelled_at=datetime.now(UTC)),
+            event("Spring Con 2027", 60, tables=2),
+        ]
+    )
+
+    async def rung_up(place: StoreLocation, day: int, *lines: tuple[int, str]) -> None:
+        await sell(
+            *((item_id, quantity, "4") for item_id, quantity in lines),
+            status=OrderStatus.SHIPPED,
+            ordered_on=_days(day),
+            store_id=store.id,
+            external_id=f"order-{place.external_id}-{day}",
+            in_person=True,
+            retail_location=place.external_id,
+        )
+
+    # 100 sold at the booth on its days, half of them a blend no longer made.
+    await rung_up(booth, -30, (brew.id, "40"))
+    await rung_up(booth, -29, (cake.id, "10"), (old.id, "50"))
+    # The booth the day after, and the shop on its days, are not the event's.
+    await rung_up(booth, -28, (brew.id, "500"))
+    await rung_up(shop, -30, (cake.id, "500"))
+    await db.commit()
+
+    made = await _read(client, initiative_stand_in, community_ref, plugin_manifest.MAKE_NEXT)
+
+    # 100 × 1,500 / 1,000 people × 2 / 1 tables: 300, of which brew sells 40 in 50.
+    assert made["item"] == ["Cold brew", "Tea cake"]
+    assert made["events"] == made["needed"] == ["240.000000", "60.000000"]
+    assert made["batches"] == [24, 6]
 
 
 async def test_nothing_to_make_is_not_listed(

@@ -6,6 +6,10 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **What to make next plans for your coming selling events.** Each event is expected to sell what its past editions did, the ones with its name once the year is left out, scaled by how its attendance, tables and days compare with theirs, the latest counting most. An event with no past editions takes what all your past events sold per person, table and day. It is planned for the top of its expected attendance. Its units are split among your products by what each sold at past events, so a product you no longer make leaves its share to the others. An event counts once its stock is due, its days to prepare before it starts, before a run started today would be ready, and a cancelled event doesn't count. An event's sales are what was rung up in person at its store location on its days. **For events** shows how much of what's needed is for them.
+
 ## [0.9.0] - 2026-12-07
 
 ### Added
