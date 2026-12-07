@@ -35,9 +35,11 @@ export function HoardPage({
       )}
     >
       <h1 className="sr-only">{title}</h1>
+      {/* Above what the page holds, whose tables keep their headers at z-10,
+          so the search field's suggestions open over them. */}
       <div
         className={cn(
-          "flex flex-col gap-4",
+          "relative z-30 flex flex-col gap-4",
           nav && "canvas-md:sticky canvas-md:top-6 canvas-md:w-52 canvas-md:shrink-0"
         )}
       >
