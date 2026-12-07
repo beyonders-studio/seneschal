@@ -12,7 +12,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.routing import APIRoute
 
-from hoard import backups, plugin_manifest, push, store_fields, store_sync, sync, tracking
+from hoard import (
+    backups,
+    calendar_changes,
+    plugin_manifest,
+    push,
+    store_fields,
+    store_sync,
+    sync,
+    tracking,
+)
 from hoard.api import emails, export
 from hoard.api import router as api_router
 from hoard.channels import hooks as store_hooks
@@ -221,6 +230,8 @@ def create_app(settings: Settings | None = None, plugin: Plugin | None = None) -
             public=plugin_manifest.PUBLIC_ENDPOINTS,
         )
     )
+    # Initiative's deliveries of the calendar changes Hoard subscribes to.
+    app.include_router(calendar_changes.router)
 
     # An assistant signed in as a person reaches Hoard's MCP server, where
     # people may sign in at Hoard's own address.

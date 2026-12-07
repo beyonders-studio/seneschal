@@ -13,7 +13,8 @@ oldest first: its values in the columns' order, with exact decimals, dates and
 moments as text and bytes as base64. Every column is there but
 ``organization_id``. What Hoard works out again, or keeps only while it works,
 is left out (:data:`LEFT_OUT`): stock levels, which the database keeps from
-adjustments, the search index, jobs, outboxes and sign-ins.
+adjustments, the search index, jobs, outboxes, sign-ins and the subscription
+kept in Initiative, which the restored organization's next reconcile makes.
 
 **Its scope.** The community's part holds every row. An initiative's holds:
 
@@ -248,6 +249,7 @@ LEFT_OUT = frozenset(
         "store_nudges",
         "handoff_redemptions",
         "sign_ins",
+        "initiative_subscriptions",
     }
 )
 

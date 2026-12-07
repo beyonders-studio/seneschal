@@ -50,7 +50,8 @@
   safety data sheet, with its revision date.
 * **Task links**: the Initiative task that tracks a run or a purchase.
 * **Selling events**: the Initiative calendar events the organization sells
-  at, and what it expects of each.
+  at, and what it expects of each; and the **subscription** to those events'
+  changes that Hoard keeps in Initiative.
 * **The event outbox**: events recorded with the change that caused them,
   waiting to be sent to Initiative.
 * **Stocktakes**: counts of materials or products at a location, whose
@@ -1891,6 +1892,27 @@ class SellingEvent(OrganizationRow, Stamped, table=True):
     #: When Hoard found Initiative no longer has it, as deleting an event
     #: cancels it; None while it has.
     cancelled_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+
+
+class InitiativeSubscription(OrganizationRow, table=True):
+    """The webhook subscription Hoard keeps in its community's Initiative, to
+    hear its calendar events change at once (``hoard.calendar_changes``)."""
+
+    __tablename__ = "initiative_subscriptions"
+    __table_args__ = (
+        UniqueConstraint("organization_id", name="uq_initiative_subscriptions_organization"),
+    )
+
+    id: int = identity()
+    #: Initiative's id for it, which counts in each community apart.
+    subscription_id: int = Field(sa_type=BigInteger)
+    #: The secret its deliveries are signed with, sealed.
+    secret: str
+    #: Where Initiative delivers it.
+    target_url: str
+    #: The install that registered it: a reinstall is a new install, which
+    #: registers its own.
+    plugin_install_id: int = Field(sa_type=BigInteger)
 
 
 class OutboxEvent(OrganizationRow, table=True):

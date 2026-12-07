@@ -114,6 +114,11 @@ pages the image serves.
 - **The plug-in platform's routes** sit outside `/api/v1`, at the paths the
   protocol fixes: `POST /v1/endpoints` and `POST /v1/hooks/{name}`, each
   carrying an Initiative-signed context or lifecycle token.
+- **Initiative's changes** reach an app at `POST /v1/deliveries`, from the
+  webhook subscription it keeps for each organization at its `app_origin`
+  (Hoard's `hoard/calendar_changes.py`). The plug-in SDK's `read_delivery`
+  checks each against the secret kept for the subscription it names before
+  anything acts on it.
 - **Backups:** Initiative asks an app for its own part of a community's
   backup, and hands the part back to restore, through the `backup` and
   `restore` hooks (`seneschal_core.parts`). Hoard's part is its organization's
