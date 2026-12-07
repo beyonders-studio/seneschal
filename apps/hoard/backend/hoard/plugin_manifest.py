@@ -53,10 +53,20 @@ NAME = "Hoard"
 PROTOCOL_VERSION = 1
 
 #: What the install's tokens may act with. ``projects:read``: Hoard's values on
-#: the tasks that track its records; ``contacts:read`` and ``contacts:write``:
-#: suppliers and customers among the community's contacts; ``files:read``: the
-#: documents its records link to; ``members:read``: names to show.
-SCOPES = sorted(["contacts:read", "contacts:write", "files:read", "members:read", "projects:read"])
+#: the tasks that track its records; ``calendars:read``: the events it sells at,
+#: and its values on them; ``contacts:read`` and ``contacts:write``: suppliers
+#: and customers among the community's contacts; ``files:read``: the documents
+#: its records link to; ``members:read``: names to show.
+SCOPES = sorted(
+    [
+        "calendars:read",
+        "contacts:read",
+        "contacts:write",
+        "files:read",
+        "members:read",
+        "projects:read",
+    ]
+)
 
 #: The permission to see what goods cost and what they sell for, held by an
 #: initiative's roles. Members start without it.
@@ -121,6 +131,11 @@ RECEIVE_PURCHASE = f"plugin.{PUBLIC_ID}.receive-purchase"
 #: Whether the Shopify store has synced, and since when: the summary
 #: Initiative draws under its connection.
 SHOPIFY_SYNC = f"plugin.{PUBLIC_ID}.shopify-sync"
+#: The store locations an event's sales may be rung up at.
+SELLING_PLACES = f"plugin.{PUBLIC_ID}.selling-places"
+#: What the action's calendar event, one the organization sells at, is
+#: expected to be.
+SELLING_DETAILS = f"plugin.{PUBLIC_ID}.selling-details"
 
 
 def event_id(name: events.EventName) -> str:
@@ -467,6 +482,50 @@ ENDPOINTS: list[dict[str, Any]] = [
             ("synced_at", "datetime", "Synced since"),
         ),
     },
+    {
+        "id": SELLING_PLACES,
+        "direction": "read",
+        "label": {"en": "Where sales are rung up"},
+        "description": {"en": "The store locations an event's sales may be rung up at"},
+        "actors": ["installation"],
+        "permission": "use",
+        "returns": _returns(
+            ("place", "string", "Store location"), ("place_name", "string", "Name"), list_=True
+        ),
+    },
+    {
+        "id": SELLING_DETAILS,
+        "direction": "write",
+        "label": {"en": "Selling details"},
+        "description": {
+            "en": "What an event you sell at is expected to be, and where its sales are rung up"
+        },
+        "actors": ["installation"],
+        "permission": "use",
+        "params": [
+            {"key": "attendance_low", "type": "int", "label": {"en": "Expected attendance, from"}},
+            {"key": "attendance_high", "type": "int", "label": {"en": "Expected attendance, to"}},
+            {"key": "tables", "type": "int", "label": {"en": "Tables"}},
+            {
+                "key": "sells_at",
+                "type": "string",
+                "label": {"en": "Sales rung up at"},
+                "options_from": {
+                    "endpoint": SELLING_PLACES,
+                    "key": "place",
+                    "label_key": "place_name",
+                },
+            },
+            {"key": "prep_days", "type": "int", "label": {"en": "Days to prepare"}},
+        ],
+        "returns": _returns(
+            ("event_id", "int", "Event"),
+            ("attendance_low", "int", "Expected attendance, from"),
+            ("attendance_high", "int", "Expected attendance, to"),
+            ("tables", "int", "Tables"),
+            ("prep_days", "int", "Days to prepare"),
+        ),
+    },
     *(
         {
             "id": event_id(name),
@@ -506,8 +565,13 @@ def _options(*options: tuple[str, str]) -> list[dict[str, Any]]:
     return [{"value": value, "label": {"en": label}} for value, label in options]
 
 
+def _event_field(key: str, kind: str, name: str) -> dict[str, Any]:
+    return _field(key, kind, name, on=["calendar_event"])
+
+
 #: The values Hoard keeps on a task that tracks one of its records, which
-#: ``hoard.tracking`` writes after each event about the record.
+#: ``hoard.tracking`` writes after each event about the record, and on a
+#: calendar event it sells at, which ``hoard.selling_events`` writes.
 FIELDS: list[dict[str, Any]] = [
     _field("record", "text", "Hoard record"),
     _field(
@@ -537,11 +601,17 @@ FIELDS: list[dict[str, Any]] = [
     _field("deadline", "date", "Deadline"),
     _field("ordered", "date", "Ordered on"),
     _field("received", "scale", "Lines received"),
+    _event_field("attendance_low", "number", "Expected attendance, from"),
+    _event_field("attendance_high", "number", "Expected attendance, to"),
+    _event_field("tables", "number", "Tables"),
+    _event_field("sells_at", "text", "Sales rung up at"),
+    _event_field("prep_days", "number", "Days to prepare"),
 ]
 
 #: The writes a reader runs from a task: an action each, by id.
 COMPLETE_RUN_ACTION = "complete-run"
 RECEIVE_PURCHASE_ACTION = "receive-purchase"
+SELLING_DETAILS_ACTION = "selling-details"
 
 ACTIONS: list[dict[str, Any]] = [
     {
@@ -560,6 +630,14 @@ ACTIONS: list[dict[str, Any]] = [
         "confirm": {"en": "Receive every line of this purchase?"},
         "menu": True,
     },
+    {
+        "id": SELLING_DETAILS_ACTION,
+        "name": {"en": "Selling details"},
+        "endpoint": SELLING_DETAILS,
+        "params": ["attendance_low", "attendance_high", "tables", "sells_at", "prep_days"],
+        "on": ["calendar_event"],
+        "menu": True,
+    },
 ]
 
 
@@ -574,7 +652,8 @@ def _section(title: str, fields: list[str], action: str) -> dict[str, Any]:
     }
 
 
-#: Hoard's section on a task, for a run and for a purchase.
+#: Hoard's section on a task, for a run and for a purchase, and on a calendar
+#: event it sells at.
 PARTS: list[dict[str, Any]] = [
     {
         "id": "run",
@@ -604,6 +683,19 @@ PARTS: list[dict[str, Any]] = [
         "on": ["task"],
         "tree": _section(
             "Purchase", ["record", "status", "ordered", "received"], RECEIVE_PURCHASE_ACTION
+        ),
+    },
+    {
+        "id": "selling-event",
+        "name": {"en": "Selling event"},
+        "description": {
+            "en": "What Hoard expects of an event you sell at, and a button to change it"
+        },
+        "on": ["calendar_event"],
+        "tree": _section(
+            "Selling event",
+            ["attendance_low", "attendance_high", "tables", "sells_at", "prep_days"],
+            SELLING_DETAILS_ACTION,
         ),
     },
 ]

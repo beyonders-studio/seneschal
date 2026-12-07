@@ -8,6 +8,7 @@ All notable changes to Hoard are recorded here. The format follows
 
 ### Added
 
+- **Mark the events you sell at.** On an Initiative calendar event, such as a convention or a market, choose **Selling details** and say how many people are expected (a range), how many tables you have, which store location its sales are rung up at, and how many days before it you need stock ready. Hoard keeps them with the event's dates and shows them in a **Selling event** section you can add to the event's view. Leave a detail blank to keep what's there. Hoard now asks to read your community's calendars.
 - **Materials to order says how many to buy** in each material's purchase unit, rounded up to whole ones: 5 bags, not 2,270 g.
 - **What to make next leaves out a product your store holds as draft or unlisted**, so a retiring product sells what's left without more being planned. Every variation of a product the store sells is planned.
 - **Forward a supplier's email to Hoard** and it files the email with its purchase: the one whose code it names, or the one open purchase from the supplier who sent it. The purchase's page lists its emails and their attachments to download. Emails Hoard can't place wait above **Purchases** for you to pick theirs. Hoard's email address is in its plug-in settings in Initiative, once your community has email. Only people who see costs read them.
