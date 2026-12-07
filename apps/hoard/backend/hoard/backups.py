@@ -25,6 +25,7 @@ adjustments, the search index, jobs, outboxes and sign-ins.
   and every row belonging to one of them (:attr:`Kept.owners`): their lines,
   scheduled deliveries and routes, shipments and returns, the adjustments
   they made, their holds, task links, documents, emails and property values;
+* the selling events on the initiative's calendars;
 * the lots those rows name, and the rows belonging to those lots.
 
 Nothing made from another initiative is held, nor what the organization did
@@ -111,6 +112,7 @@ MEMBER = "member"
 CONTACT = "contact"
 FILE = "file"
 TASK = "task"
+CALENDAR_EVENT = "calendar_event"
 
 #: The columns every record names who made it and last changed it in.
 STAMPS = ("created_by", "updated_by")
@@ -210,6 +212,9 @@ KEPT: dict[str, Kept] = {
     "use_lines": Kept(owners=("use_id", "use_kit_id")),
     "holds": Kept(owners=("run_id", "order_id")),
     "task_links": Kept(owners=("run_id", "purchase_id"), initiative_ids={"task_id": TASK}),
+    "selling_events": Kept(
+        initiative_ids={"event_id": CALENDAR_EVENT, "initiative_id": INITIATIVE}
+    ),
     "document_links": Kept(
         owners=("lot_id", "product_id", "material_id", "base_id", "run_id"),
         initiative_ids={"file_id": FILE},

@@ -10,7 +10,8 @@ who sees costs. Another plug-in calls only ``link-task``, which is public.
 
 The reports are ``hoard.reports``'s, the holds ready to check
 ``hoard.holds``'s, the production planning reads ``hoard.planning``'s, and the
-tracking writes ``hoard.tracking``'s. The Shopify store's sync is the
+tracking writes ``hoard.tracking``'s, the selling events'
+``hoard.selling_events``'s. The Shopify store's sync is the
 summary Initiative draws under its connection.
 
 A read of something the organization turned off (``hoard.api.deps.Feature``)
@@ -25,7 +26,16 @@ from typing import Any
 
 from sqlmodel import select
 
-from hoard import holds, planning, plugin_manifest, reports, sds, store_sync, tracking
+from hoard import (
+    holds,
+    planning,
+    plugin_manifest,
+    reports,
+    sds,
+    selling_events,
+    store_sync,
+    tracking,
+)
 from hoard.api.deps import Feature, is_on
 from hoard.records import Channel, ItemStatus, Store
 from seneschal_core.platform import EndpointCall, EndpointHandler, organization_session
@@ -149,4 +159,6 @@ ENDPOINTS: dict[str, EndpointHandler] = {
     plugin_manifest.COMPLETE_RUN: tracking.complete_run,
     plugin_manifest.RECEIVE_PURCHASE: tracking.receive_purchase,
     plugin_manifest.SHOPIFY_SYNC: _shopify_sync,
+    plugin_manifest.SELLING_PLACES: selling_events.selling_places,
+    plugin_manifest.SELLING_DETAILS: selling_events.selling_details,
 }

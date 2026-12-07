@@ -80,7 +80,7 @@ def test_every_column_holding_initiatives_ids_says_what_it_names():
     for table in TABLES:
         for column in table.columns:
             name = column.name
-            holds = name in ("initiative_id", "file_id", "task_id") or name.endswith(
+            holds = name in ("initiative_id", "file_id", "task_id", "event_id") or name.endswith(
                 ("contact_id", "_ref")
             )
             assert holds == (name in KEPT[table.name].initiative_ids), (table.name, name)

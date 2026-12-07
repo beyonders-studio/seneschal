@@ -49,6 +49,8 @@
   material, a base or a run, and what it is to its record: a material's
   safety data sheet, with its revision date.
 * **Task links**: the Initiative task that tracks a run or a purchase.
+* **Selling events**: the Initiative calendar events the organization sells
+  at, and what it expects of each.
 * **The event outbox**: events recorded with the change that caused them,
   waiting to be sent to Initiative.
 * **Stocktakes**: counts of materials or products at a location, whose
@@ -1849,6 +1851,42 @@ class TaskLink(OrganizationRow, Stamped, table=True):
     task_id: int = Field(sa_type=BigInteger)
     run_id: int | None = Field(default=None, sa_type=BigInteger)
     purchase_id: int | None = Field(default=None, sa_type=BigInteger)
+
+
+class SellingEvent(OrganizationRow, Stamped, table=True):
+    """An Initiative calendar event the organization sells at, such as a
+    convention or a market: its title and when it runs, as Initiative last
+    answered them, and what someone expects of it (``hoard.selling_events``)."""
+
+    __tablename__ = "selling_events"
+    __table_args__ = (
+        # Cleared when the store no longer has the location.
+        reference("selling_events", "store_location_id", "store_locations"),
+        UniqueConstraint("organization_id", "event_id", name="uq_selling_events_event"),
+        CheckConstraint(
+            "attendance_low >= 0 AND attendance_high >= 0 AND attendance_high >= attendance_low"
+            " AND tables >= 0 AND prep_days >= 0",
+            name="ck_selling_events_counts",
+        ),
+    )
+
+    id: int = identity()
+    #: The event's Initiative id.
+    event_id: int = Field(sa_type=BigInteger)
+    #: The initiative its calendar is in; None for a community's calendar.
+    initiative_id: int | None = Field(default=None, sa_type=BigInteger)
+    title: str
+    starts_at: datetime = Field(sa_type=DateTime(timezone=True))
+    ends_at: datetime = Field(sa_type=DateTime(timezone=True))
+    #: How many people are expected, as a range.
+    attendance_low: int | None = None
+    attendance_high: int | None = None
+    #: How many tables or booths the organization sells from.
+    tables: int | None = None
+    #: The store location its sales are rung up at.
+    store_location_id: int | None = Field(default=None, sa_type=BigInteger)
+    #: How many days before it starts its stock must be ready.
+    prep_days: int | None = None
 
 
 class OutboxEvent(OrganizationRow, table=True):
