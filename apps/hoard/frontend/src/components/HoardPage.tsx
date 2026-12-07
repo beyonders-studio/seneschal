@@ -28,16 +28,20 @@ export function HoardPage({
   const { t } = useTranslation();
   const { read_only } = useSession();
   return (
+    // Room at the foot of the page, so what it ends with scrolls clear of the
+    // buttons Initiative floats over the frame's bottom corner.
     <div
       className={cn(
-        "flex min-h-full flex-col gap-4 p-4 sm:p-6",
+        "flex min-h-full flex-col gap-4 p-4 pb-24 sm:p-6 sm:pb-24",
         nav && "canvas-md:flex-row canvas-md:items-start canvas-md:gap-8"
       )}
     >
       <h1 className="sr-only">{title}</h1>
+      {/* Above what the page holds, whose tables keep their headers at z-10,
+          so the search field's suggestions open over them. */}
       <div
         className={cn(
-          "flex flex-col gap-4",
+          "relative z-30 flex flex-col gap-4",
           nav && "canvas-md:sticky canvas-md:top-6 canvas-md:w-52 canvas-md:shrink-0"
         )}
       >
