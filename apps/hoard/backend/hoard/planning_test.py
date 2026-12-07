@@ -30,6 +30,8 @@ from hoard.records import (
     RecipeLine,
     RunStatus,
     Store,
+    StoreProductCopy,
+    Unit,
 )
 from hoard.reports_test import _read
 from hoard.stock import add_product, adjust
@@ -172,6 +174,54 @@ async def test_a_year_of_history_scales_the_rate_by_last_years_same_weeks(
     assert (made["needed"], made["batches"]) == (["28.000000"], [3])
 
 
+async def test_what_a_store_holds_as_draft_or_unlisted_is_made_no_more(
+    client, initiative_stand_in, community_ref, db: WriteSession, sell
+):
+    store = Store(organization_id=db.organization_id, channel=Channel.SHOPIFY, connected=True)
+    db.add(store)
+    await db.flush()
+    # Each tea's store product, and its status there; the last two the store
+    # still sells, or Hoard hasn't read yet.
+    for name, status in (
+        ("Draft tea", "draft"),
+        ("Unlisted tea", "unlisted"),
+        ("Active tea", "active"),
+        ("Unread tea", None),
+    ):
+        _, variation = await add_product(db, Product(name=name))
+        await _recipe(db, batch="10", variation_id=variation.id)
+        await sell((variation.id, "28", "4"), status=OrderStatus.SHIPPED, ordered_on=_days(-5))
+        db.add(
+            Listing(
+                organization_id=db.organization_id,
+                store_id=store.id,
+                product_id=name,
+                variant_id=name,
+                item_id=variation.id,
+                matched_by=MatchedBy.HAND,
+            )
+        )
+        if status is not None:
+            db.add(
+                StoreProductCopy(
+                    organization_id=db.organization_id,
+                    store_id=store.id,
+                    product_id=name,
+                    title=name,
+                    status=status,
+                )
+            )
+    # A tea no store lists is made as its sales say.
+    _, own = await add_product(db, Product(name="Own tea"))
+    await _recipe(db, batch="10", variation_id=own.id)
+    await sell((own.id, "28", "4"), status=OrderStatus.SHIPPED, ordered_on=_days(-5))
+    await db.commit()
+
+    made = await _read(client, initiative_stand_in, community_ref, plugin_manifest.MAKE_NEXT)
+
+    assert made["item"] == ["Active tea", "Own tea", "Unread tea"]
+
+
 async def test_what_sold_in_person_or_wholesale_is_not_a_rate_to_plan_from(
     client, initiative_stand_in, community_ref, db: WriteSession, sell
 ):
@@ -236,7 +286,13 @@ async def test_materials_to_order_expand_runs_through_bases_with_their_suppliers
                 200, json={"id": contact_id, "name": name, "is_organization": True}
             )
         )
-    oil = await material("Olive oil", supplier_contact_id=7)
+    # Olive oil is bought by the 1000 g jug.
+    jug = Unit(organization_id=db.organization_id, name="Jug")
+    db.add(jug)
+    await db.flush()
+    oil = await material(
+        "Olive oil", supplier_contact_id=7, purchase_unit_id=jug.id, purchase_conversion=1000
+    )
     lye = await material("Lye", supplier_contact_id=8)
     wax = await material("Wax", supplier_contact_id=7)
     solution = await base("Lye solution")
@@ -290,6 +346,9 @@ async def test_materials_to_order_expand_runs_through_bases_with_their_suppliers
         "unit": ["g", "g", "g"],
         "supplier": ["Mill & Co", "Lye Supply", "Mill & Co"],
         "short": ["1500.000000", "170.000000", "700.000000"],
+        # 1500 g short is 2 whole jugs.
+        "packs": [2, None, None],
+        "pack_unit": ["Jug", None, None],
         "needed_on": [TODAY.isoformat(), TODAY.isoformat(), _days(20).isoformat()],
         "order_by": [_days(-6).isoformat(), None, _days(14).isoformat()],
     }
