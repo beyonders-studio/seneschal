@@ -19,7 +19,9 @@ wholesale come in bursts, not at a rate.
 * **Suggested runs.** What a variation is short is its expected sales less
   what is available (``hoard.summary``), what is curing (its lots on
   a curing hold) and what its planned and started runs will make, in whole
-  batches of its recipe. A base is short by what the planned, started and
+  batches of its recipe. A variation a store lists only on products it
+  holds as other than active, such as draft or unlisted, is no longer sold
+  there and is not suggested. A base is short by what the planned, started and
   suggested runs take of it, less the same three; bases are worked out from
   the outermost in, so a base inside a base counts the runs of the one
   holding it.
@@ -32,9 +34,10 @@ The reads answer an endpoint call (``hoard.endpoints``):
 
 * :func:`make_next`: the suggested runs.
 * :func:`materials_to_order`: each material the runs take more of than is
-  available and on order, with its supplier, the day it is needed and the
-  day to order it by: that day less the supplier's median days from ordering
-  to receiving over its purchases received in full. A supplier with none has
+  available and on order, with its supplier, the whole purchase units that
+  cover it when it is bought in one, the day it is needed and the day to
+  order it by: that day less the supplier's median days from ordering to
+  receiving over its purchases received in full. A supplier with none has
   no order-by day.
 * :func:`hours_ahead`: the hours of work each of the next
   :data:`HOURS_WEEKS` weeks holds: planned and started runs in the week of
@@ -86,6 +89,8 @@ from hoard.records import (
     PurchaseLine,
     Recipe,
     RunStatus,
+    StoreProductCopy,
+    Unit,
     Variation,
 )
 from hoard.reports import currency, unit_name
@@ -102,6 +107,10 @@ YEAR_DAYS = 364
 HOURS_WEEKS = 4
 #: The weeks sales by week cover, this one included.
 SALES_WEEKS = 12
+
+#: The store's word for a product it sells; any other, such as draft or
+#: unlisted, and it is made no more.
+STORE_SELLING = "active"
 
 #: The runs that will make something: planned, and started.
 OPEN_RUNS = (RunStatus.NOT_STARTED, RunStatus.IN_PROGRESS)
@@ -220,6 +229,32 @@ async def _curing(db: AsyncSession) -> dict[int, Decimal]:
     return defaultdict(Decimal, {item_id: Decimal(held) for item_id, held in rows.all()})
 
 
+async def _resting(db: AsyncSession) -> set[int]:
+    """The variations stores list only on products they hold as other than
+    :data:`STORE_SELLING`. One no store lists, or listed on a product Hoard
+    has not read yet, is not among them."""
+    rows = await db.exec(
+        select(Listing.item_id, StoreProductCopy.status)
+        .join(
+            StoreProductCopy,
+            and_(
+                col(StoreProductCopy.store_id) == Listing.store_id,
+                col(StoreProductCopy.product_id) == Listing.product_id,
+            ),
+            isouter=True,
+        )
+        .where(col(Listing.item_id).is_not(None))
+    )
+    listed: set[int] = set()
+    selling: set[int] = set()
+    for item_id, store_status in rows.all():
+        if item_id is not None:
+            listed.add(item_id)
+            if store_status in (None, STORE_SELLING):
+                selling.add(item_id)
+    return listed - selling
+
+
 async def plan(db: AsyncSession, today: date) -> Plan:
     """What to make next, and the runs that will take something: see the
     module's docstring."""
@@ -310,10 +345,11 @@ async def plan(db: AsyncSession, today: date) -> Plan:
             .where(Product.status == ItemStatus.ACTIVE, col(Product.bundle).is_(False))
         )
     ).all()
+    resting = await _resting(db)
     sales = await _sales(db, today - timedelta(YEAR_DAYS + RATE_DAYS), online=True)
     seasonal = await _seasonal(db, today)
     for variation_id, cure_days in variations:
-        if variation_id in made_by:
+        if variation_id in made_by and variation_id not in resting:
             horizon = HORIZON_DAYS + (cure_days or 0)
             needed = expected(sales.get(variation_id, {}), today, horizon, seasonal)
             await suggest(variation_id, needed, today, base=False)
@@ -351,6 +387,10 @@ class MaterialShort:
     needed_on: date
     #: The day to order it by; none when its supplier has received nothing yet.
     order_by: date | None
+    #: The whole purchase units that cover what is short, and that unit; none
+    #: for a material bought in the unit it is counted in.
+    packs: int | None = None
+    pack_unit_id: int | None = None
 
 
 async def lead_days(db: AsyncSession) -> dict[int, int]:
@@ -404,10 +444,20 @@ async def materials_short(db: AsyncSession, runs: Iterable[Run]) -> list[Materia
         on = needed_on[material.id]
         days = lead.get(material.supplier_contact_id or 0)
         order_by = None if days is None else on - timedelta(days)
+        bought_in = material.purchase_unit_id
+        packs = None if bought_in is None else math.ceil(short / material.purchase_conversion)
         found.append(
             (
                 material.name,
-                MaterialShort(material.id, material.supplier_contact_id, short, on, order_by),
+                MaterialShort(
+                    material.id,
+                    material.supplier_contact_id,
+                    short,
+                    on,
+                    order_by,
+                    packs,
+                    bought_in,
+                ),
             )
         )
     found.sort(key=lambda each: (each[1].order_by or each[1].needed_on, each[0].casefold()))
@@ -461,7 +511,7 @@ async def materials_to_order(call: EndpointCall) -> dict[str, Any]:
     suggested runs take more of than is available and on order, the soonest
     to order first. A supplier is named as the community's contacts name it,
     when Initiative answers."""
-    keys = ("material", "unit", "supplier", "short", "needed_on", "order_by")
+    keys = ("material", "unit", "supplier", "short", "packs", "pack_unit", "needed_on", "order_by")
     columns: dict[str, list[Any]] = {key: [] for key in keys}
     async with organization_session(call) as db:
         shortfalls = await materials_short(db, (await plan(db, date.today())).runs)
@@ -476,6 +526,13 @@ async def materials_to_order(call: EndpointCall) -> dict[str, Any]:
             columns["unit"].append(await unit_name(db, shortfall.material_id))
             columns["supplier"].append(party.name if party else None)
             columns["short"].append(_amount(shortfall.short))
+            pack = (
+                None
+                if shortfall.pack_unit_id is None
+                else await db.get(Unit, shortfall.pack_unit_id)
+            )
+            columns["packs"].append(shortfall.packs)
+            columns["pack_unit"].append(pack.name if pack else None)
             columns["needed_on"].append(shortfall.needed_on.isoformat())
             columns["order_by"].append(shortfall.order_by and shortfall.order_by.isoformat())
     return columns
