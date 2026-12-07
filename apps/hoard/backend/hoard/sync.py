@@ -50,7 +50,9 @@ reconcile (``hoard.reservations``). A draft completed into an order ends its
 reservation as the order is copied in, whichever Hoard hears of first.
 
 A store's order is **wholesale** once the store says a company bought it
-(its B2B), and Hoard keeps nothing else about the buyer.
+(its B2B), and Hoard keeps nothing else about the buyer. One is **in
+person** when the store says it was rung up at its point of sale, with the
+store's id for the location it was rung up at.
 
 A nudge refetches its order from the store. An order the store no longer
 returns, one older than the window it keeps, is copied from the webhook's own
@@ -876,6 +878,7 @@ async def _copy(db: WriteSession, items: _Items, found: StoreOrder) -> Order:
     )
     order.store_updated_at = found.updated_at or order.store_updated_at
     order.wholesale = order.wholesale or found.company
+    order.in_person, order.retail_location = found.in_person, found.retail_location
     order.prepaid_delivery = found.prepaid_delivery
     await db.flush()
     lines_changed = await _copy_lines(db, items, order, found)

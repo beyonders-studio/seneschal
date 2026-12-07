@@ -4,11 +4,13 @@ it takes, what making costs, what is about to expire, and what sold by week.
 Everything here reads Hoard's own records: recipes, runs, lots, purchases and
 costs. Orders are read only for demand: what a line sells now
 (``hoard.orders.SELLING``), so a refund is not counted, on every order but a
-cancelled one, with a bundle counted as the parts it sells.
+cancelled one, with a bundle counted as the parts it sells. Expected sales
+count only what sold online: what sold in person, as at an event, and
+wholesale come in bursts, not at a rate.
 
 :func:`plan` is the computation the first three reads share:
 
-* **Expected sales.** Each variation's daily sales over the
+* **Expected sales.** Each variation's daily sales online over the
   :data:`RATE_DAYS` days before today, times the days until a run started
   today is ready to sell: :data:`HORIZON_DAYS` plus its product's cure days.
   Once Hoard holds a year of orders, and the :data:`RATE_DAYS` days before
@@ -151,9 +153,12 @@ class Plan:
     runs: list[Run]
 
 
-async def _sales(db: AsyncSession, since: date) -> dict[int, dict[date, Decimal]]:
+async def _sales(
+    db: AsyncSession, since: date, *, online: bool = False
+) -> dict[int, dict[date, Decimal]]:
     """What each item sold on each day since ``since``: what each line sells
-    now, on every order but a cancelled one, a bundle counted as its parts."""
+    now, on every order but a cancelled one, a bundle counted as its parts;
+    when ``online``, only on orders sold neither in person nor wholesale."""
     rows = await db.exec(
         select(col(OrderLine.item_id), col(Order.ordered_on), func.sum(orders.SELLING))
         .join(Order, col(Order.id) == OrderLine.order_id)
@@ -161,6 +166,7 @@ async def _sales(db: AsyncSession, since: date) -> dict[int, dict[date, Decimal]
             Order.status != OrderStatus.CANCELLED,
             col(Order.ordered_on) >= since,
             orders.ships_itself(),
+            *([col(Order.in_person).is_(False), col(Order.wholesale).is_(False)] if online else []),
         )
         .group_by(col(OrderLine.item_id), col(Order.ordered_on))
     )
@@ -304,7 +310,7 @@ async def plan(db: AsyncSession, today: date) -> Plan:
             .where(Product.status == ItemStatus.ACTIVE, col(Product.bundle).is_(False))
         )
     ).all()
-    sales = await _sales(db, today - timedelta(YEAR_DAYS + RATE_DAYS))
+    sales = await _sales(db, today - timedelta(YEAR_DAYS + RATE_DAYS), online=True)
     seasonal = await _seasonal(db, today)
     for variation_id, cure_days in variations:
         if variation_id in made_by:

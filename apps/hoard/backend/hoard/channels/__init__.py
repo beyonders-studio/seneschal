@@ -301,6 +301,10 @@ class StoreOrder:
     customer: str | None = None
     #: Whether the store's buyer is a company, which buys wholesale.
     company: bool = False
+    #: Whether it was sold in person, at the store's point of sale.
+    in_person: bool = False
+    #: The store's id for the location it was rung up at, sold in person.
+    retail_location: str | None = None
     #: Whether it looks like one delivery of a subscription paid for on an
     #: earlier order: its goods came to nothing, and the store marks it a
     #: subscription's. Some subscription apps make one for each delivery of

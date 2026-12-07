@@ -255,6 +255,7 @@ query HoardLevels($location: ID!, $query: String, $after: String) {{
 # Of the customer, only their id; of the buyer, only whether it is a company.
 ORDER_FIELDS = """
 id name processedAt updatedAt cancelledAt fullyPaid displayFulfillmentStatus currencyCode sourceName
+retailLocation { id }
 totalShippingPriceSet { shopMoney { amount } }
 totalTaxSet { shopMoney { amount } }
 totalDiscountsSet { shopMoney { amount } }
