@@ -1,7 +1,8 @@
 // What to make next: each product and base to make, from Hoard's `make-next`
 // endpoint, as a table: what is needed of it, what there is, and the whole
 // batches of its recipe that make up the rest, with the hours they take.
-// What of what is needed is for the coming selling events shows once any is.
+// What of what is needed is for the coming selling events, which events and
+// when they need it, shows once any is.
 // Initiative runs this in its widget sandbox, which calls `render` and draws
 // the scene it returns.
 // While the organization has making things turned off, it says so.
@@ -13,6 +14,8 @@ var WORDS = {
     item: "What to make",
     needed: "Needed",
     events: "For events",
+    for: "For",
+    readyOn: "Ready by",
     available: "Available",
     curing: "Curing",
     planned: "In planned runs",
@@ -36,7 +39,13 @@ function render(data, _config, context) {
     { key: "item", label: words.item },
     { key: "needed", label: words.needed, align: "end", format: "plain" },
   ];
-  if (events) columns.push({ key: "events", label: words.events, align: "end", format: "plain" });
+  if (events) {
+    columns.push(
+      { key: "events", label: words.events, align: "end", format: "plain" },
+      { key: "for", label: words.for },
+      { key: "ready_on", label: words.readyOn }
+    );
+  }
   columns.push(
     { key: "available", label: words.available, align: "end", format: "plain" },
     { key: "curing", label: words.curing, align: "end", format: "plain" },
@@ -58,6 +67,8 @@ function render(data, _config, context) {
           item: details.length ? row.item + " (" + details.join(", ") + ")" : row.item,
           needed: Number(row.needed),
           events: Number(row.events),
+          for: row.for || "",
+          ready_on: row.ready_on || "",
           available: available < 0 ? { value: available, tone: "negative" } : available,
           curing: Number(row.curing),
           planned: Number(row.planned),
