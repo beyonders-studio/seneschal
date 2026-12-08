@@ -4,7 +4,9 @@ Opening a run fills its lines from its item's recipe (``hoard.runs``), over
 the batches planned or the batches that use an amount of one of its lines; a
 draft is planned the same way without saving it (``POST /runs/preview``),
 each line beside what is usable at the run's location. A line records the lot
-it consumes, or one is assumed when the run is completed.
+it consumes, or one is assumed when the run is completed. Until then its
+lines can be changed: an amount, a line the recipe does not hold added or one
+taken off, and part of a line split off to draw on another lot.
 Completing a run moves stock and costs it; reopening takes that back. A run
 keeps the initiative it was opened from.
 
@@ -30,7 +32,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import func
 from sqlmodel import col, exists, or_, select
 
-from hoard import runs, summary, trace, units
+from hoard import recipes, runs, summary, trace, units
 from hoard.api.adjustments import (
     NOT_FOUND,
     NOTES,
@@ -42,12 +44,14 @@ from hoard.api.adjustments import (
     location_or_main,
 )
 from hoard.api.deps import HoardError, SeesCostsDep
+from hoard.api.settings import require_references
 from hoard.api.shapes import Page, PageDep
 from hoard.events import item_name
 from hoard.records import (
     PLACES,
     Adjustment,
     Base,
+    CategoryKind,
     Image,
     Item,
     Location,
@@ -483,6 +487,9 @@ def _refused(refused: runs.RunRefused) -> Exception:
         runs.RunError.RUN_NO_RECIPE,
         runs.RunError.RUN_LOT_MISMATCH,
         runs.RunError.RUN_NOT_IN_RECIPE,
+        runs.RunError.RUN_LINE_OUTPUT,
+        runs.RunError.RUN_SPLIT_TOO_MUCH,
+        recipes.RecipeError.RECIPE_LINE_KIND,
         *units.UnitError,
     }
     code = status.HTTP_422_UNPROCESSABLE_CONTENT if refused.code in codes else 409
@@ -807,7 +814,7 @@ async def update_run(
 
 
 async def _changed(
-    db: WriteSession, run: ProductionRun, change: Awaitable[None], sees_costs: bool
+    db: WriteSession, run: ProductionRun, change: Awaitable[object], sees_costs: bool
 ) -> RunRead:
     """Commit a change :mod:`hoard.runs` made, or answer why it refused."""
     try:
@@ -904,6 +911,111 @@ async def delete_production_run(db: WriteSessionDep, run_id: int) -> None:
     await db.commit()
 
 
+class RunLineCreate(BaseModel):
+    """A line a run's recipe may not hold, or more of an item than it does."""
+
+    item_id: int
+    quantity: Positive
+    #: The unit the quantity is in: the item's tracking unit when not given.
+    unit_id: int | None = None
+    #: The lot it consumes; one is assumed when not given.
+    lot_id: int | None = None
+
+
+LINE_REFUSED: Responses = {
+    **NOT_FOUND,
+    **CONFLICT,
+    422: {
+        "description": "RUN_LINE_OUTPUT, RECIPE_LINE_KIND, RUN_LOT_MISMATCH, "
+        "UNIT_NOT_CONVERTIBLE, UNIT_UNKNOWN, AMOUNT_TOO_SMALL"
+    },
+}
+
+
+@router.post(
+    "/{run_id}/lines",
+    status_code=status.HTTP_201_CREATED,
+    response_model_exclude_unset=True,
+    responses=LINE_REFUSED,
+)
+async def create_run_line(
+    db: WriteSessionDep, sees_costs: SeesCostsDep, run_id: int, body: RunLineCreate
+) -> RunRead:
+    """Add a line to a run not yet completed: any material that carries
+    stock, base or variation but what the run makes, in any unit its item
+    converts from."""
+    run = await known(db, ProductionRun, run_id)
+    await known(db, Item, body.item_id)
+    if body.lot_id is not None:
+        await known(db, Lot, body.lot_id)
+    await require_references(db, kind=CategoryKind.MATERIAL, units=[body.unit_id])
+    try:
+        quantity = await units.in_tracking_unit(db, body.item_id, body.quantity, body.unit_id)
+    except UnitRefused as refused:
+        raise refuse(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.code) from None
+    adding = runs.add_line(db, run, body.item_id, quantity, body.lot_id)
+    return await _changed(db, run, adding, sees_costs)
+
+
+class RunLineSplit(BaseModel):
+    """Part of a line split off into a line of its own."""
+
+    #: How much to split off, in the line's unit: less than the line.
+    quantity: Positive
+    #: The lot the part split off consumes; one is assumed when not given.
+    lot_id: int | None = None
+
+
+@router.post(
+    "/{run_id}/lines/{line_id}/split",
+    response_model_exclude_unset=True,
+    responses={
+        **NOT_FOUND,
+        **CONFLICT,
+        422: {"description": "RUN_SPLIT_TOO_MUCH, RUN_LOT_MISMATCH"},
+    },
+)
+async def split_run_line(
+    db: WriteSessionDep,
+    sees_costs: SeesCostsDep,
+    run_id: int,
+    line_id: int,
+    body: RunLineSplit,
+) -> RunRead:
+    """Split part of a line of a run not yet completed into a line of its
+    own, so that its item is drawn from more than one lot. The line keeps the
+    rest."""
+    run, line = await _run_line(db, run_id, line_id)
+    if body.lot_id is not None:
+        await known(db, Lot, body.lot_id)
+    splitting = runs.split_line(db, run, line, body.quantity, body.lot_id)
+    return await _changed(db, run, splitting, sees_costs)
+
+
+@router.delete(
+    "/{run_id}/lines/{line_id}",
+    response_model_exclude_unset=True,
+    responses={**NOT_FOUND, **CONFLICT},
+)
+async def delete_run_line(
+    db: WriteSessionDep, sees_costs: SeesCostsDep, run_id: int, line_id: int
+) -> RunRead:
+    """Take a line off a run not yet completed."""
+    run, line = await _run_line(db, run_id, line_id)
+    return await _changed(db, run, runs.remove_line(db, run, line), sees_costs)
+
+
+async def _run_line(
+    db: WriteSession, run_id: int, line_id: int
+) -> tuple[ProductionRun, ProductionRunLine]:
+    """A run and one of its lines, or 404."""
+    run = await known(db, ProductionRun, run_id)
+    line = await known(db, ProductionRunLine, line_id)
+    if line.run_id != run.id:
+        raise refuse(status.HTTP_404_NOT_FOUND, HoardError.NOT_FOUND)
+    return run, line
+
+
 class RunLineUpdate(BaseModel):
     """A change to a line: only what is sent."""
 
@@ -926,10 +1038,7 @@ async def update_run_line(
 ) -> RunRead:
     """Change what a line of a run not yet completed consumes, or from which lot."""
     sent = changes(body, nullable={"lot_id"})
-    run = await known(db, ProductionRun, run_id)
-    line = await known(db, ProductionRunLine, line_id)
-    if line.run_id != run.id:
-        raise refuse(status.HTTP_404_NOT_FOUND, HoardError.NOT_FOUND)
+    run, line = await _run_line(db, run_id, line_id)
     if sent.get("lot_id") is not None:
         await known(db, Lot, sent["lot_id"])
     try:

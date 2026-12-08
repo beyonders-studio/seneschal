@@ -2952,6 +2952,16 @@ export interface RunCreate {
 }
 
 /**
+ * A line a run's recipe may not hold, or more of an item than it does.
+ */
+export interface RunLineCreate {
+  item_id: number;
+  quantity: number | string;
+  unit_id?: number | null;
+  lot_id?: number | null;
+}
+
+/**
  * A lot a run made, or one a line consumes or may.
  */
 export interface RunLot {
@@ -2974,6 +2984,14 @@ export interface RunLineRead {
   short?: string | null;
   unit_cost?: string | null;
   cost?: string | null;
+}
+
+/**
+ * Part of a line split off into a line of its own.
+ */
+export interface RunLineSplit {
+  quantity: number | string;
+  lot_id?: number | null;
 }
 
 /**

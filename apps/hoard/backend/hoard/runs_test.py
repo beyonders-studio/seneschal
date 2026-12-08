@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from sqlmodel import col, select
 
-from hoard import purchases, runs
+from hoard import purchases, recipes, runs
 from hoard.holds import HoldError
 from hoard.records import (
     Adjustment,
@@ -599,3 +599,72 @@ async def test_a_base_is_not_made_for_a_line_naming_its_lot_nor_without_a_recipe
     # Glaze has no recipe to make it from, so the run takes it below zero.
     assert await _made(db, glaze.id) == []
     assert (await on_hand(db, dough.id), await on_hand(db, glaze.id)) == (2, -1)
+
+
+async def test_a_run_takes_lines_its_recipe_does_not_hold_and_loses_them(
+    db: WriteSession, main: Location, material, base
+):
+    flour, salt, wrap = (
+        await material("Flour"),
+        await material("Salt"),
+        await material("Wrap", inventoriable=False),
+    )
+    dough = await base("Dough")
+    await _recipe(db, (flour, "4"), base_id=dough.id)
+    held = await _lot(db, salt.id, main, "S1", "5", date(2026, 11, 1))
+    run = await _open(db, dough.id, main)
+
+    added = await runs.add_line(db, run, salt.id, Decimal(2), held.id)
+    flour_line, _ = await runs.lines(db, run.id)
+    await runs.remove_line(db, run, flour_line)
+    assert await _lines(db, run) == [(salt.id, 2, held.id, False)]
+    # Planning batches scales a line added like any other.
+    await runs.plan_batches(db, run, Decimal(2))
+    assert await _lines(db, run) == [(salt.id, 4, held.id, False)]
+
+    for item_id, code in [
+        (dough.id, runs.RunError.RUN_LINE_OUTPUT),
+        (wrap.id, recipes.RecipeError.RECIPE_LINE_KIND),
+    ]:
+        with pytest.raises(runs.RunRefused) as refused:
+            await runs.add_line(db, run, item_id, Decimal(1))
+        assert refused.value.code is code
+
+    await _complete(db, run, "8", 3)
+    assert await on_hand(db, salt.id) == 1
+    for changing in (
+        runs.add_line(db, run, salt.id, Decimal(1)),
+        runs.remove_line(db, run, added),
+    ):
+        with pytest.raises(runs.RunRefused) as refused:
+            await changing
+        assert refused.value.code is runs.RunError.RUN_COMPLETED
+
+
+async def test_a_line_split_over_two_lots_draws_on_each(
+    db: WriteSession, main: Location, material, base
+):
+    flour = await material("Flour")
+    old = await _lot(db, flour.id, main, "A", "3", date(2026, 10, 1))
+    new = await _lot(db, flour.id, main, "B", "10", date(2026, 11, 1))
+    dough = await base("Dough")
+    await _recipe(db, (flour, "8"), base_id=dough.id)
+    run = await _open(db, dough.id, main)
+    [line] = await runs.lines(db, run.id)
+    await runs.record_lot(db, run, line, new.id)
+
+    await runs.split_line(db, run, line, Decimal(3), old.id)
+    assert await _lines(db, run) == [(flour.id, 5, new.id, False), (flour.id, 3, old.id, False)]
+    for quantity in ("5", "6"):
+        with pytest.raises(runs.RunRefused) as refused:
+            await runs.split_line(db, run, line, Decimal(quantity))
+        assert refused.value.code is runs.RunError.RUN_SPLIT_TOO_MUCH
+
+    await _complete(db, run, "8", 3)
+    await db.refresh(old)
+    await db.refresh(new)
+    assert (old.balance, new.balance) == (0, 5)
+
+    # Reopening keeps the lots someone named, each on its own line.
+    await runs.reopen(db, run)
+    assert await _lines(db, run) == [(flour.id, 5, new.id, False), (flour.id, 3, old.id, False)]
