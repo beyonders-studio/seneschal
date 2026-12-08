@@ -81,9 +81,10 @@ class Past:
 
 @dataclass(frozen=True)
 class Coming:
-    """A coming event: the day its stock must be ready, and the units it is
-    expected to sell."""
+    """A coming event: its title, the day its stock must be ready, and the
+    units it is expected to sell."""
 
+    title: str
     ready_on: date
     units: Decimal
 
@@ -204,7 +205,7 @@ async def outlook(
         if (units := sum(items.values(), Decimal(0))) > 0
     ]
     coming = [
-        Coming(first - timedelta(event.prep_days or 0), forecast(event, past))
+        Coming(event.title, first - timedelta(event.prep_days or 0), forecast(event, past))
         for event in events
         if (first := days(event)[0]) > today
     ]
