@@ -8,45 +8,51 @@ cancelled one, with a bundle counted as the parts it sells. Expected sales
 count only what sold online: what sold in person, as at an event, and
 wholesale come in bursts, not at a rate.
 
-:func:`plan` is the computation the first three reads share:
+:func:`plan` is the computation the first three reads share. It plans week
+by week, each week starting today:
 
-* **Expected sales.** Each variation's daily sales online over the
-  :data:`RATE_DAYS` days before today, times the days until a run started
-  today is ready to sell: :data:`HORIZON_DAYS` plus its product's cure days.
-  Once Hoard holds a year of orders, and the :data:`RATE_DAYS` days before
-  it, the rate is scaled by how those days last year compared with the
-  :data:`RATE_DAYS` days before them.
-* **Coming events.** To that, each variation's share of what the coming
-  selling events are expected to sell (``hoard.forecasts``), for each event
-  whose stock must be ready, its prep days before it starts, before a run
-  started today would be.
-* **Suggested runs.** What a variation is short is its expected sales less
-  what is available (``hoard.summary``), what is curing (its lots on
-  a curing hold) and what its planned and started runs will make, in whole
-  batches of its recipe. A variation a store lists only on products it
-  holds as other than active, such as draft or unlisted, is no longer sold
-  there and is not suggested. A base is short by what the planned, started and
-  suggested runs take of it, less the same three; bases are worked out from
-  the outermost in, so a base inside a base counts the runs of the one
-  holding it.
-* **Runs.** The planned and started runs, by their own lines, and the
-  suggested ones, by their recipe's lines times their batches. Each is needed
-  by its deadline, or today when it has none; a suggested base run is needed
-  when the earliest run taking it is.
+* **What is needed, and when.** Each variation's online sales, from its
+  daily sales online over the :data:`RATE_DAYS` days before today; once
+  Hoard holds a year of orders, and the :data:`RATE_DAYS` days before it,
+  scaled by how those weeks last year compared with the :data:`RATE_DAYS`
+  days before them. What it sells over its lead time is one need, and each
+  week after that, on to the last coming event the variation sells at,
+  another, each needed by the last of the days it covers. And its share of
+  what each coming selling event is expected to sell (``hoard.forecasts``),
+  needed by the day the event's stock must be ready, its prep days before it
+  starts.
+* **Suggested runs.** A run is started its variation's lead time before what
+  it makes is needed: :data:`HORIZON_DAYS` plus its product's cure days.
+  What is needed is met in order from what is available (``hoard.summary``),
+  what is curing (its lots on a curing hold) and what its planned and
+  started runs will make, and what that leaves short is made in whole
+  batches of its recipe, one run for each week runs must start in; what a
+  run makes beyond its week's need meets the next. A run that should have
+  started already starts today. A variation a store lists only on products
+  it holds as other than active, such as draft or unlisted, is no longer sold
+  there and is not planned. A base is needed by what the planned, started
+  and suggested runs take of it, each on the day the run starts, and is
+  planned the same way, with no lead time; bases are worked out from the
+  outermost in, so a base inside a base counts the runs of the one holding
+  it.
+* **Runs.** The planned and started runs, by their own lines, needed by
+  their deadline, or today when they have none; and the suggested ones, by
+  their recipe's lines times their batches, needed on the day they start.
 
 The reads answer an endpoint call (``hoard.endpoints``):
 
-* :func:`make_next`: the suggested runs.
+* :func:`make_next`: the suggested runs that start this week, and the
+  events each is for.
 * :func:`materials_to_order`: each material the runs take more of than is
   available and on order, with its supplier, the whole purchase units that
-  cover it when it is bought in one, the day it is needed and the day to
-  order it by: that day less the supplier's median days from ordering to
-  receiving over its purchases received in full. A supplier with none has
-  no order-by day.
+  cover it when it is bought in one, the day it is needed (the first run
+  that would find it short starts) and the day to order it by: that day less
+  the supplier's median days from ordering to receiving over its purchases
+  received in full. A supplier with none has no order-by day.
 * :func:`hours_ahead`: the hours of work each of the next
   :data:`HOURS_WEEKS` weeks holds: planned and started runs in the week of
   their deadline (the first, for one overdue or with none), suggested runs in
-  the first.
+  the week they start.
 * :func:`cost_to_make`: each variation's cost per unit over its last two
   completed runs, beside the price its store sells it for.
 * :func:`expiring_soon`: the lots holding stock that expire soon, within
@@ -109,6 +115,8 @@ RATE_DAYS = 28
 YEAR_DAYS = 364
 #: The weeks the hours ahead cover.
 HOURS_WEEKS = 4
+#: The days the plan counts in.
+WEEK = 7
 #: The weeks sales by week cover, this one included.
 SALES_WEEKS = 12
 
@@ -131,19 +139,40 @@ class Run:
     item_id: int
     #: All its batches' minutes together.
     minutes: Decimal
-    #: The day it is needed by: its deadline, or today when it has none.
+    #: The day it is needed by: its deadline, or today when it has none; a
+    #: suggested run's, the day it starts.
     needed_on: date
     #: Its deadline; a suggested run has none.
     deadline: date | None
     suggested: bool
     #: What it takes of each item, by item id.
     lines: dict[int, Decimal] = field(default_factory=dict)
+    #: The week a suggested run starts in (:class:`Demand`); 0 for a planned
+    #: or started one, which may start any day.
+    week: int = 0
+
+
+@dataclass(frozen=True)
+class Demand:
+    """What must be in stock by a day: a week's online sales, an event's
+    share, or what a run takes of a base."""
+
+    on: date
+    quantity: Decimal
+    #: The selling event it is for, by title; None for online sales or a run.
+    event: str | None = None
+    #: The week its run starts in, 0 for the seven days from today (and for
+    #: a start day already passed), 1 for the seven after, and so on; None
+    #: to count it from ``on``. A base is needed in the week of the run that
+    #: takes it.
+    week: int | None = None
 
 
 @dataclass(frozen=True)
 class Suggestion:
-    """A variation or a base to make: what is needed of it, what there is,
-    and the whole batches of its recipe that make up the rest."""
+    """A variation or a base to make, in a run that starts this week: what
+    is needed of it, what there is, and the whole batches of its recipe that
+    make up the rest."""
 
     item_id: int
     #: Expected sales of a variation; what the runs take of a base.
@@ -158,6 +187,10 @@ class Suggestion:
     batches: int
     minutes: Decimal
     base: bool
+    #: The selling events it is made for, by title, and the first day one of
+    #: them needs its stock.
+    for_events: tuple[str, ...] = ()
+    ready_on: date | None = None
 
 
 @dataclass
@@ -309,43 +342,59 @@ async def plan(db: AsyncSession, today: date) -> Plan:
 
     suggestions: list[Suggestion] = []
 
-    async def suggest(
-        item_id: int, needed: Decimal, needed_on: date, base: bool, events: Decimal = Decimal(0)
-    ) -> None:
+    async def schedule(item_id: int, demands: Iterable[Demand], lead: int, base: bool) -> None:
+        """Plan the runs of ``item_id`` that meet ``demands``, each started
+        ``lead`` days before what it makes is needed: see the module's
+        docstring."""
         recipe = made_by[item_id]
         available = (await summary.stock_at(db, item_id)).available
-        short = needed - available - curing[item_id] - planned[item_id]
-        if short <= 0:
-            return
-        batches = math.ceil(units.scale(recipe.batch_quantity, short))
-        minutes = units.scaled(Decimal(recipe.minutes or 0), Decimal(batches), exact=True)
-        suggestions.append(
-            Suggestion(
-                item_id,
-                needed,
-                events,
-                available,
-                curing[item_id],
-                planned[item_id],
-                short,
-                batches,
-                minutes,
-                base,
+        stock = available + curing[item_id] + planned[item_id]
+        weeks: dict[int, list[Demand]] = defaultdict(list)
+        for demand in demands:
+            starts = (demand.on - timedelta(lead) - today).days
+            weeks[max(0, starts // WEEK) if demand.week is None else demand.week].append(demand)
+        for week in sorted(weeks):
+            group = weeks[week]
+            needed = sum((each.quantity for each in group), Decimal(0))
+            short = needed - stock
+            if short <= 0:
+                stock -= needed
+                continue
+            batches = math.ceil(units.scale(recipe.batch_quantity, short))
+            stock += units.scaled(recipe.batch_quantity, Decimal(batches), exact=True) - needed
+            minutes = units.scaled(Decimal(recipe.minutes or 0), Decimal(batches), exact=True)
+            if week == 0:
+                events = [each for each in group if each.event]
+                suggestions.append(
+                    Suggestion(
+                        item_id,
+                        needed,
+                        sum((each.quantity for each in events), Decimal(0)),
+                        available,
+                        curing[item_id],
+                        planned[item_id],
+                        short,
+                        batches,
+                        minutes,
+                        base,
+                        tuple(dict.fromkeys(each.event for each in events if each.event)),
+                        min((each.on for each in events), default=None),
+                    )
+                )
+            runs.append(
+                Run(
+                    item_id=item_id,
+                    minutes=minutes,
+                    needed_on=max(today, min(each.on for each in group) - timedelta(lead)),
+                    deadline=None,
+                    suggested=True,
+                    lines={
+                        line.item_id: units.scaled(line.quantity, Decimal(batches), exact=True)
+                        for line in recipe_lines[recipe.id]
+                    },
+                    week=week,
+                )
             )
-        )
-        runs.append(
-            Run(
-                item_id=item_id,
-                minutes=minutes,
-                needed_on=needed_on,
-                deadline=None,
-                suggested=True,
-                lines={
-                    line.item_id: units.scaled(line.quantity, Decimal(batches), exact=True)
-                    for line in recipe_lines[recipe.id]
-                },
-            )
-        )
 
     variations = (
         await db.exec(
@@ -362,12 +411,24 @@ async def plan(db: AsyncSession, today: date) -> Plan:
     )
     for variation_id, cure_days in variations:
         if variation_id in made_by and variation_id not in resting:
-            horizon = HORIZON_DAYS + (cure_days or 0)
-            needed = expected(sales.get(variation_id, {}), today, horizon, seasonal)
-            ready = today + timedelta(horizon)
-            due = sum((each.units for each in coming if each.ready_on < ready), Decimal(0))
-            events = (due * shares.get(variation_id, Decimal(0))).quantize(PLACES)
-            await suggest(variation_id, needed + events, today, base=False, events=events)
+            lead = HORIZON_DAYS + (cure_days or 0)
+            share = shares.get(variation_id, Decimal(0))
+            events = [
+                Demand(max(each.ready_on, today), (each.units * share).quantize(PLACES), each.title)
+                for each in coming
+                if share and each.units
+            ]
+            # Online: what sells over its lead time, then each week's on to
+            # the last event it sells at, each needed by the end of its days.
+            days = sales.get(variation_id, {})
+            sold = expected(days, today, lead, seasonal)
+            online = [Demand(today + timedelta(lead), sold)]
+            last = max((each.on for each in events), default=today)
+            for ahead in range(lead + WEEK, (last - today).days + WEEK, WEEK):
+                through = expected(days, today, ahead, seasonal)
+                online.append(Demand(today + timedelta(ahead), through - sold))
+                sold = through
+            await schedule(variation_id, [*events, *online], lead, base=False)
 
     # The bases, each once every base holding it has been worked out.
     bases = {recipe.base_id for recipe in found if recipe.base_id is not None}
@@ -381,10 +442,13 @@ async def plan(db: AsyncSession, today: date) -> Plan:
     ready = sorted((base_id for base_id in bases if not holders[base_id]), reverse=True)
     while ready:
         base_id = ready.pop()
-        taking = [run for run in runs if run.lines.get(base_id)]
+        taking = [
+            Demand(run.needed_on, run.lines[base_id], week=run.week)
+            for run in runs
+            if run.lines.get(base_id)
+        ]
         if taking:
-            needed = sum((run.lines[base_id] for run in taking), Decimal(0))
-            await suggest(base_id, needed, min(run.needed_on for run in taking), base=True)
+            await schedule(base_id, taking, 0, base=True)
         for inner in inside[base_id]:
             holders[inner] -= 1
             if not holders[inner]:
@@ -433,30 +497,33 @@ async def lead_days(db: AsyncSession) -> dict[int, int]:
 
 async def materials_short(db: AsyncSession, runs: Iterable[Run]) -> list[MaterialShort]:
     """Each material ``runs`` take more of than is available and on order,
-    the soonest to order first."""
-    needed: dict[int, Decimal] = defaultdict(Decimal)
-    needed_on: dict[int, date] = {}
+    needed on the day the first run that would find it short starts, the
+    soonest to order first."""
+    uses: dict[int, list[tuple[date, Decimal]]] = defaultdict(list)
     for run in runs:
         for item_id, quantity in run.lines.items():
-            needed[item_id] += quantity
-            needed_on[item_id] = min(needed_on.get(item_id, run.needed_on), run.needed_on)
+            uses[item_id].append((run.needed_on, quantity))
     materials = (
         await db.exec(
-            select(Material).where(col(Material.id).in_(needed), col(Material.inventoriable))
+            select(Material).where(col(Material.id).in_(uses), col(Material.inventoriable))
         )
     ).all()
     on_order = await summary.on_order(db, [material.id for material in materials])
     lead = await lead_days(db)
     found: list[tuple[str, MaterialShort]] = []
     for material in materials:
-        short = (
-            needed[material.id]
-            - (await summary.stock_at(db, material.id)).available
-            - on_order.get(material.id, summary.OnOrder()).quantity
-        )
-        if short <= 0:
+        there = (await summary.stock_at(db, material.id)).available + on_order.get(
+            material.id, summary.OnOrder()
+        ).quantity
+        taken = Decimal(0)
+        on = None
+        for day, quantity in sorted(uses[material.id]):
+            taken += quantity
+            if on is None and taken > there:
+                on = day
+        if on is None:
             continue
-        on = needed_on[material.id]
+        short = taken - there
         days = lead.get(material.supplier_contact_id or 0)
         order_by = None if days is None else on - timedelta(days)
         bought_in = material.purchase_unit_id
@@ -488,9 +555,10 @@ def _hours(minutes: Decimal) -> str:
 
 
 async def make_next(call: EndpointCall) -> dict[str, Any]:
-    """Answer ``make-next``: each variation, then each base, to make, by
-    name, with what of what is needed the coming events are expected to
-    sell, the whole batches that make what it is short and the hours they
+    """Answer ``make-next``: each variation, then each base, to make in a run
+    that starts this week, by name, with what of what is needed the coming
+    events are expected to sell, those events and the first day one needs its
+    stock, the whole batches that make what it is short and the hours they
     take."""
     keys = (
         "kind",
@@ -498,6 +566,8 @@ async def make_next(call: EndpointCall) -> dict[str, Any]:
         "unit",
         "needed",
         "events",
+        "for",
+        "ready_on",
         "available",
         "curing",
         "planned",
@@ -518,6 +588,8 @@ async def make_next(call: EndpointCall) -> dict[str, Any]:
             columns["unit"].append(await unit_name(db, suggestion.item_id))
             for key in ("needed", "events", "available", "curing", "planned", "short"):
                 columns[key].append(_amount(getattr(suggestion, key)))
+            columns["for"].append(", ".join(suggestion.for_events) or None)
+            columns["ready_on"].append(suggestion.ready_on and suggestion.ready_on.isoformat())
             columns["batches"].append(suggestion.batches)
             columns["hours"].append(_hours(suggestion.minutes))
     return columns
@@ -556,12 +628,12 @@ async def materials_to_order(call: EndpointCall) -> dict[str, Any]:
 
 
 def weekly_minutes(runs: Iterable[Run], today: date) -> list[tuple[Decimal, Decimal]]:
-    """The minutes of planned and started runs, and of suggested ones, in
-    each of the :data:`HOURS_WEEKS` weeks from today."""
+    """The minutes of planned and started runs, in the week of their
+    deadline, and of suggested ones, in the week they start, in each of the
+    :data:`HOURS_WEEKS` weeks from today."""
     weeks = [(Decimal(0), Decimal(0)) for _ in range(HOURS_WEEKS)]
     for run in runs:
-        due = run.deadline if run.deadline and run.deadline > today else today
-        week = (due - today).days // 7
+        week = (max(run.needed_on, today) - today).days // WEEK
         if week < HOURS_WEEKS:
             planned, suggested = weeks[week]
             weeks[week] = (

@@ -265,7 +265,8 @@ ENDPOINTS: list[dict[str, Any]] = [
         "direction": "read",
         "label": {"en": "What to make next"},
         "description": {
-            "en": "Products and bases to make, in whole batches, and the hours they take"
+            "en": "Products and bases to start making this week, in whole batches, "
+            "the events they are for and the hours they take"
         },
         "actors": ["installation"],
         "permission": "use",
@@ -276,6 +277,8 @@ ENDPOINTS: list[dict[str, Any]] = [
                 ("unit", "string", "Unit"),
                 ("needed", "string", "Needed"),
                 ("events", "string", "For events"),
+                ("for", "string", "Events it is for"),
+                ("ready_on", "string", "Ready by"),
                 ("available", "string", "Available"),
                 ("curing", "string", "Curing"),
                 ("planned", "string", "In planned runs"),
@@ -786,6 +789,8 @@ WIDGETS: list[tuple[str, str, str, str, dict[str, Any]]] = [
             "unit": [None, "g"],
             "needed": ["64.000000", "4800.000000"],
             "events": ["24.000000", "0"],
+            "for": ["Spring market", None],
+            "ready_on": ["2026-04-11", None],
             "available": ["12.000000", "1500.000000"],
             "curing": ["20.000000", "0"],
             "planned": ["0", "0"],

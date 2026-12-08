@@ -149,6 +149,8 @@ async def test_what_to_make_next_counts_sales_stock_curing_runs_and_bases_inside
         "unit": [None, "g", "g"],
         "needed": ["45.000000", "900.000000", "3000.000000"],
         "events": ["0.000000", "0.000000", "0.000000"],
+        "for": [None, None, None],
+        "ready_on": [None, None, None],
         "available": ["5.000000", "0.000000", "500.000000"],
         "curing": ["10.000000", "0.000000", "0.000000"],
         "planned": ["10.000000", "0.000000", "0.000000"],
@@ -263,7 +265,7 @@ async def test_coming_events_add_what_they_are_expected_to_sell_by_each_products
     _, cake = await add_product(db, Product(name="Tea cake"))
     retired, old = await add_product(db, Product(name="Old blend"))
     for variation in (brew, cake):
-        await _recipe(db, batch="10", variation_id=variation.id)
+        await _recipe(db, batch="10", minutes=60, variation_id=variation.id)
     retired.status = ItemStatus.ARCHIVED
 
     def event(title: str, start: int, days: int = 2, **fields: Any) -> SellingEvent:
@@ -293,9 +295,9 @@ async def test_coming_events_add_what_they_are_expected_to_sell_by_each_products
                 prep_days=3,
                 store_location_id=booth.id,
             ),
-            # Cancelled, and one far enough ahead to be made for later.
+            # Cancelled, and one far enough ahead to be made in a later week.
             event("Fall Con 2026", 5, tables=2, cancelled_at=datetime.now(UTC)),
-            event("Spring Con 2027", 60, tables=2),
+            event("Spring Con 2027", 30, tables=2),
         ]
     )
 
@@ -324,6 +326,14 @@ async def test_coming_events_add_what_they_are_expected_to_sell_by_each_products
     assert made["item"] == ["Cold brew", "Tea cake"]
     assert made["events"] == made["needed"] == ["240.000000", "60.000000"]
     assert made["batches"] == [24, 6]
+    assert made["for"] == ["Fall Con 2026", "Fall Con 2026"]
+    assert made["ready_on"] == [_days(7).isoformat()] * 2
+
+    hours = await _read(client, initiative_stand_in, community_ref, plugin_manifest.HOURS_AHEAD)
+
+    # Spring Con: 50 a table a day, so 200, started 14 days before it, in the
+    # third week.
+    assert hours["suggested"] == ["30.00", "0.00", "20.00", "0.00"]
 
 
 async def test_nothing_to_make_is_not_listed(
