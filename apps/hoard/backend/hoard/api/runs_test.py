@@ -22,6 +22,7 @@ from hoard.records import (
     Product,
     Recipe,
     RecipeLine,
+    Unit,
 )
 from hoard.shipments import Pick
 from hoard.stock import add_product, on_hand
@@ -122,6 +123,61 @@ async def test_a_run_is_opened_completed_and_reopened(
     deleted = await client.delete(f"{RUNS}/{run['id']}")
     assert deleted.status_code == 204
     assert (await client.get(f"{RUNS}/{run['id']}")).status_code == 404
+
+
+async def test_a_runs_lines_are_added_split_and_taken_off(
+    client, sign_in, db: WriteSession, base, material, buy
+):
+    flour, dough = await _dough(db, base, material, buy)
+    salt = await material("Salt")
+    kilo = Unit(organization_id=db.organization_id, name="kg", standard="kilogram")
+    db.add(kilo)
+    await db.commit()
+    await sign_in(client)
+    run = (await client.post(RUNS, json={"item_id": dough.id, "planned_batches": "2"})).json()
+    lines = f"{RUNS}/{run['id']}/lines"
+
+    added = await client.post(
+        lines, json={"item_id": salt.id, "quantity": "0.5", "unit_id": kilo.id}
+    )
+    assert added.status_code == 201, added.text
+    assert [(line["item"]["name"], line["quantity"]) for line in added.json()["lines"]] == [
+        ("Flour", "4.000000"),
+        ("Salt", "500.000000"),
+    ]
+    for body, code in [
+        ({"item_id": dough.id, "quantity": "1"}, "RUN_LINE_OUTPUT"),
+        ({"item_id": salt.id, "quantity": "1", "unit_id": 999_999}, "UNIT_UNKNOWN"),
+    ]:
+        refused = await client.post(lines, json=body)
+        assert (refused.status_code, refused.json()) == (422, {"detail": code}), body
+
+    flour_line, salt_line = added.json()["lines"]
+    [lot] = flour_line["lots"]
+    split = await client.post(
+        f"{lines}/{flour_line['id']}/split", json={"quantity": "1", "lot_id": lot["id"]}
+    )
+    assert split.status_code == 200, split.text
+    assert [
+        (line["item"]["name"], line["quantity"], line["lot"] and line["lot"]["id"])
+        for line in split.json()["lines"]
+    ] == [
+        ("Flour", "3.000000", None),
+        ("Salt", "500.000000", None),
+        ("Flour", "1.000000", lot["id"]),
+    ]
+    whole = await client.post(f"{lines}/{flour_line['id']}/split", json={"quantity": "3"})
+    assert (whole.status_code, whole.json()) == (422, {"detail": "RUN_SPLIT_TOO_MUCH"})
+
+    removed = await client.delete(f"{lines}/{salt_line['id']}")
+    assert removed.status_code == 200, removed.text
+    assert [line["item"]["name"] for line in removed.json()["lines"]] == ["Flour", "Flour"]
+    assert (await client.delete(f"{lines}/{salt_line['id']}")).status_code == 404
+
+    await client.post(f"{RUNS}/{run['id']}/complete", json={"actual_quantity": "8"})
+    assert await on_hand(db, flour.id) == 6
+    late = await client.post(lines, json={"item_id": salt.id, "quantity": "1"})
+    assert (late.status_code, late.json()) == (409, {"detail": "RUN_COMPLETED"})
 
 
 async def test_costs_are_sent_only_to_who_sees_them(

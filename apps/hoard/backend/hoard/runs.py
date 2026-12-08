@@ -5,7 +5,10 @@ fills its lines from the recipe: each line's quantity times the planned
 batches. A run can instead make as much as an amount of one of its lines
 allows: it plans the batches that take exactly that amount (``hoard.units.use``).
 The lines are the run's own from then on, so a later change to the recipe
-leaves them as they are; changing the planned batches scales them.
+leaves them as they are; changing the planned batches scales them. Until it
+is completed, a line's amount can change, a line can be added that the recipe
+does not hold, or taken off, and part of a line can be split off into a line
+of its own, so that one ingredient is drawn from more than one lot.
 
 What a run would take is planned beside what is **usable** at its location
 (``hoard.summary``): what is available, less what lots past their expiry date
@@ -94,6 +97,10 @@ class RunError(StrEnum):
     RUN_LOT_MISMATCH = "RUN_LOT_MISMATCH"
     #: The item to make as much as it allows is not one of its recipe's lines.
     RUN_NOT_IN_RECIPE = "RUN_NOT_IN_RECIPE"
+    #: A line can't consume what its run makes.
+    RUN_LINE_OUTPUT = "RUN_LINE_OUTPUT"
+    #: What is split off a line must be less than the line, which keeps the rest.
+    RUN_SPLIT_TOO_MUCH = "RUN_SPLIT_TOO_MUCH"
 
 
 class RunRefused(Exception):
@@ -310,6 +317,62 @@ async def record_lot(
             raise RunRefused(HoldError.LOT_ON_HOLD)
     line.lot_id = lot_id
     line.assumed = False
+    await db.flush()
+
+
+async def add_line(
+    db: WriteSession,
+    run: ProductionRun,
+    item_id: int,
+    quantity: Decimal,
+    lot_id: int | None = None,
+) -> ProductionRunLine:
+    """Add a line to a run not yet completed: ``quantity`` of an item, in its
+    tracking unit, that a recipe could hold (``hoard.recipes.check_kinds``)
+    other than what the run makes, from ``lot_id`` or a lot assumed."""
+    not_completed(run)
+    if item_id == run.item_id:
+        raise RunRefused(RunError.RUN_LINE_OUTPUT)
+    try:
+        await recipes.check_kinds(db, [item_id])
+    except recipes.RecipeRefused as refused:
+        raise RunRefused(refused.code) from None
+    line = ProductionRunLine(
+        organization_id=db.organization_id, run_id=run.id, item_id=item_id, quantity=quantity
+    )
+    db.add(line)
+    await db.flush()
+    if lot_id is not None:
+        await record_lot(db, run, line, lot_id)
+    return line
+
+
+async def split_line(
+    db: WriteSession,
+    run: ProductionRun,
+    line: ProductionRunLine,
+    quantity: Decimal,
+    lot_id: int | None = None,
+) -> ProductionRunLine:
+    """Split ``quantity`` off a line of a run not yet completed into a line of
+    its own, of the same item, from ``lot_id`` or a lot assumed. The line
+    keeps the rest, and the lot it named. Answers the new line."""
+    not_completed(run)
+    if quantity >= line.quantity:
+        raise RunRefused(RunError.RUN_SPLIT_TOO_MUCH)
+    split = _line(db, run, line)
+    split.quantity = quantity
+    line.quantity -= quantity
+    await db.flush()
+    if lot_id is not None:
+        await record_lot(db, run, split, lot_id)
+    return split
+
+
+async def remove_line(db: WriteSession, run: ProductionRun, line: ProductionRunLine) -> None:
+    """Take a line off a run not yet completed."""
+    not_completed(run)
+    await db.delete(line)
     await db.flush()
 
 

@@ -82,7 +82,20 @@
       "lotExpires": "{{number}}, expires {{date}} ({{balance}} left)",
       "empty": "This run consumes nothing.",
       "short": "{{quantity}} short",
-      "perUnit": "{{cost}} / {{unit}}"
+      "perUnit": "{{cost}} / {{unit}}",
+      "actions": "Line actions",
+      "add": "Add an ingredient",
+      "addTitle": "Add an ingredient",
+      "addBody": "Something the {{recipe}} doesn't list, or more of something it does. It's used only in this run.",
+      "ingredient": "Ingredient",
+      "unitHint": "Leave empty to use the unit it's counted in.",
+      "changeAmount": "Change amount",
+      "amountTitle": "How much {{item}} this run uses",
+      "split": "Split across lots",
+      "splitTitle": "Split {{item}} across lots",
+      "splitBody": "Move part of the {{quantity}} onto a line of its own, to draw it from another lot. This line keeps the rest.",
+      "splitQuantity": "Amount to move",
+      "splitLot": "Lot it comes from"
     },
     "statusLabel": "Status",
     "recipeChangedTitle": "Its {{recipe}} has changed",
@@ -117,6 +130,10 @@
     "RUN_CODE_TAKEN": "Another run has that code.",
     "RUN_LOT_MISMATCH": "That lot isn't one of this item at the run's location.",
     "LOT_IN_USE": "Something else has drawn on the lot this run made, so it can't be reopened.",
-    "RUN_NOT_IN_RECIPE": "That ingredient isn't in its {{recipe}}."
+    "RUN_NOT_IN_RECIPE": "That ingredient isn't in its {{recipe}}.",
+    "RUN_LINE_OUTPUT": "A run can't use what it makes.",
+    "RUN_SPLIT_TOO_MUCH": "Move less than the whole line. It keeps the rest.",
+    "RECIPE_LINE_KIND": "Only materials that carry stock, {{bases}} and products that aren't bundles can be used.",
+    "UNIT_UNKNOWN": "Pick one of your units."
   }
 }

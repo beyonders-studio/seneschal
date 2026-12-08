@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { RunLineRead, RunRead } from "@/api/generated/hoard.schemas";
@@ -111,6 +111,77 @@ describe("RunPage", () => {
       completed_on: "2026-11-03",
       labour_minutes: 90,
     });
+  });
+
+  it("splits part of a line onto another lot, and takes a line off", async () => {
+    const other = { id: 7, number: "L-2", expires_on: null, balance: "3.000000" };
+    const asked = await openSignedIn(
+      "/production/runs/5",
+      signedIn({ page: "production", permissions: ["use"] }),
+      {
+        ...ANSWERS,
+        "GET /api/v1/runs/5": {
+          status: 200,
+          data: run({ lines: [line({ lot, lots: [lot, other] })] }),
+        },
+        "POST /api/v1/runs/5/lines/9/split": {
+          status: 200,
+          data: run({
+            lines: [
+              line({ quantity: "3.000000", lot, lots: [lot, other] }),
+              line({ id: 10, quantity: "1.000000", lot: other, lots: [lot, other] }),
+            ],
+          }),
+        },
+        "DELETE /api/v1/runs/5/lines/10": {
+          status: 200,
+          data: run({ lines: [line({ quantity: "3.000000", lot, lots: [lot, other] })] }),
+        },
+      }
+    );
+
+    const menu = await screen.findByRole("button", { name: "Actions for Flour" });
+    fireEvent.keyDown(menu, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Split across lots" }));
+    const dialog = await screen.findByRole("dialog", { name: "Split Flour across lots" });
+    fireEvent.change(within(dialog).getByLabelText("Amount to move, g"), {
+      target: { value: "1" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Split across lots" }));
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Actions for Flour" })).toHaveLength(2)
+    );
+    const [, moved] = screen.getAllByRole("button", { name: "Actions for Flour" });
+    const splitting = asked.find((request) => request.url?.endsWith("/split"));
+    // The lot the line doesn't keep is the one offered.
+    expect(JSON.parse(splitting?.data)).toEqual({ quantity: "1", lot_id: 7 });
+
+    fireEvent.keyDown(moved as HTMLElement, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" }));
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Actions for Flour" })).toHaveLength(1)
+    );
+    expect(asked.some((request) => request.url?.endsWith("/lines/10"))).toBe(true);
+  });
+
+  it("adds an ingredient its recipe doesn't hold", async () => {
+    const asked = await openSignedIn(
+      "/production/runs/5",
+      signedIn({ page: "production", permissions: ["use"] }),
+      {
+        ...ANSWERS,
+        "GET /api/v1/runs/5": { status: 200, data: run() },
+      }
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add an ingredient" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add an ingredient" });
+    within(dialog).getByText(/used only in this run/);
+    // Nothing is chosen yet, so nothing can be added.
+    const add = within(dialog).getByRole("button", { name: "Add an ingredient" });
+    expect((add as HTMLButtonElement).disabled).toBe(true);
+    expect(asked.some((request) => request.url?.endsWith("/lines"))).toBe(false);
   });
 
   it("warns of an uncosted run, with no costs for who does not see them", async () => {

@@ -7,6 +7,7 @@ import {
   Pause,
   Pencil,
   Play,
+  Plus,
   RotateCcw,
   Timer,
   TimerReset,
@@ -28,9 +29,12 @@ import {
   getListRunsQueryKey,
   getReadRunQueryKey,
   useCompleteProductionRun,
+  useCreateRunLine,
   useDeleteProductionRun,
+  useDeleteRunLine,
   useReadRun,
   useReopenRun,
+  useSplitRunLine,
   useStartRun,
   useTimeRun,
   useUpdateRunLine,
@@ -39,12 +43,14 @@ import { scanCode } from "@/api/generated/scans/scans";
 import { DataTable } from "@/components/DataTable";
 import { RecordColumns } from "@/components/RecordColumns";
 import { toast } from "@/components/Toaster";
+import { ItemField } from "@/features/adjustments/fields";
 import { today, useMovementLabels } from "@/features/adjustments/labels";
 import { DocumentsSection } from "@/features/documents/DocumentsSection";
 import { fromField, inField } from "@/features/items/format";
 import { ItemFacts } from "@/features/items/ItemHeader";
 import { StatusBadge } from "@/features/items/ItemList";
 import { pictureUrl } from "@/features/items/ItemPicture";
+import { UnitPicker } from "@/features/items/UnitPicker";
 import { RunDialog } from "@/features/runs/RunDialog";
 import { RunBadges } from "@/features/runs/RunsPage";
 import { useSettingsNames } from "@/features/settings/names";
@@ -65,15 +71,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/ui/dialog";
+import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
 import { ReadField } from "@/ui/layouts/editing";
 import type { AppColumnDef } from "@/ui/lib/table";
+import { RowActionsMenu } from "@/ui/row-actions-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { StatusMessage } from "@/ui/status-message";
 
 /** The lot choice that leaves a line to have one assumed. */
 const ASSUMED = "assumed";
+
+/** A change to a run's lines that asks for more first: a line to add, or a
+ *  line's amount to change or part of it to split off onto another lot. */
+type LineAction =
+  | { kind: "add" }
+  | { kind: "amount"; line: RunLineRead }
+  | { kind: "split"; line: RunLineRead };
 
 /** One production run, under Production: its figures, what it makes and
  *  consumes, from which lots, its notes and its recipe's method, its files,
@@ -133,6 +148,7 @@ function Run({ run }: { run: RunRead }) {
   const [completing, setCompleting] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [lineAction, setLineAction] = useState<LineAction | null>(null);
   const start = useStartRun();
   const reopen = useReopenRun();
   const remove = useDeleteProductionRun();
@@ -301,7 +317,18 @@ function Run({ run }: { run: RunRead }) {
               {run.lines.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("runs.lines.empty")}</p>
               ) : (
-                <LinesTable run={run} />
+                <LinesTable run={run} onAction={setLineAction} />
+              )}
+              {!completed && !read_only && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="self-start"
+                  onClick={() => setLineAction({ kind: "add" })}
+                >
+                  <Plus aria-hidden />
+                  {t("runs.lines.add")}
+                </Button>
               )}
             </div>
             {completed && (
@@ -325,6 +352,7 @@ function Run({ run }: { run: RunRead }) {
       />
 
       <RunDialog open={editing} onOpenChange={setEditing} run={run} />
+      <LineDialog run={run} action={lineAction} onClose={() => setLineAction(null)} />
       <CompleteDialog
         run={run}
         open={completing}
@@ -389,9 +417,10 @@ type LineRow = {
 };
 
 /** What a run consumes: each line's item, SKU and quantity, and the lot it
- *  draws, which can be chosen until the run completes; and, once it is
- *  complete, to a member who sees costs, what each line cost. */
-function LinesTable({ run }: { run: RunRead }) {
+ *  draws, which can be chosen until the run completes, as can its amount,
+ *  a part of it split off onto another lot, or the line taken off; and, once
+ *  it is complete, to a member who sees costs, what each line cost. */
+function LinesTable({ run, onAction }: { run: RunRead; onAction: (action: LineAction) => void }) {
   const { t } = useTranslation("production");
   const { read_only } = useSession();
   const seesCosts = useSeesCosts();
@@ -482,8 +511,24 @@ function LinesTable({ run }: { run: RunRead }) {
             } satisfies AppColumnDef<LineRow>,
           ]
         : []),
+      ...(choosing
+        ? [
+            {
+              id: "actions",
+              header: () => <span className="sr-only">{t("runs.lines.actions")}</span>,
+              cell: ({ row }) => (
+                <LineActions
+                  runId={runId}
+                  line={row.original.line}
+                  subject={row.original.item}
+                  onAction={onAction}
+                />
+              ),
+            } satisfies AppColumnDef<LineRow>,
+          ]
+        : []),
     ],
-    [t, costed, choosing, runId]
+    [t, costed, choosing, runId, onAction]
   );
   return (
     <DataTable
@@ -492,6 +537,234 @@ function LinesTable({ run }: { run: RunRead }) {
       data={rows}
       getRowId={(row) => String(row.line.id)}
     />
+  );
+}
+
+/** Changing a line's amount, splitting part of it onto another lot, or
+ *  taking it off the run. */
+function LineActions({
+  runId,
+  line,
+  subject,
+  onAction,
+}: {
+  runId: number;
+  line: RunLineRead;
+  /** The line's item, as its menu is named. */
+  subject: string;
+  onAction: (action: LineAction) => void;
+}) {
+  const { t } = useTranslation("production");
+  const change = useChange();
+  const removeLine = useDeleteRunLine();
+  return (
+    <RowActionsMenu subject={subject}>
+      <DropdownMenuItem onSelect={() => onAction({ kind: "amount", line })}>
+        {t("runs.lines.changeAmount")}
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onAction({ kind: "split", line })}>
+        {t("runs.lines.split")}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onSelect={() => void change(removeLine.mutateAsync({ runId, lineId: line.id }))}
+      >
+        {t("hoard:common.remove")}
+      </DropdownMenuItem>
+    </RowActionsMenu>
+  );
+}
+
+/** Asks what a line change needs: an ingredient and how much of it to add,
+ *  a line's new amount, or how much of a line to split off and from which
+ *  lot; and makes it. */
+function LineDialog({
+  run,
+  action,
+  onClose,
+}: {
+  run: RunRead;
+  action: LineAction | null;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation("production");
+  const { item } = useMovementLabels();
+  const title =
+    action === null
+      ? ""
+      : action.kind === "add"
+        ? t("runs.lines.addTitle")
+        : t(action.kind === "amount" ? "runs.lines.amountTitle" : "runs.lines.splitTitle", {
+            item: item(action.line.item),
+          });
+  return (
+    <Dialog open={action !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        {action?.kind === "add" && <AddLineForm run={run} onDone={onClose} />}
+        {action?.kind === "amount" && <AmountForm run={run} line={action.line} onDone={onClose} />}
+        {action?.kind === "split" && <SplitForm run={run} line={action.line} onDone={onClose} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Whether `text` is a number above nothing. */
+const positive = (text: string) => Number(text) > 0;
+
+/** An ingredient to add to a run, how much, and in which unit. */
+function AddLineForm({ run, onDone }: { run: RunRead; onDone: () => void }) {
+  const { t } = useTranslation("production");
+  const change = useChange();
+  const create = useCreateRunLine();
+  const [itemId, setItemId] = useState<number | null>(null);
+  const [quantity, setQuantity] = useState("");
+  const [unitId, setUnitId] = useState<number | null>(null);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (itemId === null) return;
+    const data = { item_id: itemId, quantity, unit_id: unitId };
+    if (await change(create.mutateAsync({ runId: run.id, data }))) onDone();
+  };
+  return (
+    <form onSubmit={submit} className="contents">
+      <DialogBody className="space-y-4">
+        <p className="text-sm text-muted-foreground">{t("runs.lines.addBody")}</p>
+        <ItemField
+          kinds={["material", "base", "variation"]}
+          bundles={false}
+          label={t("runs.lines.ingredient")}
+          value={itemId}
+          onChange={(next) => {
+            setItemId(next);
+            setUnitId(null);
+          }}
+        />
+        <div className="grid grid-cols-pair gap-4">
+          <Field label={t("hoard:common.quantity")}>
+            <Input
+              inputMode="decimal"
+              required
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
+            />
+          </Field>
+          <Field label={t("hoard:common.unit")} hint={t("runs.lines.unitHint")}>
+            <UnitPicker value={unitId} onChange={setUnitId} />
+          </Field>
+        </div>
+      </DialogBody>
+      <DialogFooter>
+        <Button type="submit" disabled={create.isPending || itemId === null || !positive(quantity)}>
+          {create.isPending ? t("hoard:common.saving") : t("runs.lines.add")}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/** How much of its item a line consumes, in its item's unit. */
+function AmountForm({
+  run,
+  line,
+  onDone,
+}: {
+  run: RunRead;
+  line: RunLineRead;
+  onDone: () => void;
+}) {
+  const { t } = useTranslation("production");
+  const { unit } = useSettingsNames();
+  const change = useChange();
+  const update = useUpdateRunLine();
+  const [quantity, setQuantity] = useState(inField(line.quantity));
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const data = { quantity: fromField(quantity, line.quantity) };
+    if (await change(update.mutateAsync({ runId: run.id, lineId: line.id, data }))) onDone();
+  };
+  return (
+    <form onSubmit={submit} className="contents">
+      <DialogBody className="space-y-4">
+        <Field label={[t("hoard:common.quantity"), unit(line.unit_id)].filter(Boolean).join(", ")}>
+          <Input
+            inputMode="decimal"
+            required
+            value={quantity}
+            onChange={(event) => setQuantity(event.target.value)}
+          />
+        </Field>
+      </DialogBody>
+      <DialogFooter>
+        <Button type="submit" disabled={update.isPending || !positive(quantity)}>
+          {update.isPending ? t("hoard:common.saving") : t("hoard:common.save")}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/** How much of a line to split off onto a line of its own, and the lot that
+ *  part draws on; the line keeps the rest, and its lot. */
+function SplitForm({ run, line, onDone }: { run: RunRead; line: RunLineRead; onDone: () => void }) {
+  const { t } = useTranslation("production");
+  const { quantity: shown } = useMovementLabels();
+  const { unit } = useSettingsNames();
+  const name = useLotName();
+  const change = useChange();
+  const split = useSplitRunLine();
+  const [quantity, setQuantity] = useState("");
+  // Another lot than the one the line keeps is the likely choice.
+  const [lot, setLot] = useState(
+    () => line.lots.find((each) => each.id !== line.lot?.id)?.id.toString() ?? ASSUMED
+  );
+  const unitName = unit(line.unit_id);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const data = { quantity, lot_id: lot === ASSUMED ? null : Number(lot) };
+    if (await change(split.mutateAsync({ runId: run.id, lineId: line.id, data }))) onDone();
+  };
+  return (
+    <form onSubmit={submit} className="contents">
+      <DialogBody className="space-y-4">
+        <p className="text-sm text-muted-foreground">
+          {t("runs.lines.splitBody", {
+            quantity: [shown(line.quantity), unitName].filter(Boolean).join(" "),
+          })}
+        </p>
+        <div className="grid grid-cols-pair gap-4">
+          <Field label={[t("runs.lines.splitQuantity"), unitName].filter(Boolean).join(", ")}>
+            <Input
+              inputMode="decimal"
+              required
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
+            />
+          </Field>
+          <Field label={t("runs.lines.splitLot")}>
+            <Select value={lot} onValueChange={setLot}>
+              <SelectTrigger className="text-left whitespace-normal">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ASSUMED}>{t("runs.lines.assumeLot")}</SelectItem>
+                {line.lots.map((each) => (
+                  <SelectItem key={each.id} value={String(each.id)}>
+                    {name(each)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        </div>
+      </DialogBody>
+      <DialogFooter>
+        <Button type="submit" disabled={split.isPending || !positive(quantity)}>
+          {split.isPending ? t("hoard:common.saving") : t("runs.lines.split")}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 

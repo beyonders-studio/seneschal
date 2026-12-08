@@ -9,6 +9,7 @@ All notable changes to Hoard are recorded here. The format follows
 ### Added
 
 - **What to make next plans for your coming selling events.** Each event is expected to sell what its past editions did, the ones with its name once the year is left out, scaled by how its attendance, tables and days compare with theirs, the latest counting most. An event with no past editions takes what all your past events sold per person, table and day. It is planned for the top of its expected attendance. Its units are split among your products by what each sold at past events, so a product you no longer make leaves its share to the others. An event counts once its stock is due, its days to prepare before it starts, before a run started today would be ready, and a cancelled event doesn't count. An event's sales are what was rung up in person at its store location on its days. **For events** shows how much of what's needed is for them.
+- **Change what a run uses before you complete it.** On a run's page, **Add an ingredient** adds something its recipe doesn't list, or more of something it does, in any unit that converts. Each line's menu changes its amount, removes it, or splits part of it onto a line of its own with **Split across lots**, so one ingredient can come from more than one lot. The recipe stays as it is. An AI assistant can add and split a run's lines too.
 
 ## [0.9.0] - 2026-12-07
 

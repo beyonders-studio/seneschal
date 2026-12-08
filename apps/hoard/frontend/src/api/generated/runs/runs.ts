@@ -26,6 +26,8 @@ import type {
   PageRunSummary,
   RunComplete,
   RunCreate,
+  RunLineCreate,
+  RunLineSplit,
   RunLineUpdate,
   RunPlan,
   RunPreview,
@@ -1030,6 +1032,280 @@ export const useReopenRun = <TError = ErrorType<void | HTTPValidationError>, TCo
   TContext
 > => {
   return useMutation(getReopenRunMutationOptions(options), queryClient);
+};
+/**
+ * Add a line to a run not yet completed: any material that carries
+ * stock, base or variation but what the run makes, in any unit its item
+ * converts from.
+ * @summary Create Run Line
+ */
+export const createRunLine = (
+  runId: number,
+  runLineCreate: BodyType<RunLineCreate>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<RunRead>(
+    {
+      url: `/api/v1/runs/${runId}/lines`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: runLineCreate,
+      signal,
+    },
+    options
+  );
+};
+
+export const getCreateRunLineMutationKey = () => ["createRunLine"] as const;
+
+export const getCreateRunLineMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createRunLine>>,
+    TError,
+    CreateRunLineMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createRunLine>>,
+  TError,
+  CreateRunLineMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateRunLineMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createRunLine>>,
+    CreateRunLineMutationVariables
+  > = (props) => {
+    const { runId, data } = props ?? {};
+
+    return createRunLine(runId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateRunLineMutationResult = NonNullable<Awaited<ReturnType<typeof createRunLine>>>;
+export type CreateRunLineMutationBody = BodyType<RunLineCreate>;
+export type CreateRunLineMutationError = ErrorType<void>;
+export type CreateRunLineMutationVariables = { runId: number; data: BodyType<RunLineCreate> };
+
+/**
+ * Add a line to a run not yet completed: any material that carries
+ * stock, base or variation but what the run makes, in any unit its item
+ * converts from.
+ * @summary Create Run Line
+ */
+export const useCreateRunLine = <TError = ErrorType<void>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createRunLine>>,
+      TError,
+      CreateRunLineMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof createRunLine>>,
+  TError,
+  CreateRunLineMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateRunLineMutationOptions(options), queryClient);
+};
+/**
+ * Split part of a line of a run not yet completed into a line of its
+ * own, so that its item is drawn from more than one lot. The line keeps the
+ * rest.
+ * @summary Split Run Line
+ */
+export const splitRunLine = (
+  runId: number,
+  lineId: number,
+  runLineSplit: BodyType<RunLineSplit>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<RunRead>(
+    {
+      url: `/api/v1/runs/${runId}/lines/${lineId}/split`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: runLineSplit,
+      signal,
+    },
+    options
+  );
+};
+
+export const getSplitRunLineMutationKey = () => ["splitRunLine"] as const;
+
+export const getSplitRunLineMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof splitRunLine>>,
+    TError,
+    SplitRunLineMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof splitRunLine>>,
+  TError,
+  SplitRunLineMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSplitRunLineMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof splitRunLine>>,
+    SplitRunLineMutationVariables
+  > = (props) => {
+    const { runId, lineId, data } = props ?? {};
+
+    return splitRunLine(runId, lineId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SplitRunLineMutationResult = NonNullable<Awaited<ReturnType<typeof splitRunLine>>>;
+export type SplitRunLineMutationBody = BodyType<RunLineSplit>;
+export type SplitRunLineMutationError = ErrorType<void>;
+export type SplitRunLineMutationVariables = {
+  runId: number;
+  lineId: number;
+  data: BodyType<RunLineSplit>;
+};
+
+/**
+ * Split part of a line of a run not yet completed into a line of its
+ * own, so that its item is drawn from more than one lot. The line keeps the
+ * rest.
+ * @summary Split Run Line
+ */
+export const useSplitRunLine = <TError = ErrorType<void>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof splitRunLine>>,
+      TError,
+      SplitRunLineMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof splitRunLine>>,
+  TError,
+  SplitRunLineMutationVariables,
+  TContext
+> => {
+  return useMutation(getSplitRunLineMutationOptions(options), queryClient);
+};
+/**
+ * Take a line off a run not yet completed.
+ * @summary Delete Run Line
+ */
+export const deleteRunLine = (
+  runId: number,
+  lineId: number,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<RunRead>(
+    { url: `/api/v1/runs/${runId}/lines/${lineId}`, method: "DELETE", signal },
+    options
+  );
+};
+
+export const getDeleteRunLineMutationKey = () => ["deleteRunLine"] as const;
+
+export const getDeleteRunLineMutationOptions = <
+  TError = ErrorType<void | HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteRunLine>>,
+    TError,
+    DeleteRunLineMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteRunLine>>,
+  TError,
+  DeleteRunLineMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteRunLineMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteRunLine>>,
+    DeleteRunLineMutationVariables
+  > = (props) => {
+    const { runId, lineId } = props ?? {};
+
+    return deleteRunLine(runId, lineId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteRunLineMutationResult = NonNullable<Awaited<ReturnType<typeof deleteRunLine>>>;
+
+export type DeleteRunLineMutationError = ErrorType<void | HTTPValidationError>;
+export type DeleteRunLineMutationVariables = { runId: number; lineId: number };
+
+/**
+ * Take a line off a run not yet completed.
+ * @summary Delete Run Line
+ */
+export const useDeleteRunLine = <
+  TError = ErrorType<void | HTTPValidationError>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteRunLine>>,
+      TError,
+      DeleteRunLineMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteRunLine>>,
+  TError,
+  DeleteRunLineMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteRunLineMutationOptions(options), queryClient);
 };
 /**
  * Change what a line of a run not yet completed consumes, or from which lot.
