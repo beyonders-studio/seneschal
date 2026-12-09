@@ -55,12 +55,11 @@ Each app has its own Docker image, database, plug-in manifest, `VERSION` and
    `MIN_APP_VERSION` in the backend's `scripts/export_plugin.py`, is committed
    to that branch. An admin can run the script by hand
    (`scripts/release/cut hoard minor --dry-run`).
-2. Once it merges, `tag-release.yml` tags the commit it reviewed
-   `<app>-v<version>` (`hoard-v0.10.0`) as the release app, whose tag push
-   starts the workflows a workflow's own token would not, and deletes the
-   branch. Only the release app and the organization's admins create
-   `release/*` branches and `*-v*` tags (the repository's rulesets).
-   `publish.yml` builds and scans the image, makes the GitHub Release
+2. Once it merges, `tag-release.yml` deletes the branch and comments the
+   command that tags the commit it reviewed `<app>-v<version>`
+   (`hoard-v0.10.0`). Only the organization's admins create `*-v*` tags (the
+   repository's Release tags ruleset), so one of them runs it. The tag starts
+   `publish.yml`, which builds and scans the image, makes the GitHub Release
    with the app's registry source (`scripts/release/registry-source.sh`: its
    listing, built by the plug-in SDK for that image by digest), and asks
    initiative-packages to pin it. The pin puts it in the packages our
