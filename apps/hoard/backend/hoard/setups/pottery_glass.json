@@ -1,0 +1,171 @@
+{
+  "base_word": "base",
+  "recipe_word": "recipe",
+  "questions": [
+    {
+      "key": "works_clay",
+      "default": true,
+      "yes": {
+        "units": ["jar"],
+        "categories": [
+          {
+            "key": "clay",
+            "kinds": ["material"],
+            "picking": "first_in",
+            "type": "raw_material",
+            "needs_sds": true
+          },
+          {
+            "key": "glaze_materials",
+            "kinds": ["material"],
+            "picking": "first_in",
+            "type": "raw_material",
+            "needs_sds": true
+          },
+          {
+            "key": "colorants",
+            "kinds": ["material"],
+            "picking": "first_in",
+            "type": "raw_material",
+            "needs_sds": true
+          },
+          {
+            "key": "commercial_glazes",
+            "kinds": ["material"],
+            "picking": "first_in",
+            "type": "raw_material",
+            "needs_sds": true
+          },
+          { "key": "glazes_slips", "kinds": ["base"], "picking": "first_in" },
+          { "key": "bisqueware", "kinds": ["base"], "picking": "first_in" }
+        ],
+        "properties": [
+          { "key": "cone_range", "kind": "material", "type": "text" },
+          { "key": "leach_test", "kind": "base", "type": "file" }
+        ],
+        "reasons": ["glaze_defect", "warped", "dried_out"],
+        "hold_reasons": ["leach_test"]
+      }
+    },
+    {
+      "key": "clay_classes",
+      "default": false,
+      "after": "works_clay",
+      "yes": {
+        "features": { "kits": true },
+        "kit_word": "class kit",
+        "categories": [
+          { "key": "bisque_blanks", "kinds": ["material"], "picking": "first_in", "type": "raw_material" }
+        ],
+        "kits": ["wheel_class", "handbuilding_class", "paint_your_own"]
+      }
+    },
+    {
+      "key": "works_glass",
+      "default": false,
+      "yes": {
+        "units": ["rod", "roll"],
+        "categories": [
+          { "key": "sheet_glass", "kinds": ["material"], "picking": "first_in", "type": "raw_material" },
+          { "key": "rods_cane", "kinds": ["material"], "picking": "first_in", "type": "raw_material" },
+          {
+            "key": "frit_powder",
+            "kinds": ["material"],
+            "picking": "first_in",
+            "type": "raw_material",
+            "needs_sds": true
+          },
+          {
+            "key": "batch_cullet",
+            "kinds": ["material"],
+            "picking": "first_in",
+            "type": "raw_material",
+            "needs_sds": true
+          },
+          {
+            "key": "came_foil_solder",
+            "kinds": ["material"],
+            "picking": "first_in",
+            "type": "raw_material",
+            "needs_sds": true
+          },
+          { "key": "fused_blanks", "kinds": ["base"], "picking": "first_in" }
+        ],
+        "properties": [{ "key": "coe", "kind": "material", "type": "number" }],
+        "reasons": ["devitrified", "cutting_scrap"]
+      }
+    },
+    {
+      "key": "glass_classes",
+      "default": false,
+      "after": "works_glass",
+      "yes": {
+        "features": { "kits": true },
+        "kit_word": "class kit",
+        "kits": ["fused_glass_workshop", "stained_glass_class", "glassblowing_session"]
+      }
+    }
+  ],
+  "units": ["bag", "box", "sheet"],
+  "types": [
+    { "key": "raw_material", "kind": "material", "shape": "chemical" },
+    { "key": "chemical", "kind": "material", "shape": "chemical" },
+    { "key": "supplies", "kind": "material", "shape": "packaging" },
+    { "key": "packaging", "kind": "material", "shape": "packaging" },
+    { "key": "resale", "kind": "product", "shape": "bought" }
+  ],
+  "categories": [
+    { "key": "raw_materials", "kinds": ["material"], "picking": "first_in", "type": "raw_material" },
+    {
+      "key": "studio_chemicals",
+      "kinds": ["material"],
+      "picking": "earliest_expiry",
+      "type": "chemical",
+      "needs_sds": true
+    },
+    { "key": "kiln_supplies", "kinds": ["material"], "picking": "first_in", "type": "supplies" },
+    { "key": "tools_consumables", "kinds": ["material"], "picking": "first_in", "type": "supplies" },
+    { "key": "packaging", "kinds": ["material"], "picking": "first_in", "type": "packaging" },
+    { "key": "functional_ware", "kinds": ["product"], "picking": "first_in" },
+    { "key": "decor", "kinds": ["product"], "picking": "first_in" },
+    { "key": "art_pieces", "kinds": ["product"], "picking": "first_in" },
+    { "key": "ornaments_jewellery", "kinds": ["product"], "picking": "first_in" },
+    { "key": "seconds", "kinds": ["product"], "picking": "first_in" },
+    { "key": "resale", "kinds": ["product"], "picking": "first_in", "type": "resale" }
+  ],
+  "properties": [
+    {
+      "key": "signal_word",
+      "kind": "material",
+      "type": "select",
+      "options": ["danger", "warning"]
+    },
+    {
+      "key": "pictograms",
+      "kind": "material",
+      "type": "multi_select",
+      "options": [
+        "explosive",
+        "flammable",
+        "oxidizer",
+        "compressed_gas",
+        "corrosive",
+        "toxic",
+        "harmful",
+        "health_hazard",
+        "environment"
+      ]
+    },
+    { "key": "protective_equipment", "kind": "material", "type": "text" },
+    {
+      "key": "safe_for",
+      "kind": "product",
+      "type": "multi_select",
+      "options": ["food", "dishwasher", "microwave", "oven"]
+    },
+    { "key": "kiln", "kind": "run", "type": "text" },
+    { "key": "firing_schedule", "kind": "run", "type": "text" }
+  ],
+  "reasons": ["cracked_in_firing", "broken", "test_piece", "sample"],
+  "hold_reasons": ["quality_check"]
+}
