@@ -54,7 +54,7 @@ CAPABILITIES = Capabilities(
 class FakeConnector:
     shop_domain: str = "tea.myshopify.com"
     account_label: str | None = "Tea House"
-    signing_secret: str = "signing-secret"
+    signing_secret: str | None = "signing-secret"
     capabilities: Capabilities = CAPABILITIES
     #: Refuse every call with this, once set, and what the store says of it.
     refuse: ConnectError | None = None

@@ -43,10 +43,9 @@ DESCRIPTION = (
     "dashboards."
 )
 
-#: The oldest Initiative release Hoard runs on: the one that delivers a
-#: community's email to a plug-in and signs a person in to a plug-in across
-#: their whole account.
-MIN_APP_VERSION = "0.83.0"
+#: The oldest Initiative release Hoard runs on: the one that lends one
+#: plug-in's connection to another of its publisher's.
+MIN_APP_VERSION = "0.84.0"
 
 #: The longest release notes a listing holds (the marketplace's listing schema).
 RELEASE_NOTES_LIMIT = 5000

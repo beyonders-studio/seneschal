@@ -7,6 +7,14 @@ an admin typed, and the managed values Hoard's ``after_connect`` answered
 configuration, the secrets decrypted, and :func:`connect` reads them there. A
 connector holds no database session: callers record what it answers.
 
+A channel's store may instead be reached through another plug-in of Hoard's
+publisher that connected it (:data:`BORROWED`): Hoard's connection borrows
+that plug-in's, holds only what its ``after_connect`` answered, and is lent
+the other connection's token by Initiative (:func:`lent_by`). While it holds
+values, :func:`connect` reads the store through it rather than the channel's
+own connection. That plug-in's events say what changed at the store
+(:meth:`Borrowed.nudge`).
+
 A connector:
 
 * checks the connection (:meth:`Connector.check`) and keeps the store's
@@ -47,6 +55,7 @@ pages translate.
 
 from __future__ import annotations
 
+import time
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -54,8 +63,10 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Protocol
 
+from hoard.channels.tokens import Lent
 from hoard.records import Channel, FieldOwner
 from seneschal_core.api import Plugin
+from seneschal_core.initiative_api import InitiativeRefused, InitiativeUnavailable
 
 
 class ConnectError(StrEnum):
@@ -76,6 +87,10 @@ class ConnectError(StrEnum):
     STORE_UNREACHABLE = "STORE_UNREACHABLE"
     #: The store refused a webhook subscription.
     STORE_SUBSCRIPTION_REFUSED = "STORE_SUBSCRIPTION_REFUSED"
+    #: Initiative no longer lends the token of the connection Hoard borrows:
+    #: the plug-in that made it was removed, or its connection cleared or
+    #: changed. The refusal's detail is Initiative's.
+    STORE_NOT_LENT = "STORE_NOT_LENT"
     #: Hoard has no connector for the channel yet.
     CHANNEL_UNSUPPORTED = "CHANNEL_UNSUPPORTED"
 
@@ -136,11 +151,12 @@ class Capabilities:
 @dataclass(frozen=True)
 class Connected:
     """A connection the store accepted: the store's own address, what it calls
-    itself, and the secret its webhooks are signed with."""
+    itself, and the secret its webhooks are signed with; None through a lent
+    token, whose webhooks are the lender's."""
 
     shop_domain: str
     account_label: str | None
-    signing_secret: str
+    signing_secret: str | None
 
 
 @dataclass(frozen=True)
@@ -563,16 +579,89 @@ class Connector(Protocol):
         ...
 
 
-def _shopify(values: Mapping[str, Any]) -> Connector:
+def _shopify(values: Mapping[str, Any], lent: Lent | None) -> Connector:
     from hoard.channels import shopify
 
-    return shopify.connector(values)
+    return shopify.connector(values, lent)
 
 
-#: How each channel's connector is built from its connection's values.
-CONNECTORS: dict[Channel, Callable[[Mapping[str, Any]], Connector]] = {
+#: How each channel's connector is built from its connection's values, and
+#: the token it is lent, if any.
+CONNECTORS: dict[Channel, Callable[[Mapping[str, Any], Lent | None], Connector]] = {
     Channel.SHOPIFY: _shopify,
 }
+
+#: How long a lent token is kept when Initiative doesn't say when it expires.
+LENT_SECONDS = 300.0
+
+
+@dataclass(frozen=True)
+class Borrowed:
+    """Hoard's connection to a channel's store through another plug-in's
+    (``borrow`` in its manifest), and that plug-in's events about the store."""
+
+    #: Hoard's connection.
+    connection: str
+    #: The plug-in that lends its connection, and that connection.
+    plugin: str
+    lent: str
+    #: The events Hoard hears, by name: what each says changed, and the key
+    #: of its payload naming the record, by the store's id for it.
+    events: Mapping[str, tuple[NudgeTopic, str]]
+
+    def event_type(self, name: str) -> str:
+        """The event ``name`` as a subscription names it."""
+        return f"plugin.{self.plugin}.{name}"
+
+    def nudge(self, event_type: str, payload: Mapping[str, Any]) -> Nudge | None:
+        """What one of its events says changed, or None for one Hoard doesn't hear."""
+        name = event_type.removeprefix(f"plugin.{self.plugin}.")
+        heard = self.events.get(name) if name != event_type else None
+        if heard is None:
+            return None
+        topic, key = heard
+        external_id = payload.get(key)
+        return Nudge(topic, external_id) if isinstance(external_id, str) and external_id else None
+
+
+_ORDER = (NudgeTopic.ORDER, "order_id")
+_PRODUCT = (NudgeTopic.PRODUCT, "product_id")
+
+#: The connection Hoard borrows for each channel's store, where it borrows one.
+BORROWED: dict[Channel, Borrowed] = {
+    Channel.SHOPIFY: Borrowed(
+        connection="shopify-store",
+        plugin="beyonders-studio.shopify",
+        lent="store",
+        events={
+            "order-placed": _ORDER,
+            "order-updated": _ORDER,
+            "order-paid": _ORDER,
+            "order-fulfilled": _ORDER,
+            "order-cancelled": _ORDER,
+            "order-refunded": _ORDER,
+            "return-requested": _ORDER,
+            "product-created": _PRODUCT,
+            "product-changed": _PRODUCT,
+            "product-deleted": _PRODUCT,
+            "stock-changed": (NudgeTopic.INVENTORY, "inventory_item_id"),
+        },
+    ),
+}
+
+
+def channel_of(connection: object) -> Channel:
+    """The channel whose store ``connection`` connects: one named for the
+    channel, or one borrowed for it. Raises ValueError for neither."""
+    for channel, borrowed in BORROWED.items():
+        if connection == borrowed.connection:
+            return channel
+    return Channel(connection)
+
+
+def borrows(connection: object) -> bool:
+    """Whether ``connection`` is one Hoard borrows."""
+    return any(connection == borrowed.connection for borrowed in BORROWED.values())
 
 
 def order_page(channel: Channel, shop_domain: str, order_id: str) -> str | None:
@@ -583,20 +672,61 @@ def order_page(channel: Channel, shop_domain: str, order_id: str) -> str | None:
     return None
 
 
-def connector_for(channel: Channel, values: Mapping[str, Any]) -> Connector:
-    """The connector for ``channel``'s store, from its connection's values."""
+def connector_for(
+    channel: Channel, values: Mapping[str, Any], lent: Lent | None = None
+) -> Connector:
+    """The connector for ``channel``'s store, from its connection's values,
+    and the token it is ``lent``, if it borrows one."""
     build = CONNECTORS.get(channel)
     if build is None:
         raise ConnectRefused(ConnectError.CHANNEL_UNSUPPORTED)
-    return build(values)
+    return build(values, lent)
+
+
+def lent_by(plugin: Plugin, community_ref: str, connection_ref: str) -> Lent:
+    """The token Initiative lends the community's connection that
+    ``connection_ref`` names."""
+
+    async def issue() -> tuple[str, float]:
+        try:
+            token = await plugin.api.connection_token(community_ref, connection_ref)
+        except InitiativeRefused as refused:
+            raise ConnectRefused(ConnectError.STORE_NOT_LENT, str(refused.detail)) from None
+        except InitiativeUnavailable as unavailable:
+            raise ConnectRefused(ConnectError.STORE_UNREACHABLE, str(unavailable)) from None
+        lifetime = LENT_SECONDS if token.expires_at is None else token.expires_at - time.time()
+        return token.access_token, lifetime
+
+    return Lent(connection_ref, issue)
+
+
+async def held(
+    plugin: Plugin, community_ref: str, channel: Channel
+) -> tuple[Mapping[str, Any], str | None] | None:
+    """The values the community's connection to its store on ``channel``
+    holds now, and the handle of one Hoard borrows: the borrowed connection
+    while it holds values, else the channel's own; None while neither does."""
+    config = await plugin.api.installation_config(community_ref)
+    connections, refs = config.get("connections"), config.get("connection_refs")
+    if not isinstance(connections, dict):
+        return None
+    borrowed = BORROWED.get(channel)
+    if borrowed is not None:
+        values = connections.get(borrowed.connection)
+        ref = refs.get(borrowed.connection) if isinstance(refs, dict) else None
+        if isinstance(values, dict) and values and isinstance(ref, str) and ref:
+            return values, ref
+    values = connections.get(channel.value)
+    return (values, None) if isinstance(values, dict) and values else None
 
 
 async def connect(plugin: Plugin, community_ref: str, channel: Channel) -> Connector | None:
     """The connector for the community's store on ``channel``, from the values
-    its connection holds now; None while it holds none."""
-    config = await plugin.api.installation_config(community_ref)
-    connections = config.get("connections")
-    values = connections.get(channel.value) if isinstance(connections, dict) else None
-    if not isinstance(values, dict) or not values:
+    its connection holds now (:func:`held`); None while it holds none."""
+    found = await held(plugin, community_ref, channel)
+    if found is None:
         return None
-    return connector_for(channel, values)
+    values, ref = found
+    return connector_for(
+        channel, values, None if ref is None else lent_by(plugin, community_ref, ref)
+    )

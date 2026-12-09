@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 
 from hoard import events, plugin_manifest
+from hoard.channels import BORROWED
 from hoard.endpoints import ENDPOINTS
 from hoard.records import Channel
 from seneschal_core.sign_in import API_PREFIX, RETURN_PATH
@@ -120,7 +121,8 @@ def test_its_store_connections_route_and_check_their_webhooks():
 
     reads = {e["id"]: e for e in definition["endpoints"] if e["direction"] == "read"}
 
-    assert set(connections) == {Channel.SHOPIFY.value}
+    borrowed = BORROWED[Channel.SHOPIFY]
+    assert set(connections) == {Channel.SHOPIFY.value, borrowed.connection}
     for connection in connections.values():
         assert connection["scope"] == "static" and connection["after_connect"] is True
         # Initiative walks an admin through the sync, and draws its summary:
@@ -142,6 +144,12 @@ def test_its_store_connections_route_and_check_their_webhooks():
     assert verify["secret"] == "{signing_secret}"
     assert managed["signing_secret"]["type"] == "secret"
     assert {"header"} == set(route) - {"connection", "field"}
+    # The borrowed connection holds only what after_connect answers, with the
+    # community's leave to call the plug-in it borrows from.
+    lent = connections[borrowed.connection]
+    assert lent["borrow"] == {"plugin": borrowed.plugin, "connection": borrowed.lent}
+    assert all(field.get("managed") for field in lent["fields"])
+    assert f"plugins:{borrowed.plugin}" in definition["service"]["scopes"]
     for schedule in definition["schedules"]:
         assert IDENTIFIER.match(schedule["id"]) and re.fullmatch(r"[0-9]+[mh]", schedule["every"])
     assert len({schedule["id"] for schedule in definition["schedules"]}) == 2

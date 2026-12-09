@@ -41,7 +41,7 @@ def shop(
     """The store the community's Shopify connection reaches, selling chai in
     two sizes."""
     fake = FakeConnector()
-    monkeypatch.setitem(channels.CONNECTORS, Channel.SHOPIFY, lambda values: fake)
+    monkeypatch.setitem(channels.CONNECTORS, Channel.SHOPIFY, lambda values, lent: fake)
     initiative_stand_in.connections[community_ref] = {"shopify": {"shop": fake.shop_domain}}
     fake.shop_products["p1"] = StoreProduct(
         id="p1",

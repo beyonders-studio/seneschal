@@ -64,7 +64,7 @@ def shop(
     does not, and an archived one; stock and costs; an order still to send;
     and fields for the products' origin and their variants' allergens."""
     fake = FakeConnector()
-    monkeypatch.setitem(channels.CONNECTORS, Channel.SHOPIFY, lambda values: fake)
+    monkeypatch.setitem(channels.CONNECTORS, Channel.SHOPIFY, lambda values, lent: fake)
     initiative_stand_in.connections[community_ref] = {"shopify": {"shop": fake.shop_domain}}
     fake.shop_locations = {"loc-1": "Shop", "loc-2": "Warehouse", "loc-3": "Pop-up"}
     fake.shop_products = {

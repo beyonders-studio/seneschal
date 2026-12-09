@@ -7,12 +7,24 @@ import asyncio
 import time
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 
 #: How long before a token expires it is asked for again.
 EXPIRY_SKEW_SECONDS = 60.0
 
 #: Asks the store for a token: answers it, and how many seconds it lasts.
 Issue = Callable[[], Awaitable[tuple[str, float]]]
+
+
+@dataclass(frozen=True)
+class Lent:
+    """A token Hoard is lent rather than issued: that of another plug-in's
+    connection to the store, which Initiative holds and hands over."""
+
+    #: What the token is kept under: the connection's handle.
+    key: str
+    #: Asks for it.
+    issue: Issue
 
 
 class Tokens:

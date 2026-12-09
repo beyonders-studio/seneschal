@@ -38,7 +38,7 @@ TYPED = {"shop": "tea.myshopify.com", "client_id": "client", "client_secret": "s
 def store(monkeypatch: pytest.MonkeyPatch) -> FakeConnector:
     """The store every Shopify connection reaches."""
     fake = FakeConnector()
-    monkeypatch.setitem(channels.CONNECTORS, Channel.SHOPIFY, lambda values: fake)
+    monkeypatch.setitem(channels.CONNECTORS, Channel.SHOPIFY, lambda values, lent: fake)
     return fake
 
 
@@ -300,6 +300,64 @@ async def test_clearing_the_connection_unsubscribes_and_disconnects_its_store(
 
     assert answer.status_code == 204
     assert store.subscriptions == set()
+    assert [kept.connected for kept in await _stores(serving_database, organization_id)] == [False]
+
+
+async def test_a_borrowed_connection_is_checked_with_its_lent_token(
+    call, store: FakeConnector, serving_database, organization_id, monkeypatch
+):
+    built: list[tuple[Mapping[str, Any], Any]] = []
+
+    def build(values: Mapping[str, Any], lent: Any) -> FakeConnector:
+        built.append((values, lent))
+        return store
+
+    monkeypatch.setitem(channels.CONNECTORS, Channel.SHOPIFY, build)
+    store.signing_secret = None
+    lent = {"connection": "shopify-store", "values": {"domain": "tea.myshopify.com"}}
+
+    assert (await call("after_connect", lent)).status_code == 400
+    answer = await call("after_connect", {**lent, "access_token": "lent-token"})
+
+    assert (answer.status_code, answer.json()) == (
+        200,
+        {"values": {"shop_domain": "tea.myshopify.com"}, "account_label": "Tea House"},
+    )
+    [(values, token)] = built
+    assert values == {"domain": "tea.myshopify.com"}
+    assert (await token.issue())[0] == "lent-token"
+    [kept] = await _stores(serving_database, organization_id)
+    assert (kept.channel, kept.connected) == (Channel.SHOPIFY, True)
+
+
+async def test_clearing_one_connection_leaves_a_store_the_other_holds_connected(
+    call,
+    store: FakeConnector,
+    initiative_stand_in,
+    community_ref,
+    serving_database,
+    organization_id,
+):
+    await call("after_connect", {"connection": "shopify", "values": TYPED})
+    held = {**TYPED, "shop_domain": "tea.myshopify.com", "signing_secret": "signing-secret"}
+    store.subscriptions.add(ADDRESS)
+    initiative_stand_in.connections[community_ref] = {
+        "shopify-store": {"shop_domain": "tea.myshopify.com"}
+    }
+    initiative_stand_in.connection_refs[community_ref] = {"shopify-store": "ref-1"}
+
+    # The store moved to the borrowed connection: clearing its own keeps it.
+    assert (await call("revoke", {"connection": "shopify", "values": held})).status_code == 204
+    assert store.subscriptions == set()
+    assert [kept.connected for kept in await _stores(serving_database, organization_id)] == [True]
+
+    # Clearing the borrowed one too, with nothing holding the store, ends it.
+    initiative_stand_in.connections[community_ref] = {}
+    store.subscriptions.add(ADDRESS)
+    borrowed = {"connection": "shopify-store", "values": {"shop_domain": "tea.myshopify.com"}}
+    assert (await call("revoke", borrowed)).status_code == 204
+    # A borrowed connection made no subscription to remove.
+    assert store.subscriptions == {ADDRESS}
     assert [kept.connected for kept in await _stores(serving_database, organization_id)] == [False]
 
 

@@ -38,7 +38,7 @@ from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from urllib.parse import parse_qsl
+from urllib.parse import parse_qsl, unquote
 
 import httpx2
 import jwt
@@ -313,6 +313,11 @@ class InitiativeStandIn:
         #: Each static connection's values, by community and connection id, as
         #: the install's configuration hands them over.
         self.connections: dict[str, dict[str, dict[str, Any]]] = {}
+        #: Each static connection's handle, by community and connection id.
+        self.connection_refs: dict[str, dict[str, str]] = {}
+        #: The access token each connection's handle is answered with; one
+        #: without is refused, as a connection with no token to give is.
+        self.connection_tokens: dict[str, str] = {}
         #: Sign in with Initiative: each code not yet spent, and the sign-in
         #: it was made for.
         self.codes: dict[str, _SignInGrant] = {}
@@ -345,6 +350,13 @@ class InitiativeStandIn:
             if path.startswith(f"/c/{self.PART_COMMUNITY}/{PARTS_PATH}/"):
                 return self._part(request, path)
             route = self.routes.get((request.method, path.removeprefix(COMMUNITY_PREFIX)))
+            if (
+                route is None
+                and request.method == "POST"
+                and path.startswith(f"{INSTALLATION_PREFIX}/connections/")
+                and path.endswith("/token")
+            ):
+                route = self._connection_token
             if route is None:
                 return httpx2.Response(404)
             scheme, _, token = request.headers.get("authorization", "").partition(" ")
@@ -689,10 +701,20 @@ class InitiativeStandIn:
                 "config_state_detail": None,
                 "needs_config": not connections,
                 "connections": connections,
-                "connection_refs": {},
+                "connection_refs": self.connection_refs.get(community_ref, {}),
                 "member_connections": [],
             },
         )
+
+    def _connection_token(self, request: httpx2.Request) -> httpx2.Response:
+        """The access token of the connection the path names by its handle,
+        in the token's community."""
+        ref = unquote(request.url.raw_path.decode().partition("?")[0].rsplit("/", 2)[-2])
+        held = self.connection_refs.get(self._community(request), {}).values()
+        token = self.connection_tokens.get(ref) if ref in held else None
+        if token is None:
+            return httpx2.Response(409, json={"detail": "PLUGIN_CHANNEL_CONNECTION_NOT_LENT"})
+        return httpx2.Response(200, json={"access_token": token, "expires_at": None})
 
     def _search_people(self, request: httpx2.Request) -> httpx2.Response:
         """The members ``user_id`` names, or those whose handle holds

@@ -130,6 +130,20 @@ async def test_check_refuses_a_custom_domain_before_calling():
     assert shop.tokens == []
 
 
+async def test_a_lent_token_checks_by_the_scopes_the_store_answers_and_subscribes_nowhere():
+    shop = FakeShop()
+    connector = shop.connector(lent=shop.lend())
+    assert await connector.check() == Connected("tea.myshopify.com", "Tea House", None)
+    assert shop.tokens == ["lent-1"]
+    await connector.subscribe("https://initiative.example/api/v1/plugin-hooks/x")
+    await connector.unsubscribe("https://initiative.example/api/v1/plugin-hooks/x")
+    assert shop.operations() == ["HoardAccessScopes", "HoardShop"]
+    shop.scopes = ["read_products"]
+    with pytest.raises(ConnectRefused) as refused:
+        await shop.connector(lent=shop.lend()).check()
+    assert refused.value.code is ConnectError.STORE_SCOPES_MISSING
+
+
 async def test_subscribe_makes_only_the_missing_topics_and_unsubscribe_removes_them():
     shop = FakeShop()
     address = "https://initiative.example/api/v1/plugin-hooks/beyonders-studio.hoard"

@@ -48,7 +48,7 @@ from collections.abc import AsyncIterator, Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx2
 from cryptography.hazmat.primitives.asymmetric import ed25519
@@ -373,6 +373,32 @@ class InitiativeApi:
             (community_ref, None, None), "GET", f"{INSTALLATION_PREFIX}/config", None, None
         )
         return answer if isinstance(answer, dict) else {}
+
+    async def connection_token(
+        self, community_ref: str, connection_ref: str
+    ) -> sdk_client.ConnectionToken:
+        """A usable access token for the install's connection that
+        ``connection_ref`` names (its ``connection_refs`` in
+        :meth:`installation_config`): Initiative refreshes it, or mints it.
+        Ask again rather than store it. Raises :class:`InitiativeRefused` when
+        the connection has no token to give."""
+        answer = await self._request(
+            (community_ref, None, None),
+            "POST",
+            f"{INSTALLATION_PREFIX}/connections/{quote(connection_ref, safe='')}/token",
+            None,
+            None,
+        )
+        token = answer.get("access_token") if isinstance(answer, dict) else None
+        if not isinstance(token, str) or not token:
+            raise InitiativeUnavailable("Initiative answered a connection token without one")
+        expires_at = answer.get("expires_at")
+        return sdk_client.ConnectionToken(
+            token,
+            float(expires_at)
+            if isinstance(expires_at, int | float) and not isinstance(expires_at, bool)
+            else None,
+        )
 
     async def write_metadata(
         self,
