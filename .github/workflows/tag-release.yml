@@ -1,13 +1,11 @@
 name: Tag releases
 
 # A release pull request (release/<app>-v<x.y.z>, as scripts/release/cut names
-# it) that merges into dev is ready to be tagged <app>-v<x.y.z>, which starts
-# the app's release (publish.yml, native.yml). Only the organization's admins
-# create release tags (the repository's Release tags ruleset), so this checks
-# the merge and comments the command for one of them to run. It names the
-# commit the pull request reviewed, so nothing merged into dev after the cut
-# ships unlisted. Merged or closed, the release branch is then deleted, so a
-# closed one can be cut again.
+# it) that merges into dev is tagged <app>-v<x.y.z> as the release app. The tag
+# starts the app's release (publish.yml, native.yml), which a tag pushed with
+# the workflow's own token would not. It names the commit the pull request
+# reviewed, so nothing merged into dev after the cut ships unlisted. Merged or
+# closed, the release branch is then deleted, so a closed one can be cut again.
 
 on:
   pull_request:
@@ -18,31 +16,34 @@ permissions: {}
 
 jobs:
   tag:
-    name: Name the tag for ${{ github.event.pull_request.head.ref }}
+    name: Tag ${{ github.event.pull_request.head.ref }}
     # A fork's branch of the same name is not a release.
     if: >-
       startsWith(github.event.pull_request.head.ref, 'release/')
       && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions:
-      # Deleting the release branch.
-      contents: write
-      # The comment naming the tag.
-      pull-requests: write
+    permissions: {}
     steps:
+      # Pushing the tag and deleting the branch: the rulesets on release tags
+      # and branches let only the release app and the organization's admins.
+      - name: Get the release app's token
+        id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event.pull_request.merged
         with:
           fetch-depth: 0
-          persist-credentials: false
+          token: ${{ steps.app.outputs.token }}
 
-      - name: Name the tag
+      - name: Tag the release
         if: github.event.pull_request.merged
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
@@ -63,21 +64,12 @@ jobs:
             echo "::error::$BRANCH releases $version, but apps/$app/VERSION holds '$held' at ${sha::7}."
             exit 1
           fi
-          body="$(
-          cat <<EOF
-          Ready to release. An organization admin tags it \`$tag\`, which publishes it:
-
-          \`\`\`sh
-          git fetch origin && git push origin $sha:refs/tags/$tag
-          \`\`\`
-          EOF
-          )"
-          gh pr comment "$PR" -R "$REPO" --body "$body"
-          echo "$body" >> "$GITHUB_STEP_SUMMARY"
+          git push origin "$sha:refs/tags/$tag"
+          echo "Tagged ${sha::7} $tag." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Delete the release branch
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
           REPO: ${{ github.repository }}
         run: |

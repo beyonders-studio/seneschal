@@ -4,8 +4,7 @@
 # the version, raises MIN_NATIVE_VERSION when the phone app's native code
 # changed since the app's last release, and regenerates the API client, whose
 # files carry the version; then its pull request into dev. Once that merges,
-# an organization admin tags it <app>-v<version> (tag-release.yml comments the
-# command), which publishes the release.
+# tag-release.yml tags it <app>-v<version>, which publishes the release.
 #
 # Usage: scripts/release/cut <app> patch|minor|major|<x.y.z> [--dry-run]
 #
@@ -99,7 +98,7 @@ git commit --quiet -m "Release $app $version"
 git push --quiet -u origin "$branch"
 trap - ERR
 
-body="Releases $app $version (it was $current). Once this merges, an organization admin tags it \`$tag\` with the command tag-release.yml comments here, which publishes its image, its GitHub Release and its pin.
+body="Releases $app $version (it was $current). Once this merges, tag-release.yml tags it \`$tag\`, which publishes its image, its GitHub Release and its pin.
 
 Anything else the release needs, such as a newer oldest Initiative in the listing, is committed to this branch before it merges.
 

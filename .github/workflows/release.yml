@@ -4,8 +4,7 @@ name: Release
 # runs as the release app, so the pull request it opens gets its CI, as one a
 # person opened would; one opened with the workflow's own token starts none.
 # Every run waits for a code owner's approval (the release environment).
-# Once the pull request merges, an admin tags it, which releases the app
-# (tag-release.yml comments the command).
+# Merging the pull request releases the app (tag-release.yml).
 
 on:
   workflow_dispatch:
