@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Whether a phone app's native code changed between two commits: a change that
+# needs a new phone app, not just a new bundle over the air. Exits 0 when it
+# changed, 1 when it did not. scripts/ci/check native and scripts/release/cut
+# both ask it.
+#
+# Usage: scripts/release/native-changed <app> <from> <to>
+
+set -euo pipefail
+
+app=$1
+from=$2
+to=$3
+
+git diff --quiet "$from" "$to" -- \
+  "apps/$app/native.json" \
+  "apps/$app/frontend/capacitor.config.ts" \
+  "apps/$app/frontend/android" \
+  "apps/$app/frontend/ios" \
+  packages/native || exit 0
+
+# The Capacitor plug-ins the frontend depends on are native code too.
+if git diff "$from" "$to" -- "apps/$app/frontend/package.json" \
+  | grep -qE '^[-+][[:space:]]*"@(capacitor|capacitor-community|capacitor-mlkit|capgo|capawesome)/'; then
+  exit 0
+fi
+exit 1
