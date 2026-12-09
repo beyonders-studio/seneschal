@@ -343,6 +343,108 @@
         }
       }
     },
+    "pottery_glass": {
+      "name": "Pottery, glass and maker studio",
+      "kit_word": "class kit",
+      "units": {
+        "bag": "Bag",
+        "box": "Box",
+        "sheet": "Sheet",
+        "jar": "Jar",
+        "rod": "Rod",
+        "roll": "Roll"
+      },
+      "types": {
+        "raw_material": "Raw material",
+        "chemical": "Chemical",
+        "supplies": "Studio supplies",
+        "packaging": "Packaging",
+        "resale": "Bought to resell"
+      },
+      "categories": {
+        "raw_materials": "Raw materials",
+        "studio_chemicals": "Studio chemicals",
+        "kiln_supplies": "Kiln furniture and supplies",
+        "tools_consumables": "Tools and consumables",
+        "packaging": "Packaging",
+        "functional_ware": "Functional ware",
+        "decor": "Vases and decor",
+        "art_pieces": "Art and sculpture",
+        "ornaments_jewellery": "Ornaments and jewellery",
+        "seconds": "Seconds",
+        "resale": "Supplies for sale",
+        "clay": "Clay",
+        "glaze_materials": "Glaze materials",
+        "colorants": "Oxides, stains and colorants",
+        "commercial_glazes": "Commercial glazes and underglazes",
+        "glazes_slips": "Glazes and slips",
+        "bisqueware": "Bisqueware",
+        "bisque_blanks": "Bisque blanks",
+        "sheet_glass": "Sheet glass",
+        "rods_cane": "Rods and cane",
+        "frit_powder": "Frit and powder",
+        "batch_cullet": "Batch and cullet",
+        "came_foil_solder": "Came, foil and solder",
+        "fused_blanks": "Fused blanks and parts"
+      },
+      "properties": {
+        "signal_word": "Signal word",
+        "pictograms": "Hazard pictograms",
+        "protective_equipment": "Protective equipment",
+        "safe_for": "Safe for",
+        "kiln": "Kiln or annealer",
+        "firing_schedule": "Firing schedule",
+        "cone_range": "Cone range",
+        "leach_test": "Leach test report",
+        "coe": "Expansion (COE)"
+      },
+      "options": {
+        "signal_word": {
+          "danger": "Danger",
+          "warning": "Warning"
+        },
+        "pictograms": {
+          "explosive": "Explosive",
+          "flammable": "Flammable",
+          "oxidizer": "Oxidizer",
+          "compressed_gas": "Gas under pressure",
+          "corrosive": "Corrosive",
+          "toxic": "Acute toxicity",
+          "harmful": "Irritant or harmful",
+          "health_hazard": "Health hazard",
+          "environment": "Hazardous to the environment"
+        },
+        "safe_for": {
+          "food": "Food and drink",
+          "dishwasher": "Dishwasher",
+          "microwave": "Microwave",
+          "oven": "Oven"
+        }
+      },
+      "reasons": {
+        "cracked_in_firing": "Cracked or broke in the kiln",
+        "broken": "Broken or chipped",
+        "test_piece": "Test piece",
+        "sample": "Sample or display",
+        "glaze_defect": "Glaze defect",
+        "warped": "Warped or slumped",
+        "dried_out": "Dried out",
+        "devitrified": "Devitrified or bubbled",
+        "cutting_scrap": "Cutting scrap"
+      },
+      "hold_reasons": {
+        "quality_check": "Quality check",
+        "leach_test": "Awaiting a leach test"
+      },
+      "kits": {
+        "wheel_class": "Wheel-throwing class",
+        "handbuilding_class": "Handbuilding class",
+        "paint_your_own": "Paint your own pottery",
+        "fused_glass_workshop": "Fused glass workshop",
+        "stained_glass_class": "Stained glass class",
+        "glassblowing_session": "Glassblowing session"
+      }
+    },
     "restaurant_bar": {
       "name": "Restaurant, café and bar",
       "units": {
@@ -425,6 +527,30 @@
       "hint": "Retail stock is kept apart from what you use: its own categories, flagged earlier before they expire so there's time to sell them, and Orders for anything you sell online. What sells at your till is found by counting the shelf.",
       "yes": "Hoard adds retail categories and turns on Orders.",
       "no": "Hoard keeps only what you use."
+    },
+    "works_clay": {
+      "title": "Do you work in clay?",
+      "hint": "Clay, glaze materials, colorants and commercial glazes each get a category, kept with their safety data sheets. So do the glazes and slips you mix from your recipes, and the bisqueware waiting for glaze.",
+      "yes": "Hoard adds clay and glaze categories, each material's cone range, and a hold for pieces awaiting a leach test.",
+      "no": "Hoard leaves clay out."
+    },
+    "clay_classes": {
+      "title": "Do you run clay classes?",
+      "hint": "List what each class uses as a class kit, such as clay, glaze and bisque blanks, then record how many of each you ran each day. Hoard takes them out of stock as you go, and reports what each class costs in materials.",
+      "yes": "Hoard starts with a kit for wheel throwing, handbuilding and paint your own pottery, and a category for bisque blanks.",
+      "no": "A stocktake finds what classes used. You can turn this on later in Settings."
+    },
+    "works_glass": {
+      "title": "Do you work in glass?",
+      "hint": "Sheet glass, rods, frit, batch and stained glass supplies each get a category, the ones that need them kept with their safety data sheets. Each glass can note its expansion (COE), so you can tell which fuse together.",
+      "yes": "Hoard adds glass categories, each glass's expansion, and a category for fused blanks.",
+      "no": "Hoard leaves glass out."
+    },
+    "glass_classes": {
+      "title": "Do you run glass classes?",
+      "hint": "List what each class uses as a class kit, such as sheet glass, frit and solder, then record how many of each you ran each day. Hoard takes them out of stock as you go, and reports what each class costs in materials.",
+      "yes": "Hoard starts with a kit for a fused glass workshop, a stained glass class and a glassblowing session.",
+      "no": "A stocktake finds what classes used. You can turn this on later in Settings."
     }
   }
 }
