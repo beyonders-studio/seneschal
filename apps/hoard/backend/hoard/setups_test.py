@@ -105,6 +105,7 @@ def test_the_first_open_dropdown_offers_each_industry():
         "crafts_assembly",
         "drinks",
         "esthetics_skin_care",
+        "pottery_glass",
         "restaurant_bar",
     ]
 
@@ -117,6 +118,7 @@ def test_the_first_open_dropdown_offers_each_industry():
         "crafts_assembly",
         "drinks",
         "esthetics_skin_care",
+        "pottery_glass",
         "restaurant_bar",
     ],
 )
@@ -401,6 +403,33 @@ async def test_a_setups_answers_add_what_each_needs(db: WriteSession):
     assert shelf == (CategoryKind.PRODUCT, 90, False)
     reasons = (await db.exec(select(AdjustmentReason.name))).all()
     assert {"<reasons.pulled_for_back_bar>", "<reasons.given_as_sample>"} <= set(reasons)
+
+
+async def test_a_studio_adds_only_the_media_it_works_in(db: WriteSession):
+    words = json.loads(LOCALE.read_text(encoding="utf-8"))["setups"]["pottery_glass"]
+    studio = setups.setups()["pottery_glass"]
+    # A pottery-only studio, as the page offers it first, keeps no kits.
+    assert studio.answered({}).kits_on is False
+    assert "categories.sheet_glass" not in studio.answered({}).words()
+    # Clay classes follow a yes to clay, so a glass studio isn't asked them.
+    glass = studio.answered({"works_clay": False, "clay_classes": True, "works_glass": True})
+    assert glass.kits == ()
+
+    taught = studio.answered({"works_glass": True, "glass_classes": True})
+    await setups.add(db, taught, {word: _said(words, word) for word in taught.words()})
+
+    settings = (await db.exec(select(OrganizationSettings))).one()
+    assert (settings.making, settings.selling) == (True, True)
+    assert (settings.kits, settings.kit_word) == (True, "class kit")
+    kits = (await db.exec(select(Kit.name).order_by(col(Kit.name)))).all()
+    assert kits == ["Fused glass workshop", "Glassblowing session", "Stained glass class"]
+    sheeted = (await db.exec(select(Category.name).where(col(Category.needs_sds)))).all()
+    assert {"Clay", "Frit and powder", "Came, foil and solder"} <= set(sheeted)
+    assert "Sheet glass" not in sheeted
+    firing = await db.exec(
+        select(PropertyDefinition.key).where(PropertyDefinition.kind == RecordKind.RUN)
+    )
+    assert sorted(firing.all()) == ["firing_schedule", "kiln"]
 
 
 def test_an_answer_adds_only_what_a_setup_file_holds():
