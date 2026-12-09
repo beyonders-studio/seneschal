@@ -3,7 +3,10 @@
 * The store's address is its ``myshopify.com`` one (:func:`shop_address`).
 * A token comes from the client credentials grant: the store's app's client
   ID and secret, posted to the store, answer a token for 24 hours and the
-  permissions the store granted. Tokens are kept in
+  permissions the store granted. Or it is lent
+  (:class:`~hoard.channels.tokens.Lent`): Initiative hands over the token of
+  the connection another plug-in made to the store, and the store answers
+  what it may do (:data:`ACCESS_SCOPES`). Tokens are kept in
   :data:`hoard.channels.tokens.TOKENS`, and the permissions beside them.
 * Every call is paced by the store's query cost budget (:class:`Pacer`): the
   store says what a call cost and how much budget is left, and the next call
@@ -23,7 +26,7 @@ from typing import Any
 import httpx2
 
 from hoard.channels import ConnectError, ConnectRefused
-from hoard.channels.tokens import TOKENS, Tokens
+from hoard.channels.tokens import TOKENS, Lent, Tokens
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +48,9 @@ DEFAULT_COST = 50.0
 RETRY_SECONDS = 1.0
 
 _TIMEOUT_SECONDS = 30.0
+
+#: The permissions the store granted the app whose token Hoard holds.
+ACCESS_SCOPES = "query HoardAccessScopes { currentAppInstallation { accessScopes { handle } } }"
 _SUFFIX = ".myshopify.com"
 _NAME_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
 
@@ -124,7 +130,8 @@ def _shared_http() -> httpx2.AsyncClient:
 
 
 class ShopifyClient:
-    """One store's Admin GraphQL API, with its app's client ID and secret."""
+    """One store's Admin GraphQL API, with its app's client ID and secret, or
+    with a ``lent`` token."""
 
     def __init__(
         self,
@@ -135,6 +142,7 @@ class ShopifyClient:
         http: httpx2.AsyncClient | None = None,
         pacer: Pacer | None = None,
         tokens: Tokens = TOKENS,
+        lent: Lent | None = None,
     ) -> None:
         self.shop = shop_address(shop)
         self.client_id = client_id
@@ -142,7 +150,12 @@ class ShopifyClient:
         self.http = http or _shared_http()
         self.pacer = pacer or PACERS.setdefault(self.shop, Pacer())
         self.tokens = tokens
-        self._key = f"shopify:{self.shop}:{client_id}"
+        self.lent = lent
+        self._key = (
+            f"shopify:{self.shop}:{client_id}"
+            if lent is None
+            else f"shopify:{self.shop}:lent:{lent.key}"
+        )
         self._costs: dict[str, float] = {}
 
     @property
@@ -153,12 +166,23 @@ class ShopifyClient:
         return await self.tokens.get(self._key, self._issue)
 
     async def granted(self, fresh: bool = False) -> frozenset[str]:
-        """The permissions the store granted the app, as its token says; a
+        """The permissions the store granted the app, as its token says, or,
+        for a lent token, as the store answers (:data:`ACCESS_SCOPES`); a
         ``fresh`` token is asked for first."""
         if fresh:
             self.tokens.forget(self._key)
         token = await self.token()
         held = _GRANTED.get(self._key)
+        if self.lent is not None and (fresh or held is None or held[0] != token):
+            data = await self.query(ACCESS_SCOPES)
+            installation = data.get("currentAppInstallation") or {}
+            scopes = frozenset(
+                str(scope.get("handle"))
+                for scope in installation.get("accessScopes") or []
+                if isinstance(scope, dict) and scope.get("handle")
+            )
+            _GRANTED[self._key] = (await self.token(), scopes)
+            return scopes
         if held is None or held[0] != token:
             self.tokens.forget(self._key)
             token = await self.token()
@@ -166,6 +190,8 @@ class ShopifyClient:
         return held[1] if held is not None and held[0] == token else frozenset()
 
     async def _issue(self) -> tuple[str, float]:
+        if self.lent is not None:
+            return await self.lent.issue()
         if not self.client_id or not self.client_secret:
             raise ConnectRefused(ConnectError.STORE_CREDENTIALS_REFUSED)
         try:

@@ -1894,16 +1894,28 @@ class SellingEvent(OrganizationRow, Stamped, table=True):
     cancelled_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
 
 
+class Hearing(StrEnum):
+    """What a webhook subscription Hoard keeps in Initiative hears."""
+
+    #: The community's calendar events changing.
+    CALENDAR = "calendar"
+    #: What changed at a store Hoard reaches through another plug-in's
+    #: connection, as that plug-in's events.
+    STORE = "store"
+
+
 class InitiativeSubscription(OrganizationRow, table=True):
-    """The webhook subscription Hoard keeps in its community's Initiative, to
-    hear its calendar events change at once (``hoard.calendar_changes``)."""
+    """A webhook subscription Hoard keeps in its community's Initiative, to
+    hear its calendar events, or a borrowed store, change at once
+    (``hoard.calendar_changes``): one of each."""
 
     __tablename__ = "initiative_subscriptions"
     __table_args__ = (
-        UniqueConstraint("organization_id", name="uq_initiative_subscriptions_organization"),
+        UniqueConstraint("organization_id", "hears", name="uq_initiative_subscriptions_hears"),
     )
 
     id: int = identity()
+    hears: Hearing = Field(sa_column=enum_column(Hearing, "hearing"))
     #: Initiative's id for it, which counts in each community apart.
     subscription_id: int = Field(sa_type=BigInteger)
     #: The secret its deliveries are signed with, sealed.

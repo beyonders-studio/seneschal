@@ -119,6 +119,13 @@ pages the image serves.
   (Hoard's `hoard/calendar_changes.py`). The plug-in SDK's `read_delivery`
   checks each against the secret kept for the subscription it names before
   anything acts on it.
+- **Another plug-in's connection:** an app's connection may borrow one a
+  plug-in of the same publisher lends (`borrow` and `lend` in their
+  manifests), once the community allows the app to use that plug-in. The app
+  checks it in `after_connect` with the lent token, asks Initiative for that
+  token by the connection's handle each time (`connection_token`), and hears
+  the plug-in's events through a subscription. Hoard reaches a Shopify store
+  through the Shopify plug-in this way (`hoard.channels.BORROWED`).
 - **Backups:** Initiative asks an app for its own part of a community's
   backup, and hands the part back to restore, through the `backup` and
   `restore` hooks (`seneschal_core.parts`). Hoard's part is its organization's

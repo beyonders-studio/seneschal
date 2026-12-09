@@ -3,6 +3,10 @@
 * **Checking** asks for a fresh token, reads the store's own address and
   name, and refuses an address that is not the store's ``myshopify.com`` one
   or a store whose app lacks a permission in :data:`REQUIRED_SCOPES`.
+* **A lent token** (:class:`~hoard.channels.tokens.Lent`) is that of the
+  connection another plug-in made to the store, whose app holds the store's
+  webhooks: Hoard subscribes to none, and hears the store's changes as that
+  plug-in's events (``hoard.store_events``).
 * **Webhooks** are subscribed per topic in :data:`TOPICS`, and in
   :data:`RETURN_TOPICS` where the store granted :data:`RETURNS_SCOPE`, aimed
   at the address Hoard is given. A delivery names the order, product or inventory
@@ -105,7 +109,7 @@ from hoard.channels import (
 )
 from hoard.channels.shopify import queries
 from hoard.channels.shopify.client import Pacer, ShopifyClient, user_errors
-from hoard.channels.tokens import TOKENS, Tokens
+from hoard.channels.tokens import TOKENS, Lent, Tokens
 
 logger = logging.getLogger(__name__)
 
@@ -239,7 +243,8 @@ _WEBHOOK_RECORDS = {
 
 
 class ShopifyConnector:
-    """A Shopify store, through the app its owner made for it."""
+    """A Shopify store, through the app its owner made for it, or through
+    the token of another plug-in's connection to it (``lent``)."""
 
     capabilities = CAPABILITIES
 
@@ -247,12 +252,14 @@ class ShopifyConnector:
         self,
         values: Mapping[str, Any],
         *,
+        lent: Lent | None = None,
         http: httpx2.AsyncClient | None = None,
         pacer: Pacer | None = None,
         tokens: Tokens = TOKENS,
         push_fulfillments: bool = PUSH_FULFILLMENTS,
     ) -> None:
         self.values = dict(values)
+        self.lent = lent
         self.push_fulfillments = push_fulfillments
         self._http = http
         self._pacer = pacer
@@ -262,16 +269,18 @@ class ShopifyConnector:
     @property
     def client(self) -> ShopifyClient:
         """The store's API, from the connection's values: the address the
-        store answered once checked, else the one typed."""
+        store answered once checked, else the one typed, or the one the lent
+        connection holds (``domain``)."""
         if self._client is None:
             values = self.values
             self._client = ShopifyClient(
-                str(values.get("shop_domain") or values.get("shop") or ""),
+                str(values.get("shop_domain") or values.get("shop") or values.get("domain") or ""),
                 str(values.get("client_id") or ""),
                 str(values.get("client_secret") or ""),
                 http=self._http,
                 pacer=self._pacer,
                 tokens=self._tokens,
+                lent=self.lent,
             )
         return self._client
 
@@ -289,12 +298,16 @@ class ShopifyConnector:
         if missing:
             raise ConnectRefused(ConnectError.STORE_SCOPES_MISSING, ", ".join(missing))
         name = shop.get("name")
-        return Connected(domain, name if isinstance(name, str) else None, client.client_secret)
+        return Connected(
+            domain, name if isinstance(name, str) else None, client.client_secret or None
+        )
 
     async def _subscriptions(self, address: str) -> list[dict[str, Any]]:
         return await self._pages(queries.WEBHOOKS, {"uri": address}, ("webhookSubscriptions",))
 
     async def subscribe(self, address: str) -> None:
+        if self.lent is not None:
+            return
         held = {subscription.get("topic") for subscription in await self._subscriptions(address)}
         returns = _covers(await self.client.granted(), RETURNS_SCOPE)
         granted = await self._granted_topics()
@@ -323,6 +336,8 @@ class ShopifyConnector:
         return found
 
     async def unsubscribe(self, address: str) -> None:
+        if self.lent is not None:
+            return
         for subscription in await self._subscriptions(address):
             data = await self.client.query(queries.WEBHOOK_DELETE, {"id": subscription["id"]})
             user_errors(data.get("webhookSubscriptionDelete"))

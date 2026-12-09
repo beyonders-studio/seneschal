@@ -243,3 +243,19 @@ async def test_it_reads_the_installs_configuration_in_its_community(
 
     assert (config["community_ref"], config["connections"]) == (community_ref, {"shopify": shopify})
     assert elsewhere["connections"] == {}
+
+
+async def test_it_asks_a_connections_token_by_its_handle_in_its_community(
+    api: InitiativeApi, initiative_stand_in: InitiativeStandIn, community_ref: str
+):
+    initiative_stand_in.connection_refs[community_ref] = {"store": "ref/1"}
+    initiative_stand_in.connection_tokens["ref/1"] = "vendor-token"
+
+    token = await api.connection_token(community_ref, "ref/1")
+
+    assert (token.access_token, token.expires_at) == ("vendor-token", None)
+    # Another community's handle, or one with no token to give, is refused.
+    for community, ref in ((f"{community_ref}-other", "ref/1"), (community_ref, "ref-2")):
+        with pytest.raises(InitiativeRefused) as refused:
+            await api.connection_token(community, ref)
+        assert refused.value.status_code == 409

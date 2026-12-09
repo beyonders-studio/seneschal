@@ -1,10 +1,13 @@
 """The hooks a store's connection calls, each naming its channel's connection
-in ``body["connection"]``:
+in ``body["connection"]``: the channel's own, or the one Hoard borrows for it
+(``hoard.channels.BORROWED``):
 
 * ``after_connect``: an admin saved the connection. Its connector checks the
   typed values at the store, and the permissions its app was granted; the
   answer is the store's own address and the secret its webhooks are signed
-  with, as managed values. Nothing is written to the store: the store is
+  with, as managed values. A borrowed connection is checked with the lent
+  connection's values and access token, which the body carries, and answers
+  the address alone. Nothing is written to the store: the store is
   pending until someone syncs it (``hoard.store_sync``), which subscribes to
   its webhooks. A store that refuses is refused, and its reason kept on the
   store (``last_check_error``).
@@ -14,12 +17,10 @@ in ``body["connection"]``:
   nothing to set up. A store that can't be read says why.
 * ``revoke``: the connection was cleared or replaced. The subscriptions made
   with the values it held are removed, and the store is no longer connected
-  if those values were its own.
+  if those values were its own and no connection holds it now.
 * ``webhook``: a delivery Initiative checked and routed here, for a synced
-  store. What it says changed is left as a nudge
-  (:class:`~hoard.records.StoreNudge`), which ``hoard.sync`` works. One nudge
-  waits per record until the worker takes it: an order's keeps the newest
-  body delivered for it. The hook answers Initiative's delivery, so it waits
+  store. What it says changed is left as a nudge (``hoard.nudges``), which
+  ``hoard.sync`` works. The hook answers Initiative's delivery, so it waits
   on no row the worker holds.
 
 and the schedules, by ``body["schedule"]``, for each synced store:
@@ -30,7 +31,8 @@ and the schedules, by ``body["schedule"]``, for each synced store:
   holds something else (``hoard.push``). Each reads on from the store's own
   marks, not from the schedule's ``since``. Then the selling events not over
   yet are read again from Initiative (``hoard.selling_events``), and the
-  subscription to their changes kept (``hoard.calendar_changes``);
+  subscriptions to their changes, and to a borrowed store's, kept
+  (``hoard.calendar_changes``);
 * ``upkeep``: each synced store's subscriptions finished, the push log
   pruned (``hoard.push``), the holds whose ready date has come noted
   (``hoard.holds``), the lots come to expire soon or expired noted
@@ -47,8 +49,6 @@ from collections.abc import Mapping
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import text
-from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import col, select
 
 from hoard import (
@@ -57,6 +57,7 @@ from hoard import (
     channels,
     expiry,
     holds,
+    nudges,
     plugin_manifest,
     push,
     selling_events,
@@ -66,10 +67,12 @@ from hoard import (
     sync,
 )
 from hoard.channels import Connected, ConnectError, ConnectRefused
-from hoard.records import Channel, Store, StoreNudge
+from hoard.channels.tokens import Lent
+from hoard.records import Channel, Store
 from seneschal_core import jobs, organizations, parts
 from seneschal_core.api import ErrorCode
 from seneschal_core.db import OrganizationSession, WriteSession
+from seneschal_core.initiative_api import InitiativeRefused
 from seneschal_core.platform import (
     HookBodyInvalid,
     HookCall,
@@ -79,10 +82,6 @@ from seneschal_core.platform import (
 )
 
 logger = logging.getLogger(__name__)
-
-#: How many times a webhook tries to leave its nudge while the worker takes
-#: the one waiting meanwhile.
-LEAVE_TRIES = 3
 
 #: The most of a refusal's message Initiative shows (the plug-in contract's
 #: ``textLength``).
@@ -105,6 +104,9 @@ WHAT_TO_FIX = {
         "The store didn't let Hoard hear about its orders and products."
     ),
     ConnectError.CHANNEL_UNSUPPORTED: "Hoard can't connect to this kind of store yet.",
+    ConnectError.STORE_NOT_LENT: (
+        "The Shopify plug-in's store changed or was disconnected. Connect it again."
+    ),
 }
 
 #: What Shopify answers a token request for a store outside the app's
@@ -126,7 +128,7 @@ def webhook_address(public_api_url: str) -> str:
 
 def _channel(body: Mapping[str, Any]) -> Channel:
     try:
-        return Channel(body.get("connection"))
+        return channels.channel_of(body.get("connection"))
     except ValueError:
         raise HookBodyInvalid("connection is not a channel Hoard sells on") from None
 
@@ -136,6 +138,37 @@ def _values(body: Mapping[str, Any]) -> Mapping[str, Any]:
     if not isinstance(values, dict):
         raise HookBodyInvalid("values is not an object")
     return values
+
+
+def _checked(call: HookCall, channel: Channel) -> channels.Connector:
+    """The connector ``after_connect`` checks: with the values typed, or, for
+    a borrowed connection, the lent connection's with the access token the
+    body carries."""
+    body = call.body
+    if not channels.borrows(body.get("connection")):
+        return channels.connector_for(channel, _values(body))
+    token = body.get("access_token")
+    if not isinstance(token, str) or not token:
+        raise HookBodyInvalid("a borrowed connection is checked with its access token")
+
+    async def issue() -> tuple[str, float]:
+        # Kept for no time: the next check is handed its own.
+        return token, 0.0
+
+    lent = Lent(f"check:{call.claims.community_ref}", issue)
+    return channels.connector_for(channel, _values(body), lent)
+
+
+async def _setting_up(call: HookCall, channel: Channel) -> channels.Connector:
+    """The connector ``setup`` reads: from the values the body carries, or,
+    for a borrowed connection, the one :func:`hoard.channels.connect` builds
+    with Initiative's lent token."""
+    if not channels.borrows(call.body.get("connection")):
+        return channels.connector_for(channel, _values(call.body))
+    connector = await channels.connect(call.plugin, call.claims.community_ref, channel)
+    if connector is None:
+        raise ConnectRefused(ConnectError.STORE_NOT_LENT)
+    return connector
 
 
 def _what_to_fix(refused: ConnectRefused) -> str:
@@ -193,76 +226,13 @@ def _setup_refused(message: str) -> dict[str, Any]:
     return {"refuse": True, "message": {"en": message}}
 
 
-def _newer(
-    connector: channels.Connector, body: Mapping[str, Any], held: Mapping[str, Any] | None
-) -> bool:
-    """Whether an order's webhook ``body`` describes it as the store changed
-    it no earlier than ``held`` does."""
-    if held is None:
-        return True
-    found, kept = connector.webhook_order(body), connector.webhook_order(held)
-    if found is None or kept is None:
-        return found is not None
-    return (
-        found.updated_at is None or kept.updated_at is None or found.updated_at >= kept.updated_at
-    )
-
-
-async def _leave(
-    db: WriteSession, connector: channels.Connector, store: Store, nudge: channels.Nudge
-) -> None:
-    """Leave ``nudge`` for the worker: a new one, or the one waiting for its
-    record, given the body when it is the newer. One the worker has taken is
-    left alone, and a new one waits after it: the waiting one is locked only
-    by another delivery or for the moment the worker takes it, never while
-    the worker refetches its record."""
-    for _ in range(LEAVE_TRIES):
-        made = await db.execute(
-            insert(StoreNudge)
-            .values(
-                organization_id=db.organization_id,
-                store_id=store.id,
-                topic=nudge.topic.value,
-                external_id=nudge.external_id,
-                body=None if nudge.body is None else dict(nudge.body),
-            )
-            .on_conflict_do_nothing(
-                index_elements=["organization_id", "store_id", "topic", "external_id"],
-                index_where=text("done_at IS NULL AND taken_at IS NULL"),
-            )
-            .returning(col(StoreNudge.id))
-        )
-        if made.first() is not None:
-            return
-        waiting = (
-            await db.exec(
-                select(StoreNudge)
-                .where(
-                    StoreNudge.store_id == store.id,
-                    StoreNudge.topic == nudge.topic.value,
-                    StoreNudge.external_id == nudge.external_id,
-                    col(StoreNudge.done_at).is_(None),
-                    col(StoreNudge.taken_at).is_(None),
-                )
-                .with_for_update()
-            )
-        ).first()
-        if waiting is not None:
-            if nudge.body is not None and _newer(connector, nudge.body, waiting.body):
-                waiting.body = dict(nudge.body)
-                await db.flush()
-            return
-    # The worker kept taking the waiting nudge: the reconcile reads the record.
-    logger.info("left no nudge for a %s record", nudge.topic.value)
-
-
 def hooks(address: str) -> dict[str, HookHandler]:
     """The hooks and schedules of Hoard's store connections, with
     Initiative's webhook ``address`` for Hoard."""
 
     async def after_connect(call: HookCall) -> dict[str, Any]:
         channel = _channel(call.body)
-        connector = channels.connector_for(channel, _values(call.body))
+        connector = _checked(call, channel)
         try:
             connected = await connector.check()
         except ConnectRefused as refused:
@@ -273,17 +243,13 @@ def hooks(address: str) -> dict[str, HookHandler]:
         async with write_session(call) as db:
             await _keep(db, channel, connected=connected)
             await db.commit()
-        return {
-            "values": {
-                "shop_domain": connected.shop_domain,
-                "signing_secret": connected.signing_secret,
-            },
-            "account_label": connected.account_label,
-        }
+        values = {"shop_domain": connected.shop_domain}
+        if connected.signing_secret is not None:
+            values["signing_secret"] = connected.signing_secret
+        return {"values": values, "account_label": connected.account_label}
 
     async def setup(call: HookCall) -> dict[str, Any]:
         channel = _channel(call.body)
-        connector = channels.connector_for(channel, _values(call.body))
         if call.answers is None:
             async with organization_session(call) as db:
                 if not await _pending(db, await _store(db, channel, lock=False)):
@@ -291,6 +257,7 @@ def hooks(address: str) -> dict[str, HookHandler]:
                 locations, properties = await store_setup.held(db)
         try:
             # The store is read outside the transaction, which holds no row meanwhile.
+            connector = await _setting_up(call, channel)
             store_locations = await connector.locations()
             found_fields = await connector.fields()
         except ConnectRefused as refused:
@@ -328,15 +295,28 @@ def hooks(address: str) -> dict[str, HookHandler]:
     async def revoke(call: HookCall) -> None:
         channel = _channel(call.body)
         values = _values(call.body)
-        connector = channels.connector_for(channel, values)
+        if not channels.borrows(call.body.get("connection")):
+            # A borrowed connection made no subscription of its own.
+            connector = channels.connector_for(channel, values)
+            try:
+                await connector.unsubscribe(address)
+            except ConnectRefused as refused:
+                # The store no longer takes these values: nothing there is left to remove.
+                logger.info("could not unsubscribe from a %s store: %s", channel.value, refused)
+        # The other connection may hold the same store, as while a store moves
+        # to the one Hoard borrows. Initiative unreachable leaves the store be,
+        # and the revoke is asked again.
         try:
-            await connector.unsubscribe(address)
-        except ConnectRefused as refused:
-            # The store no longer takes these values: nothing there is left to remove.
-            logger.info("could not unsubscribe from a %s store: %s", channel.value, refused)
+            now = await channels.held(call.plugin, call.claims.community_ref, channel)
+        except InitiativeRefused:
+            now = None
         async with write_session(call) as db:
             store = await _store(db, channel)
-            if store is not None and store.shop_domain == values.get("shop_domain"):
+            if (
+                store is not None
+                and store.shop_domain == values.get("shop_domain")
+                and (now is None or now[0].get("shop_domain") != store.shop_domain)
+            ):
                 store.connected = False
             await db.commit()
 
@@ -355,7 +335,7 @@ def hooks(address: str) -> dict[str, HookHandler]:
             store = await _store(db, channel, lock=False)
             if store is None or not store.connected or store.imported_at is None:
                 return
-            await _leave(db, connector, store, nudge)
+            await nudges.leave(db, connector, store, nudge)
             await db.commit()
 
     async def schedule(call: HookCall) -> None:

@@ -1,16 +1,24 @@
-"""Hearing the community's calendar events change at once.
+"""Hearing the community's calendar events, and a borrowed store, change at once.
 
-Once the organization sells at an event, each reconcile keeps one webhook
-subscription for it in Initiative (:func:`keep_subscribed`): to its calendar
-events being made or restored, renamed or moved, and deleted, delivered to
-Hoard's own address (:data:`PATH`). Initiative's outbox sends each change,
-retrying until Hoard answers, signed with the subscription's secret, which
-Hoard keeps sealed (:class:`~hoard.records.InitiativeSubscription`). A
-reinstall is a new install, which registers its own, and a subscription whose
-address moved is pointed at the new one. Hoard needs a public ``https``
-address and its sealing key to be delivered to; without them, and for any
-delivery Initiative gave up on, the reconcile's re-read keeps the events in
-step alone.
+Each reconcile keeps up to two webhook subscriptions for the organization in
+Initiative (:func:`keep_subscribed`), delivered to Hoard's own address
+(:data:`PATH`):
+
+* once it sells at an event, to its calendar events being made or restored,
+  renamed or moved, and deleted;
+* once a store it reaches through another plug-in's connection has synced
+  (``hoard.channels.BORROWED``), to that plug-in's events about the store
+  (:data:`hoard.nudges.EVENT_TYPES`): the store's webhooks are that
+  plug-in's.
+
+Initiative's outbox sends each change, retrying until Hoard answers, signed
+with the subscription's secret, which Hoard keeps sealed
+(:class:`~hoard.records.InitiativeSubscription`). A reinstall is a new
+install, which registers its own, and a subscription whose address moved is
+pointed at the new one. Hoard needs a public ``https`` address and its
+sealing key to be delivered to; without them, and for any delivery Initiative
+gave up on, the reconcile's re-read keeps the events and the store in step
+alone.
 
 A delivery (:data:`router`) is checked by the plug-in SDK
 (``initiative_plugin_sdk.deliveries``): its size, headers, timestamp and
@@ -18,13 +26,15 @@ envelope, then its signature under the secret Hoard keeps for the
 subscription it names, in the community it names. Only a delivery that secret
 verifies acts, and only in the organization that keeps it. Hoard answers at
 once and then reads again the selling events it names
-(:func:`hoard.selling_events.keep_events_in_step`), which comes to the same
-however often a delivery arrives.
+(:func:`hoard.selling_events.keep_events_in_step`), and leaves a nudge for
+each store record it names (:func:`hoard.nudges.heard`), each of which comes
+to the same however often a delivery arrives.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Request, Response, status
@@ -32,14 +42,15 @@ from fastapi.responses import JSONResponse
 from initiative_plugin_sdk.deliveries import (
     DELIVERY_MAX_BYTES,
     DeliveryRefused,
+    PluginEvent,
     ResourceChange,
     read_delivery,
 )
 from initiative_plugin_sdk.web.sealing import Unsealable
 from sqlmodel import col, select
 
-from hoard import selling_events
-from hoard.records import InitiativeSubscription, SellingEvent
+from hoard import channels, nudges, push, selling_events
+from hoard.records import Hearing, InitiativeSubscription, SellingEvent, Store
 from seneschal_core.api import Plugin, PluginDep
 from seneschal_core.initiative_api import InitiativeRefused, InitiativeUnavailable
 from seneschal_core.organizations import Organization
@@ -71,17 +82,62 @@ def _address(plugin: Plugin) -> str | None:
 
 
 async def keep_subscribed(call: HookCall) -> None:
-    """Keep the organization's subscription to its calendar events at Hoard's
-    address, once it sells at one: registered when it has none from this
-    install, and pointed at the address when that moved."""
+    """Keep the organization's subscriptions at Hoard's address: to its
+    calendar events once it sells at one, and to a borrowed store's events
+    once one has synced."""
+    await _keep(call, Hearing.CALENDAR, EVENT_TYPES, FIELDS, _sells)
+    await _keep(call, Hearing.STORE, nudges.EVENT_TYPES, None, _borrows_a_synced_store)
+
+
+async def _sells(call: HookCall) -> bool:
+    """Whether the organization sells at an event."""
+    async with organization_session(call) as db:
+        return (await db.exec(select(SellingEvent.id).limit(1))).first() is not None
+
+
+async def _borrows_a_synced_store(call: HookCall) -> bool:
+    """Whether a synced store of the organization's is reached through a
+    connection Hoard borrows."""
+    async with organization_session(call) as db:
+        found = await db.exec(
+            select(Store).where(push.synced(), col(Store.channel).in_(list(channels.BORROWED)))
+        )
+        synced = [store.channel for store in found.all()]
+    for channel in synced:
+        try:
+            held = await channels.held(call.plugin, call.claims.community_ref, channel)
+        except (InitiativeRefused, InitiativeUnavailable) as failed:
+            logger.warning("could not read Hoard's connections: %s", failed)
+            return False
+        if held is not None and held[1] is not None:
+            return True
+    return False
+
+
+async def _keep(
+    call: HookCall,
+    hears: Hearing,
+    event_types: Sequence[str],
+    fields: Sequence[str] | None,
+    wanted: Callable[[HookCall], Awaitable[bool]],
+) -> None:
+    """Keep the organization's subscription that ``hears`` at Hoard's
+    address, once it is ``wanted``: registered for ``event_types`` (and the
+    ``fields`` whose change is news) when it has none from this install, and
+    pointed at the address when that moved."""
     sign_in, address = call.plugin.sign_in, _address(call.plugin)
     if sign_in is None or address is None:
         return
     async with organization_session(call) as db:
-        kept = (await db.exec(select(InitiativeSubscription))).one_or_none()
-        sells = (await db.exec(select(SellingEvent.id).limit(1))).first() is not None
+        kept = (
+            await db.exec(
+                select(InitiativeSubscription).where(col(InitiativeSubscription.hears) == hears)
+            )
+        ).one_or_none()
     install = call.claims.plugin_install_id
-    if not sells or (kept and kept.plugin_install_id == install and kept.target_url == address):
+    if kept and kept.plugin_install_id == install and kept.target_url == address:
+        return
+    if not await wanted(call):
         return
     api, community_ref = call.plugin.api, call.claims.community_ref
     values: dict[str, Any] = {"target_url": address, "plugin_install_id": install}
@@ -106,8 +162,8 @@ async def keep_subscribed(call: HookCall) -> None:
                 "/webhooks/subscriptions",
                 body={
                     "target_url": address,
-                    "event_types": list(EVENT_TYPES),
-                    "fields": list(FIELDS),
+                    "event_types": list(event_types),
+                    **({"fields": list(fields)} if fields else {}),
                 },
             )
             if not (
@@ -120,12 +176,16 @@ async def keep_subscribed(call: HookCall) -> None:
             values["secret"] = sign_in.sealer.seal(_SEALED, {"secret": made["hmac_secret"]})
     except (InitiativeRefused, InitiativeUnavailable) as failed:
         # The next reconcile tries again.
-        logger.warning("could not subscribe to calendar events: %s", failed)
+        logger.warning("could not subscribe to %s changes: %s", hears.value, failed)
         return
     async with write_session(call) as db:
-        held = (await db.exec(select(InitiativeSubscription))).one_or_none()
+        held = (
+            await db.exec(
+                select(InitiativeSubscription).where(col(InitiativeSubscription.hears) == hears)
+            )
+        ).one_or_none()
         if held is None:
-            held = InitiativeSubscription(organization_id=db.organization_id, **values)
+            held = InitiativeSubscription(organization_id=db.organization_id, hears=hears, **values)
         else:
             for key, value in values.items():
                 setattr(held, key, value)
@@ -173,8 +233,9 @@ async def _body(request: Request) -> bytes:
 
 @router.post(PATH, status_code=status.HTTP_202_ACCEPTED)
 async def deliveries(request: Request, plugin: PluginDep, after: BackgroundTasks) -> Response:
-    """Take one delivery of the changes the organization's subscription hears,
-    and read again, once answered, the selling events it names."""
+    """Take one delivery of the changes the organization's subscriptions
+    hear, and, once answered, read again the selling events it names and
+    leave a nudge for each store record."""
     try:
         received = read_delivery(request.headers, await _body(request))
         organization, secret = await _kept(plugin, received.community_ref, received.subscription_id)
@@ -191,4 +252,7 @@ async def deliveries(request: Request, plugin: PluginDep, after: BackgroundTasks
     }
     if organization is not None and events:
         after.add_task(selling_events.keep_events_in_step, plugin, organization, events)
+    heard = [change for change in delivery.changes if isinstance(change, PluginEvent)]
+    if organization is not None and heard:
+        after.add_task(nudges.heard, plugin, organization, heard)
     return Response(status_code=status.HTTP_202_ACCEPTED)

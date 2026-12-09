@@ -145,7 +145,7 @@ def shop(
     """A store selling chai and a mug, with fields for each one's origin,
     allergens, ingredients and caffeine, and a weight nobody maps."""
     fake = FakeConnector()
-    monkeypatch.setitem(channels.CONNECTORS, Channel.SHOPIFY, lambda values: fake)
+    monkeypatch.setitem(channels.CONNECTORS, Channel.SHOPIFY, lambda values, lent: fake)
     initiative_stand_in.connections[community_ref] = {"shopify": {"shop": fake.shop_domain}}
     fake.shop_products = {
         "p-chai": StoreProduct(

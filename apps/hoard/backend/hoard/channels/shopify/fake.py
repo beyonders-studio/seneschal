@@ -21,7 +21,7 @@ import httpx2
 
 from hoard.channels.shopify.client import API_VERSION, Pacer
 from hoard.channels.shopify.store import REQUIRED_SCOPES, ShopifyConnector
-from hoard.channels.tokens import Tokens
+from hoard.channels.tokens import Lent, Tokens
 
 Answer = Mapping[str, Any] | Callable[[dict[str, Any]], Mapping[str, Any]]
 
@@ -58,6 +58,14 @@ class FakeShop:
         self.answers.setdefault(
             "HoardShop", {"shop": {"name": self.name, "myshopifyDomain": self.shop}}
         )
+        self.answers.setdefault(
+            "HoardAccessScopes",
+            lambda _: {
+                "currentAppInstallation": {
+                    "accessScopes": [{"handle": scope} for scope in self.scopes]
+                }
+            },
+        )
 
     def answer(self, operation: str, data: Answer) -> None:
         self.answers[operation] = data
@@ -77,23 +85,36 @@ class FakeShop:
 
         return Pacer(sleep=sleep)
 
-    def connector(self, **values: Any) -> ShopifyConnector:
+    def connector(self, *, lent: Lent | None = None, **values: Any) -> ShopifyConnector:
         """A connector to this store, with the values an admin typed unless
-        ``values`` says otherwise."""
-        typed = {
-            "shop": self.shop,
-            "client_id": self.client_id,
-            "client_secret": self.client_secret,
-            **values,
-        }
+        ``values`` says otherwise, or, ``lent`` a token, those a lent
+        connection holds."""
+        typed = (
+            {"shop": self.shop, "client_id": self.client_id, "client_secret": self.client_secret}
+            if lent is None
+            else {"domain": self.shop}
+        )
+        typed.update(values)
         push_fulfillments = bool(typed.pop("push_fulfillments", False))
         return ShopifyConnector(
             typed,
+            lent=lent,
             http=self.http(),
             pacer=self.pacer(),
             tokens=Tokens(),
             push_fulfillments=push_fulfillments,
         )
+
+    def lend(self) -> Lent:
+        """A token another app's connection to the store holds, as Initiative
+        lends it: a new one at each ask."""
+
+        async def issue() -> tuple[str, float]:
+            token = f"lent-{len(self.tokens) + 1}"
+            self.tokens.append(token)
+            return token, 3600.0
+
+        return Lent("connection-ref", issue)
 
     def _handle(self, request: httpx2.Request) -> httpx2.Response:
         if request.url.path == "/admin/oauth/access_token":

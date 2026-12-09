@@ -19,7 +19,11 @@ then walks them through the store's sync in Initiative (``hoard.store_setup``),
 with a summary of whether it has synced,
 the store's webhooks, which Initiative checks under the connection's signing
 secret and routes by the store's address, and two schedules: ``reconcile``,
-for what a webhook missed, and ``upkeep``.
+for what a webhook missed, and ``upkeep``. A Shopify store may instead be
+connected through the Shopify plug-in, whose connection Hoard borrows
+(``hoard.channels.BORROWED``), with the community's leave to use that
+plug-in; its webhooks are then the plug-in's, and Hoard hears them as its
+events.
 
 For the tasks that track its production runs and purchases it declares its
 events (``hoard.events``), the fields it keeps on such a task, a part showing
@@ -40,6 +44,7 @@ from pathlib import Path
 from typing import Any
 
 from hoard import events
+from hoard.channels import BORROWED
 from hoard.channels.shopify.store import REQUIRED_SCOPES
 from hoard.records import Allergen, Channel, RunStatus
 
@@ -56,7 +61,8 @@ PROTOCOL_VERSION = 1
 #: the tasks that track its records; ``calendars:read``: the events it sells at,
 #: and its values on them; ``contacts:read`` and ``contacts:write``: suppliers
 #: and customers among the community's contacts; ``files:read``: the documents
-#: its records link to; ``members:read``: names to show.
+#: its records link to; ``members:read``: names to show; ``plugins:<plug-in>``:
+#: the store connection it borrows from that plug-in, and its events.
 SCOPES = sorted(
     [
         "calendars:read",
@@ -65,6 +71,7 @@ SCOPES = sorted(
         "files:read",
         "members:read",
         "projects:read",
+        *(f"plugins:{borrowed.plugin}" for borrowed in BORROWED.values()),
     ]
 )
 
@@ -949,10 +956,16 @@ DASHBOARDS: list[dict[str, Any]] = [
 SHOPIFY = Channel.SHOPIFY.value
 
 #: Hoard's help, which Initiative shows behind a "?" where its connections are
-#: set up: how to make the store's app the Shopify connection asks for.
+#: set up: connecting through the Shopify plug-in, or making the store's app
+#: the Shopify connection of its own asks for.
 HELP = """\
-Hoard connects to your Shopify store through an app you make for it in Shopify's \
-Dev Dashboard.
+**Through the Shopify plug-in.** Install the Shopify plug-in and connect your \
+store there. Then, under **Shopify store** here, let Hoard use the plug-in \
+and choose **Connect**. Hoard works with the store through the plug-in's \
+connection, and needs no app of its own.
+
+**Through an app of your own.** Hoard connects to your Shopify store through \
+an app you make for it in Shopify's Dev Dashboard, under **Shopify (your own app)**.
 
 1. In the [Dev Dashboard](https://dev.shopify.com/dashboard), signed in to the \
 organization that owns your store, choose **Create app**, then **Start from \
@@ -960,15 +973,15 @@ Dev Dashboard**, and name it.
 2. Under **Versions**, make a new version. Hoard doesn't use its **URLs**: \
 give **App URL** Hoard's own address, turn off **Embed app in Shopify admin**, \
 and leave the redirect URLs empty.
-3. Give the version the permissions the Shopify connection lists, then \
+3. Give the version the permissions that connection lists, then \
 **Release** it.
 4. Choose **Install app**, then pick your store. Shopify may open Hoard \
 afterwards; close it.
 5. Under **Settings**, open **Access requests** and choose **Enable bulk \
 queries**. Shopify turns them off when the app hasn't run one for a month; \
 if a sync says so, enable them again.
-6. Under **Settings**, copy the **Client ID** and **Client secret** into the \
-Shopify connection.
+6. Under **Settings**, copy the **Client ID** and **Client secret** into that \
+connection.
 
 To grant a permission later, release a version with it, then approve it in your \
 store's Shopify admin.
@@ -977,7 +990,7 @@ CONNECTIONS: list[dict[str, Any]] = [
     {
         "id": SHOPIFY,
         "scope": "static",
-        "label": {"en": "Shopify"},
+        "label": {"en": "Shopify (your own app)"},
         "after_connect": True,
         # Once it is saved, Initiative walks the admin through the store's
         # sync (``hoard.store_setup``), and shows the summary beneath it.
@@ -1019,7 +1032,31 @@ CONNECTIONS: list[dict[str, Any]] = [
             )
         ],
         "access_hint": {"api": "Shopify Admin API", "scopes": list(REQUIRED_SCOPES)},
-    }
+    },
+    # The Shopify plug-in's connection to the store, which Hoard borrows: it
+    # holds what Hoard's after_connect answered of the store, and Initiative
+    # lends the plug-in's token while that connection still holds the store
+    # Hoard checked.
+    {
+        "id": BORROWED[Channel.SHOPIFY].connection,
+        "scope": "static",
+        "label": {"en": "Shopify store"},
+        "borrow": {
+            "plugin": BORROWED[Channel.SHOPIFY].plugin,
+            "connection": BORROWED[Channel.SHOPIFY].lent,
+        },
+        "after_connect": True,
+        "setup": {"label": {"en": "Sync with Shopify"}},
+        "summary": SHOPIFY_SYNC,
+        "fields": [
+            {
+                "key": "shop_domain",
+                "type": "string",
+                "label": {"en": "Store domain"},
+                "managed": True,
+            }
+        ],
+    },
 ]
 
 #: Shopify's webhooks: each signed with the store's app's secret, named by its
@@ -1035,8 +1072,9 @@ WEBHOOKS: dict[str, Any] = {
     "route": {"header": "X-Shopify-Shop-Domain", "connection": SHOPIFY, "field": "shop_domain"},
 }
 
-#: The oldest plug-in API contract whose routes Hoard calls.
-MIN_PLUGIN_API = "11.4"
+#: The oldest plug-in API contract whose routes Hoard calls: a connection
+#: borrowed from another plug-in is 11.6's.
+MIN_PLUGIN_API = "11.6"
 
 #: What Initiative runs for each community: each store reconciled, and its
 #: subscriptions kept.

@@ -68,7 +68,7 @@ LONG_AGO = datetime(2026, 1, 5, 9, tzinfo=UTC)
 def fake(monkeypatch: pytest.MonkeyPatch) -> FakeConnector:
     """The store every Shopify connection reaches."""
     store = FakeConnector()
-    monkeypatch.setitem(channels.CONNECTORS, Channel.SHOPIFY, lambda values: store)
+    monkeypatch.setitem(channels.CONNECTORS, Channel.SHOPIFY, lambda values, lent: store)
     return store
 
 
