@@ -44,11 +44,26 @@ Each app has its own Docker image, database, plug-in manifest, `VERSION` and
 
 ## Releasing an app
 
-1. A pull request into `dev` sets `apps/<app>/VERSION` to the new version and
-   renames the changelog's `[Unreleased]` section to `[<version>] - <date>`,
-   with a new empty `[Unreleased]` above it.
-2. Once it merges, tag that commit `<app>-v<version>` (`hoard-v0.2.0`) and push
-   the tag. `publish.yml` builds and scans the image, makes the GitHub Release
+1. **Actions → Release** (`release.yml`): pick the app and how its version
+   moves, or a dry run. A code owner approves the run (the `release`
+   environment), which runs `scripts/release/cut` as the release app: from
+   `dev`, a branch `release/<app>-v<version>` that sets `apps/<app>/VERSION`,
+   names the changelog's `[Unreleased]` section `[<version>] - <date>` under a
+   new empty one, raises `MIN_NATIVE_VERSION` when native code changed, and
+   regenerates the API client, whose files carry the version; then its pull
+   request into `dev`. Anything else the release needs, such as a newer
+   `MIN_APP_VERSION` in the backend's `scripts/export_plugin.py`, is committed
+   to that branch. An admin can run the script by hand
+   (`scripts/release/cut hoard minor --dry-run`).
+2. Once it merges, `tag-release.yml` tags each app whose `VERSION` on `dev`
+   has no tag yet `<app>-v<version>` (`hoard-v0.10.0`): the commit the pull
+   request reviewed when it merged with a merge commit, the merge's otherwise.
+   It tags as the release app, whose tag push starts the workflows a
+   workflow's own token would not, and deletes the branch. A version that
+   reaches `dev` another way is released the same. Only the release app and
+   the organization's admins create
+   `release/*` branches and `*-v*` tags (the repository's rulesets).
+   `publish.yml` builds and scans the image, makes the GitHub Release
    with the app's registry source (`scripts/release/registry-source.sh`: its
    listing, built by the plug-in SDK for that image by digest), and asks
    initiative-packages to pin it. The pin puts it in the packages our
@@ -74,8 +89,9 @@ that app (`packages/app/src/native/otaTrust.ts`: release apps trust the
 release key and its backup, `.dev` apps the dev key), and asks for a newer app
 instead when the bundle needs native code it lacks. `apps/<app>/MIN_NATIVE_VERSION`
 is that oldest phone app: a release whose native code changed since the app's
-last release tag raises it to the release's version, which
-`scripts/ci/check native` checks on the release pull request.
+last release tag raises it to the release's version: `scripts/release/cut`
+raises it, and `scripts/ci/check native` checks it on the release pull
+request.
 
 The listing's runtime (how a deployment runs the image, in the backend's
 `scripts/export_plugin.py`) names only variables the app reads. A change to it,

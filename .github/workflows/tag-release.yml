@@ -1,0 +1,83 @@
+name: Tag releases
+
+# A push to dev that leaves an app's VERSION at a version with no tag yet is
+# that version's release: the release app tags it <app>-v<version>, which
+# starts the app's release (publish.yml, native.yml), as a tag pushed with the
+# workflow's own token would not. The release pull request scripts/release/cut
+# opens is how a version reaches dev. When that pull request merged with a merge
+# commit, the tag names the commit it reviewed, so nothing merged into dev after
+# the cut ships unlisted; otherwise it names the push. Its branch,
+# release/<app>-v<version>, is then deleted. Re-running a failed run tags the
+# same commits.
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - "apps/*/VERSION"
+
+permissions: {}
+
+concurrency:
+  group: tag-releases
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag new versions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # Pushing the tag and deleting the branch: the rulesets on release tags
+      # and branches let only the release app and the organization's admins.
+      - name: Get the release app's token
+        id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Tag each app whose version has no tag
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          failed=0
+          for file in apps/*/VERSION; do
+            app=$(basename "$(dirname "$file")")
+            version=$(tr -d '[:space:]' < "$file")
+            tag="$app-v$version"
+            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error file=$file::'$version' is not <major>.<minor>.<patch>."
+              failed=1; continue
+            fi
+            if git rev-parse --quiet --verify "refs/tags/$tag" >/dev/null; then
+              echo "$tag is already tagged."; continue
+            fi
+            newest=$(git tag --list "$app-v*" | sed "s/^$app-v//" | sort -V | tail -n1)
+            if [[ -n "$newest" && "$(printf '%s\n' "$newest" "$version" | sort -V | tail -n1)" != "$version" ]]; then
+              echo "::error file=$file::$app $version is older than its newest release, $newest."
+              failed=1; continue
+            fi
+            branch="release/$tag"
+            sha="$GITHUB_SHA"
+            head=$(git rev-parse --quiet --verify "refs/remotes/origin/$branch" || true)
+            if [[ -n "$head" ]] && git merge-base --is-ancestor "$head" "$GITHUB_SHA" \
+              && [[ "$(git show "$head:$file" | tr -d '[:space:]')" == "$version" ]]; then
+              sha="$head"
+            fi
+            git push origin "$sha:refs/tags/$tag"
+            echo "Tagged ${sha::7} $tag." | tee -a "$GITHUB_STEP_SUMMARY"
+            if [[ -n "$head" ]]; then
+              gh api -X DELETE "repos/$REPO/git/refs/heads/$branch" --silent \
+                && echo "Deleted $branch." || echo "::warning::$branch was not deleted."
+            fi
+          done
+          exit "$failed"

@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Cuts an app's release from origin/dev: a branch, release/<app>-v<version>,
+# that sets apps/<app>/VERSION, names the changelog's [Unreleased] section for
+# the version, raises MIN_NATIVE_VERSION when the phone app's native code
+# changed since the app's last release, and regenerates the API client, whose
+# files carry the version; then its pull request into dev. Once that merges,
+# tag-release.yml tags it <app>-v<version>, which publishes the release.
+#
+# Usage: scripts/release/cut <app> patch|minor|major|<x.y.z> [--dry-run]
+#
+# Actions → Release runs it as the release app. Run by hand it needs a clean
+# tree, gh signed in, the Python workspace synced and the pnpm workspace
+# installed, and it returns to the branch it started on.
+
+set -euo pipefail
+
+usage() {
+  sed -n '9p' "$0" | sed 's/^# //' >&2
+  exit 2
+}
+die() {
+  echo "$*" >&2
+  exit 1
+}
+
+[[ $# -eq 2 || ($# -eq 3 && "${3:-}" == "--dry-run") ]] || usage
+app=$1
+bump=$2
+dry_run=${3:+true}
+
+here="$(cd "$(dirname "$0")" && pwd)"
+cd "$(git rev-parse --show-toplevel)"
+dir="apps/$app"
+base=origin/dev
+
+[[ -f "$dir/VERSION" && -f "$dir/CHANGELOG.md" ]] || die "$dir has no VERSION and CHANGELOG.md to release."
+git fetch --quiet --tags origin dev
+
+current=$(git show "$base:$dir/VERSION")
+[[ "$current" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || die "$dir/VERSION holds '$current', not <major>.<minor>.<patch>."
+case "$bump" in
+  patch) version="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))" ;;
+  minor) version="${BASH_REMATCH[1]}.$((BASH_REMATCH[2] + 1)).0" ;;
+  major) version="$((BASH_REMATCH[1] + 1)).0.0" ;;
+  *)
+    [[ "$bump" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || usage
+    version=$bump
+    ;;
+esac
+if [[ "$version" == "$current" || "$(printf '%s\n' "$current" "$version" | sort -V | tail -1)" != "$version" ]]; then
+  die "$app is at $current; $version would not be newer."
+fi
+
+notes=$(git show "$base:$dir/CHANGELOG.md" | awk '/^## \[Unreleased\]$/ { f = 1; next } /^## \[/ { f = 0 } f')
+grep -q '^- ' <<<"$notes" || die "$dir/CHANGELOG.md has no entry under [Unreleased] to release."
+
+tag="$app-v$version"
+branch="release/$tag"
+if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+  die "$tag is already released."
+fi
+if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+  die "$branch is already on origin: merge or close its pull request first."
+fi
+
+floor=""
+if [[ -f "$dir/native.json" && -f "$dir/MIN_NATIVE_VERSION" ]]; then
+  last=$(git describe --tags --abbrev=0 --match "$app-v*" "$base" 2>/dev/null || true)
+  if [[ -n "$last" ]] && "$here/native-changed" "$app" "$last" "$base"; then
+    floor=$version
+    echo "Its native code changed since $last: MIN_NATIVE_VERSION becomes $version, and the release builds a new phone app."
+  else
+    echo "No native code changed since ${last:-its first release}: MIN_NATIVE_VERSION stays $(cat "$dir/MIN_NATIVE_VERSION")."
+  fi
+fi
+
+echo "$app $current → $version, from $base at $(git rev-parse --short "$base"), on $branch."
+echo "$notes"
+[[ -z "$dry_run" ]] || exit 0
+
+[[ -z "$(git status --porcelain)" ]] || die "The working tree has changes: commit or stash them first."
+start=$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)
+git switch --quiet -c "$branch" "$base"
+trap 'echo "Stopped on $branch, which is not pushed. Leave it with: git switch -f $start && git branch -D $branch" >&2' ERR
+
+echo "$version" >"$dir/VERSION"
+awk -v heading="## [$version] - $(date +%F)" '{ print } /^## \[Unreleased\]$/ && !done { print ""; print heading; done = 1 }' \
+  "$dir/CHANGELOG.md" >"$dir/CHANGELOG.md.new"
+mv "$dir/CHANGELOG.md.new" "$dir/CHANGELOG.md"
+[[ -z "$floor" ]] || echo "$floor" >"$dir/MIN_NATIVE_VERSION"
+if [[ -f "$dir/backend/scripts/export_openapi.py" && -f "$dir/frontend/orval.config.ts" ]]; then
+  (cd "$dir/backend" && uv run --no-sync python scripts/export_openapi.py "$PWD/../frontend/openapi.json")
+  (cd "$dir/frontend" && pnpm run generate:api)
+fi
+
+git add -A "$dir"
+git commit --quiet -m "Release $app $version"
+git push --quiet -u origin "$branch"
+trap - ERR
+
+body="Releases $app $version (it was $current). Once this merges, tag-release.yml tags it \`$tag\`, which publishes its image, its GitHub Release and its pin.
+
+Anything else the release needs, such as a newer oldest Initiative in the listing, is committed to this branch before it merges.
+
+## [$version]
+$notes"
+if ! url=$(gh pr create --base dev --head "$branch" --title "Release $app $version" --body "$body"); then
+  # Gone from origin, so cutting the release again is not refused.
+  git push --quiet origin --delete "$branch"
+  die "The pull request did not open, so $branch is deleted from origin."
+fi
+git checkout --quiet "$start"
+echo "$url"
