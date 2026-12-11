@@ -6,6 +6,10 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+### Deploying
+
+- **Hoard names the release it runs** at `/.well-known/initiative-plugin.json`. Initiative 0.85 reads it to run only that release, and stops running a Hoard that names none, so update Hoard before Initiative.
+
 ## [0.10.0] - 2026-12-10
 
 ### Added
