@@ -4,7 +4,9 @@ The protocol fixes the paths: ``POST /v1/endpoints`` answers every endpoint the
 app declares, named in the body, and ``POST /v1/hooks/{name}`` every hook. Each
 call carries a token Initiative signed in ``Authorization``, and that token is
 the whole of its authentication: the community is the one the token names,
-never one the body does.
+never one the body does. ``GET /.well-known/initiative-plugin.json`` serves the
+app's document, its manifest and the release it is, which Initiative reads to
+run only that release's manifest.
 
 Each app mounts :func:`platform_router` with its own handlers, and the ids of
 the endpoints it declares public: only those take a call another plug-in made
@@ -230,10 +232,20 @@ def platform_router(
     hooks: Mapping[str, HookHandler],
     endpoints: Mapping[str, EndpointHandler],
     public: Collection[str] = frozenset(),
+    document: Mapping[str, Any] | None = None,
 ) -> APIRouter:
     """The plug-in platform's routes, answering ``hooks`` by name and
-    ``endpoints`` by endpoint id. Another plug-in calls only those in ``public``."""
+    ``endpoints`` by endpoint id. Another plug-in calls only those in ``public``.
+    ``document``, when given (the SDK's ``plugin_document``), is served at its
+    path, the same bytes every time."""
     router = APIRouter(include_in_schema=False)
+
+    if document is not None:
+        served = JSONResponse(dict(document)).body
+
+        @router.get(sdk_server.MANIFEST_PATH)
+        async def plugin_document() -> Response:
+            return Response(served, media_type="application/json")
 
     @router.post("/v1/hooks/{name}", status_code=status.HTTP_204_NO_CONTENT)
     async def call_hook(name: str, request: Request, plugin: PluginDep) -> Response:
