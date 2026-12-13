@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.routing import APIRoute
+from initiative_plugin_sdk.server import plugin_document
 
 from hoard import (
     backups,
@@ -130,7 +131,8 @@ def _operation_id(route: APIRoute) -> str:
 def create_app(settings: Settings | None = None, plugin: Plugin | None = None) -> FastAPI:
     settings = settings or get_settings()
     plugin = plugin or plugin_for(settings)
-    measured = metrics.Metrics(METRICS_PREFIX, version=_version())
+    version = _version()
+    measured = metrics.Metrics(METRICS_PREFIX, version=version)
     measured.watch_pool("app", plugin.database.engine)
 
     @asynccontextmanager
@@ -163,7 +165,7 @@ def create_app(settings: Settings | None = None, plugin: Plugin | None = None) -
 
     app = FastAPI(
         title="Hoard",
-        version=_version(),
+        version=version,
         lifespan=lifespan,
         # The schema is exported at build time (scripts/export_openapi.py) and
         # not served.
@@ -216,7 +218,7 @@ def create_app(settings: Settings | None = None, plugin: Plugin | None = None) -
     app.include_router(api_router)
     # A scrape presenting the deployment's token; no session.
     app.include_router(metrics.router(measured, settings.metrics_token), prefix="/api/v1")
-    app.include_router(native_router(settings.ota_dir, _version()), prefix="/api/v1")
+    app.include_router(native_router(settings.ota_dir, version), prefix="/api/v1")
     app.include_router(imports.router(IMPORTERS), prefix="/api/v1")
     app.include_router(
         platform_router(
@@ -228,6 +230,13 @@ def create_app(settings: Settings | None = None, plugin: Plugin | None = None) -
             },
             endpoints=ENDPOINTS,
             public=plugin_manifest.PUBLIC_ENDPOINTS,
+            # The release this build is, which Initiative holds it to.
+            document=plugin_document(
+                plugin_manifest.definition(),
+                version=version,
+                uid=plugin_manifest.UID,
+                name=plugin_manifest.NAME,
+            ),
         )
     )
     # Initiative's deliveries of the calendar changes Hoard subscribes to.

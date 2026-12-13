@@ -95,6 +95,11 @@ RUN useradd --create-home --uid 10001 hoard
 COPY --from=backend /app /app
 COPY LICENSE /app/
 COPY apps/hoard/VERSION apps/hoard/CHANGELOG.md /app/apps/hoard/
+# A dev image says the version its label and pages carry, <VERSION>-dev.<commit>,
+# so it never names a release it is not to Initiative.
+ARG OTA_VERSION_SUFFIX=""
+RUN version="$(cat /app/apps/hoard/VERSION)${OTA_VERSION_SUFFIX}" \
+    && echo "$version" > /app/apps/hoard/VERSION
 # The built pages, at static/ beside the hoard package.
 COPY --from=frontend /src/apps/hoard/frontend/dist /app/apps/hoard/backend/static
 # The phone app's bundle, at apps/hoard/ota (Settings.ota_dir).

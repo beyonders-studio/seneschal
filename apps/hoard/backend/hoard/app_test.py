@@ -11,7 +11,7 @@ from httpx2 import URL, ASGITransport, AsyncClient
 
 from hoard import plugin_manifest, push, sync, tracking
 from hoard.app import create_app, frame_ancestors, sign_in_for
-from hoard.core.config import Settings
+from hoard.core.config import BACKEND_ROOT, Settings
 from seneschal_core import jobs, runners
 from seneschal_core.db import ServingLoginRefused
 
@@ -104,6 +104,21 @@ async def test_each_page_opens_the_built_pages(client):
 
     asset = await client.get("/assets/app.js")
     assert (asset.status_code, asset.text) == (200, "console.log('hoard')")
+
+
+async def test_its_document_names_the_release_it_is(client):
+    answer = await client.get("/.well-known/initiative-plugin.json")
+
+    assert answer.status_code == 200
+    assert answer.json() == {
+        "protocol_version": plugin_manifest.PROTOCOL_VERSION,
+        "public_id": plugin_manifest.PUBLIC_ID,
+        "kind": "plugin",
+        "uid": plugin_manifest.UID,
+        "name": plugin_manifest.NAME,
+        "version": (BACKEND_ROOT.parent / "VERSION").read_text().strip(),
+        "definition": plugin_manifest.definition(),
+    }
 
 
 async def test_only_pages_fall_back_to_the_built_pages(client):

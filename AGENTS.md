@@ -129,7 +129,10 @@ pages the image serves.
   from the same origin.
 - **The plug-in platform's routes** sit outside `/api/v1`, at the paths the
   protocol fixes: `POST /v1/endpoints` and `POST /v1/hooks/{name}`, each
-  carrying an Initiative-signed context or lifecycle token.
+  carrying an Initiative-signed context or lifecycle token, and
+  `GET /.well-known/initiative-plugin.json`, the app's manifest with the
+  release it is (its `VERSION`, `<VERSION>-dev.<commit>` on a dev image),
+  which Initiative holds it to.
 - **Initiative's changes** reach an app at `POST /v1/deliveries`, from the
   webhook subscription it keeps for each organization at its `app_origin`
   (Hoard's `hoard/calendar_changes.py`). The plug-in SDK's `read_delivery`
