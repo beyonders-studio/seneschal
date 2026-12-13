@@ -6,6 +6,10 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Hoard is out of beta.** Every community can find and install it.
+
 ### Deploying
 
 - **Hoard names the release it runs** at `/.well-known/initiative-plugin.json`. Initiative 0.85 reads it to run only that release, and stops running a Hoard that names none, so update Hoard before Initiative.
