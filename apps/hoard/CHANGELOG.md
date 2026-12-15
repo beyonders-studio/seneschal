@@ -6,6 +6,8 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-15
+
 ### Changed
 
 - **Hoard is out of beta.** Every community can find and install it.
