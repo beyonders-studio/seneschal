@@ -522,8 +522,8 @@ wheels = [
 
 [[package]]
 name = "initiative-plugin-sdk"
-version = "11.6.0"
-source = { git = "https://github.com/beyonders-studio/initiative-plugin-sdk?subdirectory=python&rev=c0b10ffabab0a1c61ddb7e65d7dd0e6a99cedeba#c0b10ffabab0a1c61ddb7e65d7dd0e6a99cedeba" }
+version = "11.7.0"
+source = { git = "https://github.com/beyonders-studio/initiative-plugin-sdk?subdirectory=python&rev=aebba8c21bc74ea81269c461a37172ee1d0b1000#aebba8c21bc74ea81269c461a37172ee1d0b1000" }
 dependencies = [
     { name = "cryptography" },
     { name = "httpx2" },
@@ -1162,7 +1162,7 @@ requires-dist = [
     { name = "fastmcp-slim", extras = ["server"], specifier = "==4.2.6" },
     { name = "greenlet", specifier = "==3.5.6" },
     { name = "httpx2", specifier = "==2.16.0" },
-    { name = "initiative-plugin-sdk", extras = ["api", "server", "sql", "mcp"], git = "https://github.com/beyonders-studio/initiative-plugin-sdk?subdirectory=python&rev=c0b10ffabab0a1c61ddb7e65d7dd0e6a99cedeba" },
+    { name = "initiative-plugin-sdk", extras = ["api", "server", "sql", "mcp"], git = "https://github.com/beyonders-studio/initiative-plugin-sdk?subdirectory=python&rev=aebba8c21bc74ea81269c461a37172ee1d0b1000" },
     { name = "prometheus-client", specifier = "==0.26.0" },
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.6" },
     { name = "pydantic", specifier = "==2.14.2" },
