@@ -80,9 +80,12 @@ async def test_a_use_is_previewed_recorded_changed_and_deleted(
     used = (await client.get("/api/v1/uses", params={"kit_id": brazilian.id})).json()
     assert used["total"] == 1
 
+    kept = {"kits": [{"kit_id": brazilian.id, "count": 1}]}
+    undated = await client.put(f"/api/v1/uses/{use['id']}", json=kept)
+    assert undated.status_code == 422
     changed = await client.put(
         f"/api/v1/uses/{use['id']}",
-        json={"kits": [{"kit_id": brazilian.id, "count": 1}]},
+        json=kept | {"dated_on": use["dated_on"], "location_id": use["location_id"]},
     )
     assert changed.status_code == 200, changed.text
     assert [Decimal(line["quantity"]) for line in changed.json()["lines"]] == [25]

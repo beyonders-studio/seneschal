@@ -175,7 +175,13 @@ function UseForm({ use, onSaved }: { use?: UseRead; onSaved: (saved: UseRead) =>
         member_ref: member,
         notes: orNull(notes),
       };
-      return use ? updateUse(use.id, body) : recordUse(body);
+      return use
+        ? updateUse(use.id, {
+            ...body,
+            dated_on: datedOn,
+            location_id: location ?? use.location_id,
+          })
+        : recordUse(body);
     },
     onSuccess: async (saved) => {
       await Promise.all([

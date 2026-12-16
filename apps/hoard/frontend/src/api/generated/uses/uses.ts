@@ -26,6 +26,7 @@ import type {
   UsePlan,
   UsePreview,
   UseRead,
+  UseReplace,
   UseWrite,
 } from "../hoard.schemas";
 
@@ -474,7 +475,7 @@ export function useReadUse<TData = Awaited<ReturnType<typeof readUse>>, TError =
  */
 export const updateUse = (
   useId: number,
-  useWrite: BodyType<UseWrite>,
+  useReplace: BodyType<UseReplace>,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
@@ -483,7 +484,7 @@ export const updateUse = (
       url: `/api/v1/uses/${useId}`,
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      data: useWrite,
+      data: useReplace,
       signal,
     },
     options
@@ -529,9 +530,9 @@ export const getUpdateUseMutationOptions = <
 };
 
 export type UpdateUseMutationResult = NonNullable<Awaited<ReturnType<typeof updateUse>>>;
-export type UpdateUseMutationBody = BodyType<UseWrite>;
+export type UpdateUseMutationBody = BodyType<UseReplace>;
 export type UpdateUseMutationError = ErrorType<void>;
-export type UpdateUseMutationVariables = { useId: number; data: BodyType<UseWrite> };
+export type UpdateUseMutationVariables = { useId: number; data: BodyType<UseReplace> };
 
 /**
  * Change a use: what it drew goes back, and it draws again as changed.

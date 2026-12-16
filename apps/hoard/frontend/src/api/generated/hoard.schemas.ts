@@ -4137,14 +4137,14 @@ export interface UseLotWrite {
 }
 
 export interface UsePlan {
-  dated_on?: string | null;
-  location_id?: number | null;
   /** @maxItems 200 */
   kits?: UseKitWrite[];
   /** @maxItems 200 */
   extras?: UseExtraWrite[];
   /** @maxItems 200 */
   lots?: UseLotWrite[];
+  dated_on?: string | null;
+  location_id?: number | null;
 }
 
 export interface UsePreviewLine {
@@ -4179,17 +4179,33 @@ export interface UseRead {
 /**
  * A whole use: a change replaces every field, and draws it again.
  */
-export interface UseWrite {
-  dated_on?: string | null;
-  location_id?: number | null;
+export interface UseReplace {
+  member_ref?: string | null;
+  notes?: string | null;
   /** @maxItems 200 */
   kits?: UseKitWrite[];
   /** @maxItems 200 */
   extras?: UseExtraWrite[];
   /** @maxItems 200 */
   lots?: UseLotWrite[];
+  dated_on: string;
+  location_id: number;
+}
+
+/**
+ * A use to record.
+ */
+export interface UseWrite {
   member_ref?: string | null;
   notes?: string | null;
+  /** @maxItems 200 */
+  kits?: UseKitWrite[];
+  /** @maxItems 200 */
+  extras?: UseExtraWrite[];
+  /** @maxItems 200 */
+  lots?: UseLotWrite[];
+  dated_on?: string | null;
+  location_id?: number | null;
 }
 
 export type Healthz200 = { [key: string]: string };

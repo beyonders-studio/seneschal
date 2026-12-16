@@ -99,23 +99,37 @@ class UseLotWrite(BaseModel):
     lot_id: int
 
 
-class UsePlan(BaseModel):
-    #: Today when not given.
-    dated_on: date | None = None
-    #: The main location when not given.
-    location_id: int | None = None
+class UseDraws(BaseModel):
+    """What a use draws."""
+
     kits: list[UseKitWrite] = Field(default_factory=list, max_length=MAX_LINES)
     extras: list[UseExtraWrite] = Field(default_factory=list, max_length=MAX_LINES)
     #: Lots named for items, which every other is assumed for.
     lots: list[UseLotWrite] = Field(default_factory=list, max_length=MAX_LINES)
 
 
-class UseWrite(UsePlan):
-    """A whole use: a change replaces every field, and draws it again."""
+class UsePlan(UseDraws):
+    #: Today when not given.
+    dated_on: date | None = None
+    #: The main location when not given.
+    location_id: int | None = None
 
+
+class UseNotes(BaseModel):
     #: Who did them.
     member_ref: Member | None = None
     notes: str | None = None
+
+
+class UseWrite(UsePlan, UseNotes):
+    """A use to record."""
+
+
+class UseReplace(UseDraws, UseNotes):
+    """A whole use: a change replaces every field, and draws it again."""
+
+    dated_on: date
+    location_id: int
 
 
 class UseLot(BaseModel):
@@ -190,7 +204,7 @@ def _refused(refused: KitRefused) -> Exception:
     return refuse(code, refused.code)
 
 
-async def _check(db: OrganizationSession, body: UsePlan) -> None:
+async def _check(db: OrganizationSession, body: UseDraws) -> None:
     """Refuse a kit or a unit the organization does not have."""
     for each in body.kits:
         await known(db, Kit, each.kit_id)
@@ -199,7 +213,7 @@ async def _check(db: OrganizationSession, body: UsePlan) -> None:
     )
 
 
-def _named(body: UsePlan) -> dict[int, int]:
+def _named(body: UseDraws) -> dict[int, int]:
     return {named.item_id: named.lot_id for named in body.lots}
 
 
@@ -220,11 +234,11 @@ async def _planned(
         raise _refused(refused) from None
 
 
-def _counted(body: UsePlan) -> list[Counted]:
+def _counted(body: UseDraws) -> list[Counted]:
     return [Counted(each.kit_id, each.count) for each in body.kits]
 
 
-def _extras(body: UsePlan) -> list[recipes.Line]:
+def _extras(body: UseDraws) -> list[recipes.Line]:
     return [recipes.Line(extra.item_id, extra.quantity, extra.unit_id) for extra in body.extras]
 
 
@@ -451,12 +465,12 @@ async def record_use(
 
 @router.put("/{use_id}", responses=_CHANGE)
 async def update_use(
-    use_id: int, body: UseWrite, db: WriteSessionDep, sees_costs: SeesCostsDep
+    use_id: int, body: UseReplace, db: WriteSessionDep, sees_costs: SeesCostsDep
 ) -> UseRead:
     """Change a use: what it drew goes back, and it draws again as changed."""
     use = await found(db, Use, use_id)
     await _check(db, body)
-    use.dated_on = body.dated_on or date.today()
+    use.dated_on = body.dated_on
     use.location_id = await location_or_main(db, body.location_id)
     use.member_ref = body.member_ref
     use.notes = body.notes or None
