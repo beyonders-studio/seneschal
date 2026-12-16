@@ -286,7 +286,7 @@ async def test_a_pending_store_is_neither_read_again_nor_written_to(
 
     for refused in (
         await client.post(f"/api/v1/stores/{pending.id}/refresh"),
-        await client.put(
+        await client.patch(
             f"/api/v1/stores/{pending.id}/products/p1", json={"title": "Chai", "updated_at": None}
         ),
         await client.post(f"/api/v1/stores/{pending.id}/products", json={"product_id": product.id}),

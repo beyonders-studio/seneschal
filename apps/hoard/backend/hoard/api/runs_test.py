@@ -157,7 +157,7 @@ async def test_a_runs_lines_are_added_split_and_taken_off(
     split = await client.post(
         f"{lines}/{flour_line['id']}/split", json={"quantity": "1", "lot_id": lot["id"]}
     )
-    assert split.status_code == 200, split.text
+    assert split.status_code == 201, split.text
     assert [
         (line["item"]["name"], line["quantity"], line["lot"] and line["lot"]["id"])
         for line in split.json()["lines"]
