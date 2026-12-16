@@ -21,7 +21,6 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   HoldCreate,
   HoldDiscard,
   HoldOrderCreate,
@@ -29,6 +28,8 @@ import type {
   HoldReasonRead,
   HoldReasonWrite,
   HoldRelease,
+  ItemListHoldRead,
+  ItemListHoldReasonRead,
 } from "../hoard.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -62,7 +63,7 @@ export const placeHold = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<HoldRead[]>(
+  return apiMutator<ItemListHoldRead>(
     {
       url: `/api/v1/holds`,
       method: "POST",
@@ -77,7 +78,7 @@ export const placeHold = (
 export const getPlaceHoldMutationKey = () => ["placeHold"] as const;
 
 export const getPlaceHoldMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -114,7 +115,7 @@ export const getPlaceHoldMutationOptions = <
 
 export type PlaceHoldMutationResult = NonNullable<Awaited<ReturnType<typeof placeHold>>>;
 export type PlaceHoldMutationBody = BodyType<HoldCreate>;
-export type PlaceHoldMutationError = ErrorType<void | HTTPValidationError>;
+export type PlaceHoldMutationError = ErrorType<void>;
 export type PlaceHoldMutationVariables = { data: BodyType<HoldCreate> };
 
 /**
@@ -123,7 +124,7 @@ export type PlaceHoldMutationVariables = { data: BodyType<HoldCreate> };
  * own first.
  * @summary Place Hold
  */
-export const usePlaceHold = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const usePlaceHold = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof placeHold>>,
@@ -155,7 +156,7 @@ export const placeOrderHolds = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<HoldRead[]>(
+  return apiMutator<ItemListHoldRead>(
     {
       url: `/api/v1/holds/orders/${orderId}`,
       method: "POST",
@@ -170,7 +171,7 @@ export const placeOrderHolds = (
 export const getPlaceOrderHoldsMutationKey = () => ["placeOrderHolds"] as const;
 
 export const getPlaceOrderHoldsMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -209,7 +210,7 @@ export type PlaceOrderHoldsMutationResult = NonNullable<
   Awaited<ReturnType<typeof placeOrderHolds>>
 >;
 export type PlaceOrderHoldsMutationBody = BodyType<HoldOrderCreate>;
-export type PlaceOrderHoldsMutationError = ErrorType<void | HTTPValidationError>;
+export type PlaceOrderHoldsMutationError = ErrorType<void>;
 export type PlaceOrderHoldsMutationVariables = { orderId: number; data: BodyType<HoldOrderCreate> };
 
 /**
@@ -219,10 +220,7 @@ export type PlaceOrderHoldsMutationVariables = { orderId: number; data: BodyType
  * placed.
  * @summary Place Order Holds
  */
-export const usePlaceOrderHolds = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const usePlaceOrderHolds = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof placeOrderHolds>>,
@@ -266,7 +264,7 @@ export const releaseHold = (
 export const getReleaseHoldMutationKey = () => ["releaseHold"] as const;
 
 export const getReleaseHoldMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -303,14 +301,14 @@ export const getReleaseHoldMutationOptions = <
 
 export type ReleaseHoldMutationResult = NonNullable<Awaited<ReturnType<typeof releaseHold>>>;
 export type ReleaseHoldMutationBody = BodyType<HoldRelease>;
-export type ReleaseHoldMutationError = ErrorType<void | HTTPValidationError>;
+export type ReleaseHoldMutationError = ErrorType<void>;
 export type ReleaseHoldMutationVariables = { holdId: number; data: BodyType<HoldRelease> };
 
 /**
  * Release a hold, its lot available again: not before its ready date.
  * @summary Release Hold
  */
-export const useReleaseHold = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const useReleaseHold = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof releaseHold>>,
@@ -356,7 +354,7 @@ export const discardHold = (
 export const getDiscardHoldMutationKey = () => ["discardHold"] as const;
 
 export const getDiscardHoldMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -393,7 +391,7 @@ export const getDiscardHoldMutationOptions = <
 
 export type DiscardHoldMutationResult = NonNullable<Awaited<ReturnType<typeof discardHold>>>;
 export type DiscardHoldMutationBody = BodyType<HoldDiscard>;
-export type DiscardHoldMutationError = ErrorType<void | HTTPValidationError>;
+export type DiscardHoldMutationError = ErrorType<void>;
 export type DiscardHoldMutationVariables = { holdId: number; data: BodyType<HoldDiscard> };
 
 /**
@@ -402,7 +400,7 @@ export type DiscardHoldMutationVariables = { holdId: number; data: BodyType<Hold
  * ready date.
  * @summary Discard Hold
  */
-export const useDiscardHold = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const useDiscardHold = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof discardHold>>,
@@ -431,7 +429,7 @@ export const listHoldReasons = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<HoldReasonRead[]>(
+  return apiMutator<ItemListHoldReasonRead>(
     { url: `/api/v1/holds/reasons`, method: "GET", signal },
     options
   );
@@ -577,7 +575,7 @@ export const createHoldReason = (
 export const getCreateHoldReasonMutationKey = () => ["createHoldReason"] as const;
 
 export const getCreateHoldReasonMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -616,14 +614,11 @@ export type CreateHoldReasonMutationResult = NonNullable<
   Awaited<ReturnType<typeof createHoldReason>>
 >;
 export type CreateHoldReasonMutationBody = BodyType<HoldReasonWrite>;
-export type CreateHoldReasonMutationError = ErrorType<void | HTTPValidationError>;
+export type CreateHoldReasonMutationError = ErrorType<void>;
 export type CreateHoldReasonMutationVariables = { data: BodyType<HoldReasonWrite> };
 
 /** @summary Create Hold Reason */
-export const useCreateHoldReason = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useCreateHoldReason = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createHoldReason>>,
@@ -666,7 +661,7 @@ export const updateHoldReason = (
 export const getUpdateHoldReasonMutationKey = () => ["updateHoldReason"] as const;
 
 export const getUpdateHoldReasonMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -705,17 +700,14 @@ export type UpdateHoldReasonMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateHoldReason>>
 >;
 export type UpdateHoldReasonMutationBody = BodyType<HoldReasonWrite>;
-export type UpdateHoldReasonMutationError = ErrorType<void | HTTPValidationError>;
+export type UpdateHoldReasonMutationError = ErrorType<void>;
 export type UpdateHoldReasonMutationVariables = {
   reasonId: number;
   data: BodyType<HoldReasonWrite>;
 };
 
 /** @summary Update Hold Reason */
-export const useUpdateHoldReason = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateHoldReason = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateHoldReason>>,
@@ -752,7 +744,7 @@ export const deleteHoldReason = (
 export const getDeleteHoldReasonMutationKey = () => ["deleteHoldReason"] as const;
 
 export const getDeleteHoldReasonMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -791,17 +783,14 @@ export type DeleteHoldReasonMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteHoldReason>>
 >;
 
-export type DeleteHoldReasonMutationError = ErrorType<void | HTTPValidationError>;
+export type DeleteHoldReasonMutationError = ErrorType<void>;
 export type DeleteHoldReasonMutationVariables = { reasonId: number };
 
 /**
  * Remove a hold reason no hold names.
  * @summary Delete Hold Reason
  */
-export const useDeleteHoldReason = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeleteHoldReason = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteHoldReason>>,

@@ -24,7 +24,6 @@ import type {
   DeclarationLotWrite,
   DeclarationMaterialWrite,
   DeclarationRead,
-  HTTPValidationError,
 } from "../hoard.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -72,7 +71,7 @@ export const getReadDeclarationQueryKey = (
 
 export const getReadDeclarationQueryOptions = <
   TData = Awaited<ReturnType<typeof readDeclaration>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   of: "material" | "product" | "lot",
   recordId: number,
@@ -99,7 +98,7 @@ export const getReadDeclarationQueryOptions = <
 };
 
 export type ReadDeclarationQueryResult = NonNullable<Awaited<ReturnType<typeof readDeclaration>>>;
-export type ReadDeclarationQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadDeclarationQueryError = ErrorType<void>;
 
 /**
  * What a material, a product or a lot declares.
@@ -107,7 +106,7 @@ export type ReadDeclarationQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useReadDeclaration<
   TData = Awaited<ReturnType<typeof readDeclaration>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   of: "material" | "product" | "lot",
   recordId: number,
@@ -131,7 +130,7 @@ export function useReadDeclaration<
  */
 export function useReadDeclaration<
   TData = Awaited<ReturnType<typeof readDeclaration>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   of: "material" | "product" | "lot",
   recordId: number,
@@ -155,7 +154,7 @@ export function useReadDeclaration<
  */
 export function useReadDeclaration<
   TData = Awaited<ReturnType<typeof readDeclaration>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   of: "material" | "product" | "lot",
   recordId: number,
@@ -171,7 +170,7 @@ export function useReadDeclaration<
  */
 export function useReadDeclaration<
   TData = Awaited<ReturnType<typeof readDeclaration>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   of: "material" | "product" | "lot",
   recordId: number,

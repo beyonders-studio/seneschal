@@ -21,14 +21,14 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
+  ItemListStoreFieldDifferenceRead,
+  ItemListStoreFieldRead,
+  ItemListStoreLocationFound,
+  ItemListStoreRead,
   JobRead,
   ListStorePushesParams,
   PageStorePushRead,
   StoreFieldChoiceWrite,
-  StoreFieldDifferenceRead,
-  StoreFieldRead,
-  StoreLocationFound,
   StoreLocationRead,
   StoreLocationWrite,
   StoreProductCreate,
@@ -63,7 +63,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * @summary List Stores
  */
 export const listStores = (options?: SecondParameter<typeof apiMutator>, signal?: AbortSignal) => {
-  return apiMutator<StoreRead[]>({ url: `/api/v1/stores`, method: "GET", signal }, options);
+  return apiMutator<ItemListStoreRead>({ url: `/api/v1/stores`, method: "GET", signal }, options);
 };
 
 export const getListStoresQueryKey = () => {
@@ -195,7 +195,7 @@ export const refreshStore = (
 export const getRefreshStoreMutationKey = () => ["refreshStore"] as const;
 
 export const getRefreshStoreMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -232,7 +232,7 @@ export const getRefreshStoreMutationOptions = <
 
 export type RefreshStoreMutationResult = NonNullable<Awaited<ReturnType<typeof refreshStore>>>;
 
-export type RefreshStoreMutationError = ErrorType<void | HTTPValidationError>;
+export type RefreshStoreMutationError = ErrorType<void>;
 export type RefreshStoreMutationVariables = { storeId: number };
 
 /**
@@ -241,7 +241,7 @@ export type RefreshStoreMutationVariables = { storeId: number };
  * what is available.
  * @summary Refresh Store
  */
-export const useRefreshStore = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const useRefreshStore = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof refreshStore>>,
@@ -270,7 +270,7 @@ export const readStoreLocations = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<StoreLocationFound[]>(
+  return apiMutator<ItemListStoreLocationFound>(
     { url: `/api/v1/stores/${storeId}/store-locations`, method: "GET", signal },
     options
   );
@@ -282,7 +282,7 @@ export const getReadStoreLocationsQueryKey = (storeId: number) => {
 
 export const getReadStoreLocationsQueryOptions = <
   TData = Awaited<ReturnType<typeof readStoreLocations>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   options?: {
@@ -310,7 +310,7 @@ export const getReadStoreLocationsQueryOptions = <
 export type ReadStoreLocationsQueryResult = NonNullable<
   Awaited<ReturnType<typeof readStoreLocations>>
 >;
-export type ReadStoreLocationsQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadStoreLocationsQueryError = ErrorType<void>;
 
 /**
  * The store's locations, read from the store now, for choosing where
@@ -319,7 +319,7 @@ export type ReadStoreLocationsQueryError = ErrorType<void | HTTPValidationError>
  */
 export function useReadStoreLocations<
   TData = Awaited<ReturnType<typeof readStoreLocations>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   options: {
@@ -343,7 +343,7 @@ export function useReadStoreLocations<
  */
 export function useReadStoreLocations<
   TData = Awaited<ReturnType<typeof readStoreLocations>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   options?: {
@@ -369,7 +369,7 @@ export function useReadStoreLocations<
  */
 export function useReadStoreLocations<
   TData = Awaited<ReturnType<typeof readStoreLocations>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   options?: {
@@ -385,7 +385,7 @@ export function useReadStoreLocations<
  */
 export function useReadStoreLocations<
   TData = Awaited<ReturnType<typeof readStoreLocations>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   options?: {
@@ -512,7 +512,7 @@ export const unsyncStore = (
 export const getUnsyncStoreMutationKey = () => ["unsyncStore"] as const;
 
 export const getUnsyncStoreMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -549,7 +549,7 @@ export const getUnsyncStoreMutationOptions = <
 
 export type UnsyncStoreMutationResult = NonNullable<Awaited<ReturnType<typeof unsyncStore>>>;
 
-export type UnsyncStoreMutationError = ErrorType<void | HTTPValidationError>;
+export type UnsyncStoreMutationError = ErrorType<void>;
 export type UnsyncStoreMutationVariables = { storeId: number };
 
 /**
@@ -557,7 +557,7 @@ export type UnsyncStoreMutationVariables = { storeId: number };
  * and it is pending again. Everything the sync brought in stays.
  * @summary Unsync Store
  */
-export const useUnsyncStore = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const useUnsyncStore = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof unsyncStore>>,
@@ -695,7 +695,7 @@ export const getListStorePushesQueryKey = (storeId: number, params?: ListStorePu
 
 export const getListStorePushesQueryOptions = <
   TData = Awaited<ReturnType<typeof listStorePushes>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   params?: ListStorePushesParams,
@@ -722,7 +722,7 @@ export const getListStorePushesQueryOptions = <
 };
 
 export type ListStorePushesQueryResult = NonNullable<Awaited<ReturnType<typeof listStorePushes>>>;
-export type ListStorePushesQueryError = ErrorType<void | HTTPValidationError>;
+export type ListStorePushesQueryError = ErrorType<void>;
 
 /**
  * The store's push log, newest first: every push, or those standing as asked.
@@ -730,7 +730,7 @@ export type ListStorePushesQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useListStorePushes<
   TData = Awaited<ReturnType<typeof listStorePushes>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   params: undefined | ListStorePushesParams,
@@ -754,7 +754,7 @@ export function useListStorePushes<
  */
 export function useListStorePushes<
   TData = Awaited<ReturnType<typeof listStorePushes>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   params?: ListStorePushesParams,
@@ -778,7 +778,7 @@ export function useListStorePushes<
  */
 export function useListStorePushes<
   TData = Awaited<ReturnType<typeof listStorePushes>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   params?: ListStorePushesParams,
@@ -794,7 +794,7 @@ export function useListStorePushes<
  */
 export function useListStorePushes<
   TData = Awaited<ReturnType<typeof listStorePushes>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   params?: ListStorePushesParams,
@@ -835,7 +835,7 @@ export const getReadStoreProductQueryKey = (storeId: number, productId: string) 
 
 export const getReadStoreProductQueryOptions = <
   TData = Awaited<ReturnType<typeof readStoreProduct>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   productId: string,
@@ -863,7 +863,7 @@ export const getReadStoreProductQueryOptions = <
 };
 
 export type ReadStoreProductQueryResult = NonNullable<Awaited<ReturnType<typeof readStoreProduct>>>;
-export type ReadStoreProductQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadStoreProductQueryError = ErrorType<void>;
 
 /**
  * A store's product, from Hoard's copy of it.
@@ -871,7 +871,7 @@ export type ReadStoreProductQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useReadStoreProduct<
   TData = Awaited<ReturnType<typeof readStoreProduct>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   productId: string,
@@ -895,7 +895,7 @@ export function useReadStoreProduct<
  */
 export function useReadStoreProduct<
   TData = Awaited<ReturnType<typeof readStoreProduct>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   productId: string,
@@ -919,7 +919,7 @@ export function useReadStoreProduct<
  */
 export function useReadStoreProduct<
   TData = Awaited<ReturnType<typeof readStoreProduct>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   productId: string,
@@ -935,7 +935,7 @@ export function useReadStoreProduct<
  */
 export function useReadStoreProduct<
   TData = Awaited<ReturnType<typeof readStoreProduct>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   productId: string,
@@ -971,7 +971,7 @@ export const saveStoreProduct = (
   return apiMutator<StoreProductRead>(
     {
       url: `/api/v1/stores/${storeId}/products/${productId}`,
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       data: storeProductWrite,
       signal,
@@ -983,7 +983,7 @@ export const saveStoreProduct = (
 export const getSaveStoreProductMutationKey = () => ["saveStoreProduct"] as const;
 
 export const getSaveStoreProductMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1022,7 +1022,7 @@ export type SaveStoreProductMutationResult = NonNullable<
   Awaited<ReturnType<typeof saveStoreProduct>>
 >;
 export type SaveStoreProductMutationBody = BodyType<StoreProductWrite>;
-export type SaveStoreProductMutationError = ErrorType<void | HTTPValidationError>;
+export type SaveStoreProductMutationError = ErrorType<void>;
 export type SaveStoreProductMutationVariables = {
   storeId: number;
   productId: string;
@@ -1036,10 +1036,7 @@ export type SaveStoreProductMutationVariables = {
  * again.
  * @summary Save Store Product
  */
-export const useSaveStoreProduct = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useSaveStoreProduct = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof saveStoreProduct>>,
@@ -1084,7 +1081,7 @@ export const createStoreProduct = (
 export const getCreateStoreProductMutationKey = () => ["createStoreProduct"] as const;
 
 export const getCreateStoreProductMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1123,7 +1120,7 @@ export type CreateStoreProductMutationResult = NonNullable<
   Awaited<ReturnType<typeof createStoreProduct>>
 >;
 export type CreateStoreProductMutationBody = BodyType<StoreProductCreate>;
-export type CreateStoreProductMutationError = ErrorType<void | HTTPValidationError>;
+export type CreateStoreProductMutationError = ErrorType<void>;
 export type CreateStoreProductMutationVariables = {
   storeId: number;
   data: BodyType<StoreProductCreate>;
@@ -1134,10 +1131,7 @@ export type CreateStoreProductMutationVariables = {
  * its variations, each listing linked to its variation at once.
  * @summary Create Store Product
  */
-export const useCreateStoreProduct = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useCreateStoreProduct = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createStoreProduct>>,
@@ -1166,7 +1160,7 @@ export const listStoreFields = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<StoreFieldRead[]>(
+  return apiMutator<ItemListStoreFieldRead>(
     { url: `/api/v1/stores/${storeId}/fields`, method: "GET", signal },
     options
   );
@@ -1178,7 +1172,7 @@ export const getListStoreFieldsQueryKey = (storeId: number) => {
 
 export const getListStoreFieldsQueryOptions = <
   TData = Awaited<ReturnType<typeof listStoreFields>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   options?: {
@@ -1204,7 +1198,7 @@ export const getListStoreFieldsQueryOptions = <
 };
 
 export type ListStoreFieldsQueryResult = NonNullable<Awaited<ReturnType<typeof listStoreFields>>>;
-export type ListStoreFieldsQueryError = ErrorType<void | HTTPValidationError>;
+export type ListStoreFieldsQueryError = ErrorType<void>;
 
 /**
  * The fields the store defines for its products and variants, read from
@@ -1213,7 +1207,7 @@ export type ListStoreFieldsQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useListStoreFields<
   TData = Awaited<ReturnType<typeof listStoreFields>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   options: {
@@ -1237,7 +1231,7 @@ export function useListStoreFields<
  */
 export function useListStoreFields<
   TData = Awaited<ReturnType<typeof listStoreFields>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   options?: {
@@ -1261,7 +1255,7 @@ export function useListStoreFields<
  */
 export function useListStoreFields<
   TData = Awaited<ReturnType<typeof listStoreFields>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   options?: {
@@ -1277,7 +1271,7 @@ export function useListStoreFields<
  */
 export function useListStoreFields<
   TData = Awaited<ReturnType<typeof listStoreFields>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   options?: {
@@ -1408,7 +1402,7 @@ export const unmapStoreField = (
 export const getUnmapStoreFieldMutationKey = () => ["unmapStoreField"] as const;
 
 export const getUnmapStoreFieldMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1447,7 +1441,7 @@ export type UnmapStoreFieldMutationResult = NonNullable<
   Awaited<ReturnType<typeof unmapStoreField>>
 >;
 
-export type UnmapStoreFieldMutationError = ErrorType<void | HTTPValidationError>;
+export type UnmapStoreFieldMutationError = ErrorType<void>;
 export type UnmapStoreFieldMutationVariables = { storeId: number; mappingId: number };
 
 /**
@@ -1455,10 +1449,7 @@ export type UnmapStoreFieldMutationVariables = { storeId: number; mappingId: num
  * What it filled stays.
  * @summary Unmap Store Field
  */
-export const useUnmapStoreField = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUnmapStoreField = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof unmapStoreField>>,
@@ -1487,7 +1478,7 @@ export const listStoreFieldDifferences = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<StoreFieldDifferenceRead[]>(
+  return apiMutator<ItemListStoreFieldDifferenceRead>(
     { url: `/api/v1/stores/${storeId}/fields/differing`, method: "GET", signal },
     options
   );
@@ -1499,7 +1490,7 @@ export const getListStoreFieldDifferencesQueryKey = (storeId: number) => {
 
 export const getListStoreFieldDifferencesQueryOptions = <
   TData = Awaited<ReturnType<typeof listStoreFieldDifferences>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   options?: {
@@ -1530,7 +1521,7 @@ export const getListStoreFieldDifferencesQueryOptions = <
 export type ListStoreFieldDifferencesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listStoreFieldDifferences>>
 >;
-export type ListStoreFieldDifferencesQueryError = ErrorType<void | HTTPValidationError>;
+export type ListStoreFieldDifferencesQueryError = ErrorType<void>;
 
 /**
  * The products whose allergens or ingredient list, as Hoard works them
@@ -1539,7 +1530,7 @@ export type ListStoreFieldDifferencesQueryError = ErrorType<void | HTTPValidatio
  */
 export function useListStoreFieldDifferences<
   TData = Awaited<ReturnType<typeof listStoreFieldDifferences>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   options: {
@@ -1565,7 +1556,7 @@ export function useListStoreFieldDifferences<
  */
 export function useListStoreFieldDifferences<
   TData = Awaited<ReturnType<typeof listStoreFieldDifferences>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   options?: {
@@ -1591,7 +1582,7 @@ export function useListStoreFieldDifferences<
  */
 export function useListStoreFieldDifferences<
   TData = Awaited<ReturnType<typeof listStoreFieldDifferences>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   options?: {
@@ -1609,7 +1600,7 @@ export function useListStoreFieldDifferences<
  */
 export function useListStoreFieldDifferences<
   TData = Awaited<ReturnType<typeof listStoreFieldDifferences>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   storeId: number,
   options?: {
@@ -1648,7 +1639,7 @@ export const sendStoreFields = (
 export const getSendStoreFieldsMutationKey = () => ["sendStoreFields"] as const;
 
 export const getSendStoreFieldsMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1687,7 +1678,7 @@ export type SendStoreFieldsMutationResult = NonNullable<
   Awaited<ReturnType<typeof sendStoreFields>>
 >;
 
-export type SendStoreFieldsMutationError = ErrorType<void | HTTPValidationError>;
+export type SendStoreFieldsMutationError = ErrorType<void>;
 export type SendStoreFieldsMutationVariables = { storeId: number };
 
 /**
@@ -1695,10 +1686,7 @@ export type SendStoreFieldsMutationVariables = { storeId: number };
  * differ from the store's, as a job.
  * @summary Send Store Fields
  */
-export const useSendStoreFields = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useSendStoreFields = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof sendStoreFields>>,

@@ -24,7 +24,7 @@ import type {
   AdjustmentCreate,
   AdjustmentRead,
   AdjustmentUpdate,
-  HTTPValidationError,
+  ItemListAdjustmentRead,
   ListAdjustmentsParams,
   PageAdjustmentRead,
   TransferCreate,
@@ -71,7 +71,7 @@ export const getListAdjustmentsQueryKey = (params?: ListAdjustmentsParams) => {
 
 export const getListAdjustmentsQueryOptions = <
   TData = Awaited<ReturnType<typeof listAdjustments>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListAdjustmentsParams,
   options?: {
@@ -94,7 +94,7 @@ export const getListAdjustmentsQueryOptions = <
 };
 
 export type ListAdjustmentsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdjustments>>>;
-export type ListAdjustmentsQueryError = ErrorType<HTTPValidationError>;
+export type ListAdjustmentsQueryError = ErrorType<void>;
 
 /**
  * Adjustments, the latest first: of one item, or of one kind, when asked.
@@ -102,7 +102,7 @@ export type ListAdjustmentsQueryError = ErrorType<HTTPValidationError>;
  */
 export function useListAdjustments<
   TData = Awaited<ReturnType<typeof listAdjustments>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: undefined | ListAdjustmentsParams,
   options: {
@@ -125,7 +125,7 @@ export function useListAdjustments<
  */
 export function useListAdjustments<
   TData = Awaited<ReturnType<typeof listAdjustments>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListAdjustmentsParams,
   options?: {
@@ -148,7 +148,7 @@ export function useListAdjustments<
  */
 export function useListAdjustments<
   TData = Awaited<ReturnType<typeof listAdjustments>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListAdjustmentsParams,
   options?: {
@@ -163,7 +163,7 @@ export function useListAdjustments<
  */
 export function useListAdjustments<
   TData = Awaited<ReturnType<typeof listAdjustments>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListAdjustmentsParams,
   options?: {
@@ -281,7 +281,7 @@ export const createTransfer = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<AdjustmentRead[]>(
+  return apiMutator<ItemListAdjustmentRead>(
     {
       url: `/api/v1/adjustments/transfers`,
       method: "POST",
@@ -472,7 +472,7 @@ export const deleteAdjustment = (
 export const getDeleteAdjustmentMutationKey = () => ["deleteAdjustment"] as const;
 
 export const getDeleteAdjustmentMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -511,17 +511,14 @@ export type DeleteAdjustmentMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteAdjustment>>
 >;
 
-export type DeleteAdjustmentMutationError = ErrorType<void | HTTPValidationError>;
+export type DeleteAdjustmentMutationError = ErrorType<void>;
 export type DeleteAdjustmentMutationVariables = { adjustmentId: number };
 
 /**
  * Delete a manual or starting adjustment, and re-derive its item's cost.
  * @summary Delete Adjustment
  */
-export const useDeleteAdjustment = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeleteAdjustment = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteAdjustment>>,

@@ -35,8 +35,8 @@ const hit: SearchHit = {
 
 const PURCHASES = {
   "GET /api/v1/purchases": { status: 200, data: { items: [], total: 0 } },
-  "GET /api/v1/contacts": { status: 200, data: [] },
-  "GET /api/v1/members": { status: 200, data: [] },
+  "GET /api/v1/contacts": { status: 200, data: { items: [] } },
+  "GET /api/v1/members": { status: 200, data: { items: [] } },
 };
 
 describe("Emails", () => {

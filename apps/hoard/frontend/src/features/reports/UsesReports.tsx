@@ -21,7 +21,12 @@ interface Period {
 function useStates() {
   const { t } = useTranslation("reports");
   return (
-    query: { isError: boolean; error: unknown; refetch: () => unknown; data?: unknown[] },
+    query: {
+      isError: boolean;
+      error: unknown;
+      refetch: () => unknown;
+      data?: { items: unknown[] };
+    },
     empty: string
   ): ReactNode | null => {
     if (query.isError)
@@ -33,7 +38,8 @@ function useStates() {
       );
     if (!query.data)
       return <p className="text-sm text-muted-foreground">{t("hoard:common.loading")}</p>;
-    if (query.data.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
+    if (query.data.items.length === 0)
+      return <p className="text-sm text-muted-foreground">{empty}</p>;
     return null;
   };
 }
@@ -95,7 +101,7 @@ export function DrawnAgainstCountedReport({ start, end }: Period) {
         <DataTable
           shownFrom={{ drawn: "sm" }}
           columns={columns}
-          data={query.data ?? []}
+          data={query.data?.items ?? []}
           getRowId={(row) => String(row.item.id)}
         />
       )}

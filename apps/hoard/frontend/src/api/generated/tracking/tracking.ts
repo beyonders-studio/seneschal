@@ -59,7 +59,7 @@ export const getReadTrackingQueryKey = () => {
 
 export const getReadTrackingQueryOptions = <
   TData = Awaited<ReturnType<typeof readTracking>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readTracking>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -79,7 +79,7 @@ export const getReadTrackingQueryOptions = <
 };
 
 export type ReadTrackingQueryResult = NonNullable<Awaited<ReturnType<typeof readTracking>>>;
-export type ReadTrackingQueryError = ErrorType<unknown>;
+export type ReadTrackingQueryError = ErrorType<void>;
 
 /**
  * How many runs and purchases are tracked, and the events waiting.
@@ -87,7 +87,7 @@ export type ReadTrackingQueryError = ErrorType<unknown>;
  */
 export function useReadTracking<
   TData = Awaited<ReturnType<typeof readTracking>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readTracking>>, TError, TData>> &
@@ -109,7 +109,7 @@ export function useReadTracking<
  */
 export function useReadTracking<
   TData = Awaited<ReturnType<typeof readTracking>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readTracking>>, TError, TData>> &
@@ -131,7 +131,7 @@ export function useReadTracking<
  */
 export function useReadTracking<
   TData = Awaited<ReturnType<typeof readTracking>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readTracking>>, TError, TData>>;
@@ -145,7 +145,7 @@ export function useReadTracking<
  */
 export function useReadTracking<
   TData = Awaited<ReturnType<typeof readTracking>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readTracking>>, TError, TData>>;

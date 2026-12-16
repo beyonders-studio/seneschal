@@ -21,7 +21,6 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   ListStocktakesParams,
   PageStocktakeListed,
   StocktakeCreate,
@@ -72,7 +71,7 @@ export const getListStocktakesQueryKey = (params?: ListStocktakesParams) => {
 
 export const getListStocktakesQueryOptions = <
   TData = Awaited<ReturnType<typeof listStocktakes>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListStocktakesParams,
   options?: {
@@ -95,7 +94,7 @@ export const getListStocktakesQueryOptions = <
 };
 
 export type ListStocktakesQueryResult = NonNullable<Awaited<ReturnType<typeof listStocktakes>>>;
-export type ListStocktakesQueryError = ErrorType<HTTPValidationError>;
+export type ListStocktakesQueryError = ErrorType<void>;
 
 /**
  * Stocktakes, the latest first, with how far each has got and its
@@ -104,7 +103,7 @@ export type ListStocktakesQueryError = ErrorType<HTTPValidationError>;
  */
 export function useListStocktakes<
   TData = Awaited<ReturnType<typeof listStocktakes>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: undefined | ListStocktakesParams,
   options: {
@@ -128,7 +127,7 @@ export function useListStocktakes<
  */
 export function useListStocktakes<
   TData = Awaited<ReturnType<typeof listStocktakes>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListStocktakesParams,
   options?: {
@@ -152,7 +151,7 @@ export function useListStocktakes<
  */
 export function useListStocktakes<
   TData = Awaited<ReturnType<typeof listStocktakes>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListStocktakesParams,
   options?: {
@@ -168,7 +167,7 @@ export function useListStocktakes<
  */
 export function useListStocktakes<
   TData = Awaited<ReturnType<typeof listStocktakes>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListStocktakesParams,
   options?: {
@@ -296,7 +295,7 @@ export const getReadStocktakeQueryKey = (stocktakeId: number) => {
 
 export const getReadStocktakeQueryOptions = <
   TData = Awaited<ReturnType<typeof readStocktake>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   stocktakeId: number,
   options?: {
@@ -322,7 +321,7 @@ export const getReadStocktakeQueryOptions = <
 };
 
 export type ReadStocktakeQueryResult = NonNullable<Awaited<ReturnType<typeof readStocktake>>>;
-export type ReadStocktakeQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadStocktakeQueryError = ErrorType<void>;
 
 /**
  * A stocktake and its rows.
@@ -330,7 +329,7 @@ export type ReadStocktakeQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useReadStocktake<
   TData = Awaited<ReturnType<typeof readStocktake>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   stocktakeId: number,
   options: {
@@ -353,7 +352,7 @@ export function useReadStocktake<
  */
 export function useReadStocktake<
   TData = Awaited<ReturnType<typeof readStocktake>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   stocktakeId: number,
   options?: {
@@ -376,7 +375,7 @@ export function useReadStocktake<
  */
 export function useReadStocktake<
   TData = Awaited<ReturnType<typeof readStocktake>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   stocktakeId: number,
   options?: {
@@ -391,7 +390,7 @@ export function useReadStocktake<
  */
 export function useReadStocktake<
   TData = Awaited<ReturnType<typeof readStocktake>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   stocktakeId: number,
   options?: {
@@ -436,7 +435,7 @@ export const confirmStocktakeRow = (
 export const getConfirmStocktakeRowMutationKey = () => ["confirmStocktakeRow"] as const;
 
 export const getConfirmStocktakeRowMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -475,7 +474,7 @@ export type ConfirmStocktakeRowMutationResult = NonNullable<
   Awaited<ReturnType<typeof confirmStocktakeRow>>
 >;
 export type ConfirmStocktakeRowMutationBody = BodyType<StocktakeRowConfirm>;
-export type ConfirmStocktakeRowMutationError = ErrorType<void | HTTPValidationError>;
+export type ConfirmStocktakeRowMutationError = ErrorType<void>;
 export type ConfirmStocktakeRowMutationVariables = {
   stocktakeId: number;
   rowId: number;
@@ -487,10 +486,7 @@ export type ConfirmStocktakeRowMutationVariables = {
  * its adjustment.
  * @summary Confirm Stocktake Row
  */
-export const useConfirmStocktakeRow = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useConfirmStocktakeRow = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof confirmStocktakeRow>>,
@@ -623,7 +619,7 @@ export const finishStocktake = (
 export const getFinishStocktakeMutationKey = () => ["finishStocktake"] as const;
 
 export const getFinishStocktakeMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -662,7 +658,7 @@ export type FinishStocktakeMutationResult = NonNullable<
   Awaited<ReturnType<typeof finishStocktake>>
 >;
 
-export type FinishStocktakeMutationError = ErrorType<void | HTTPValidationError>;
+export type FinishStocktakeMutationError = ErrorType<void>;
 export type FinishStocktakeMutationVariables = { stocktakeId: number };
 
 /**
@@ -670,10 +666,7 @@ export type FinishStocktakeMutationVariables = { stocktakeId: number };
  * wasn't counted is confirmed as nothing. A spot check changes nothing.
  * @summary Finish Stocktake
  */
-export const useFinishStocktake = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useFinishStocktake = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof finishStocktake>>,

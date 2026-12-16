@@ -138,7 +138,7 @@ describe("Hoard at its own address", () => {
       probes += 1;
       if (probes > 1) return { data: "again", status: 200, statusText: "", headers: {}, config };
       throw new AxiosError("ended", undefined, config, null, {
-        data: { detail: "NOT_AUTHENTICATED" },
+        data: { code: "NOT_AUTHENTICATED" },
         status: 401,
         statusText: "",
         headers: {},

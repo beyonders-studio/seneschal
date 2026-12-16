@@ -18,7 +18,6 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   SearchRecordsParams,
   SearchResults,
   SuggestRecordsParams,
@@ -67,7 +66,7 @@ export const getSearchRecordsQueryKey = (params?: SearchRecordsParams) => {
 
 export const getSearchRecordsQueryOptions = <
   TData = Awaited<ReturnType<typeof searchRecords>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: SearchRecordsParams,
   options?: {
@@ -90,7 +89,7 @@ export const getSearchRecordsQueryOptions = <
 };
 
 export type SearchRecordsQueryResult = NonNullable<Awaited<ReturnType<typeof searchRecords>>>;
-export type SearchRecordsQueryError = ErrorType<void | HTTPValidationError>;
+export type SearchRecordsQueryError = ErrorType<void>;
 
 /**
  * The organization's records matching ``q``: a page of them, of ``kind``
@@ -99,7 +98,7 @@ export type SearchRecordsQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useSearchRecords<
   TData = Awaited<ReturnType<typeof searchRecords>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: SearchRecordsParams,
   options: {
@@ -123,7 +122,7 @@ export function useSearchRecords<
  */
 export function useSearchRecords<
   TData = Awaited<ReturnType<typeof searchRecords>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: SearchRecordsParams,
   options?: {
@@ -147,7 +146,7 @@ export function useSearchRecords<
  */
 export function useSearchRecords<
   TData = Awaited<ReturnType<typeof searchRecords>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: SearchRecordsParams,
   options?: {
@@ -163,7 +162,7 @@ export function useSearchRecords<
  */
 export function useSearchRecords<
   TData = Awaited<ReturnType<typeof searchRecords>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: SearchRecordsParams,
   options?: {
@@ -202,7 +201,7 @@ export const getSuggestRecordsQueryKey = (params?: SuggestRecordsParams) => {
 
 export const getSuggestRecordsQueryOptions = <
   TData = Awaited<ReturnType<typeof suggestRecords>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: SuggestRecordsParams,
   options?: {
@@ -225,7 +224,7 @@ export const getSuggestRecordsQueryOptions = <
 };
 
 export type SuggestRecordsQueryResult = NonNullable<Awaited<ReturnType<typeof suggestRecords>>>;
-export type SuggestRecordsQueryError = ErrorType<void | HTTPValidationError>;
+export type SuggestRecordsQueryError = ErrorType<void>;
 
 /**
  * Records to jump to as ``q`` is typed.
@@ -233,7 +232,7 @@ export type SuggestRecordsQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useSuggestRecords<
   TData = Awaited<ReturnType<typeof suggestRecords>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: SuggestRecordsParams,
   options: {
@@ -256,7 +255,7 @@ export function useSuggestRecords<
  */
 export function useSuggestRecords<
   TData = Awaited<ReturnType<typeof suggestRecords>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: SuggestRecordsParams,
   options?: {
@@ -279,7 +278,7 @@ export function useSuggestRecords<
  */
 export function useSuggestRecords<
   TData = Awaited<ReturnType<typeof suggestRecords>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: SuggestRecordsParams,
   options?: {
@@ -294,7 +293,7 @@ export function useSuggestRecords<
  */
 export function useSuggestRecords<
   TData = Awaited<ReturnType<typeof suggestRecords>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: SuggestRecordsParams,
   options?: {

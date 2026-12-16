@@ -20,12 +20,10 @@ import {
   useReadSettings,
 } from "@/api/generated/settings/settings";
 import { toast } from "@/components/Toaster";
-import { productWrite } from "@/features/products/storeVersions";
 import { useVariationName } from "@/features/products/variations";
 import { useChangesSettings } from "@/features/settings/NamedList";
 import { SettingsSection } from "@/features/settings/SettingsSection";
 import { errorMessage } from "@/lib/errors";
-import { useSeesCosts } from "@/lib/permissions";
 import { useSession } from "@/session";
 import { Field } from "@/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
@@ -142,7 +140,6 @@ function ProductChoice({ product }: { product: ProductDetail }) {
   const { t } = useTranslation("sync");
   const queryClient = useQueryClient();
   const { read_only } = useSession();
-  const seesCosts = useSeesCosts();
   const variationName = useVariationName();
   const organization = useReadSettings().data?.auto_manufacture;
   const saved = async (detail: ProductDetail) => {
@@ -154,7 +151,7 @@ function ProductChoice({ product }: { product: ProductDetail }) {
     toast.error(errorMessage(error, t, "autoManufacture.saveFailed"));
   const saveProduct = useMutation({
     mutationFn: (value: AutoManufacture | null) =>
-      updateProduct(product.id, { ...productWrite(product, seesCosts), auto_manufacture: value }),
+      updateProduct(product.id, { auto_manufacture: value }),
     onSuccess: saved,
     onError: failed,
   });
@@ -165,13 +162,7 @@ function ProductChoice({ product }: { product: ProductDetail }) {
     }: {
       variation: ProductVariationRead;
       value: AutoManufacture | null;
-    }) =>
-      updateProductVariation(product.id, variation.id, {
-        attributes: variation.attributes,
-        sku: variation.sku,
-        ...(seesCosts ? { price: variation.price } : {}),
-        auto_manufacture: value,
-      }),
+    }) => updateProductVariation(product.id, variation.id, { auto_manufacture: value }),
     onSuccess: saved,
     onError: failed,
   });
@@ -209,19 +200,7 @@ function BaseChoice({ base }: { base: BaseDetail }) {
   const queryClient = useQueryClient();
   const { read_only } = useSession();
   const save = useMutation({
-    mutationFn: (value: AutoManufacture) =>
-      updateBase(base.id, {
-        name: base.name,
-        status: base.status,
-        sku: base.sku,
-        tracking_unit_id: base.tracking_unit_id,
-        low_stock_limit: base.low_stock_limit,
-        category_id: base.category_id,
-        type_id: base.type_id,
-        cure_days: base.cure_days,
-        notes: base.notes,
-        auto_manufacture: value,
-      }),
+    mutationFn: (value: AutoManufacture) => updateBase(base.id, { auto_manufacture: value }),
     onSuccess: async (detail) => {
       queryClient.setQueryData(getReadBaseQueryKey(detail.id), detail);
       await queryClient.invalidateQueries({ queryKey: getListBasesQueryKey() });

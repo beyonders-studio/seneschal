@@ -20,7 +20,7 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { HTTPValidationError, KitRead, KitWrite, ListKitsParams } from "../hoard.schemas";
+import type { ItemListKitRead, KitRead, KitWrite, ListKitsParams } from "../hoard.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType, BodyType } from "../../mutator";
@@ -52,7 +52,10 @@ export const listKits = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<KitRead[]>({ url: `/api/v1/kits`, method: "GET", params, signal }, options);
+  return apiMutator<ItemListKitRead>(
+    { url: `/api/v1/kits`, method: "GET", params, signal },
+    options
+  );
 };
 
 export const getListKitsQueryKey = (params?: ListKitsParams) => {
@@ -61,7 +64,7 @@ export const getListKitsQueryKey = (params?: ListKitsParams) => {
 
 export const getListKitsQueryOptions = <
   TData = Awaited<ReturnType<typeof listKits>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListKitsParams,
   options?: {
@@ -84,17 +87,14 @@ export const getListKitsQueryOptions = <
 };
 
 export type ListKitsQueryResult = NonNullable<Awaited<ReturnType<typeof listKits>>>;
-export type ListKitsQueryError = ErrorType<void | HTTPValidationError>;
+export type ListKitsQueryError = ErrorType<void>;
 
 /**
  * Every kit, by name, each with what one uses; archived ones only
  * when asked.
  * @summary List Kits
  */
-export function useListKits<
-  TData = Awaited<ReturnType<typeof listKits>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useListKits<TData = Awaited<ReturnType<typeof listKits>>, TError = ErrorType<void>>(
   params: undefined | ListKitsParams,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listKits>>, TError, TData>> &
@@ -115,10 +115,7 @@ export function useListKits<
  * when asked.
  * @summary List Kits
  */
-export function useListKits<
-  TData = Awaited<ReturnType<typeof listKits>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useListKits<TData = Awaited<ReturnType<typeof listKits>>, TError = ErrorType<void>>(
   params?: ListKitsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listKits>>, TError, TData>> &
@@ -139,10 +136,7 @@ export function useListKits<
  * when asked.
  * @summary List Kits
  */
-export function useListKits<
-  TData = Awaited<ReturnType<typeof listKits>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useListKits<TData = Awaited<ReturnType<typeof listKits>>, TError = ErrorType<void>>(
   params?: ListKitsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listKits>>, TError, TData>>;
@@ -155,10 +149,7 @@ export function useListKits<
  * when asked.
  * @summary List Kits
  */
-export function useListKits<
-  TData = Awaited<ReturnType<typeof listKits>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useListKits<TData = Awaited<ReturnType<typeof listKits>>, TError = ErrorType<void>>(
   params?: ListKitsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listKits>>, TError, TData>>;
@@ -280,7 +271,7 @@ export const getReadKitQueryKey = (kitId: number) => {
 
 export const getReadKitQueryOptions = <
   TData = Awaited<ReturnType<typeof readKit>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   kitId: number,
   options?: {
@@ -306,16 +297,13 @@ export const getReadKitQueryOptions = <
 };
 
 export type ReadKitQueryResult = NonNullable<Awaited<ReturnType<typeof readKit>>>;
-export type ReadKitQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadKitQueryError = ErrorType<void>;
 
 /**
  * A kit and what one uses.
  * @summary Read Kit
  */
-export function useReadKit<
-  TData = Awaited<ReturnType<typeof readKit>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadKit<TData = Awaited<ReturnType<typeof readKit>>, TError = ErrorType<void>>(
   kitId: number,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readKit>>, TError, TData>> &
@@ -335,10 +323,7 @@ export function useReadKit<
  * A kit and what one uses.
  * @summary Read Kit
  */
-export function useReadKit<
-  TData = Awaited<ReturnType<typeof readKit>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadKit<TData = Awaited<ReturnType<typeof readKit>>, TError = ErrorType<void>>(
   kitId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readKit>>, TError, TData>> &
@@ -358,10 +343,7 @@ export function useReadKit<
  * A kit and what one uses.
  * @summary Read Kit
  */
-export function useReadKit<
-  TData = Awaited<ReturnType<typeof readKit>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadKit<TData = Awaited<ReturnType<typeof readKit>>, TError = ErrorType<void>>(
   kitId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readKit>>, TError, TData>>;
@@ -373,10 +355,7 @@ export function useReadKit<
  * A kit and what one uses.
  * @summary Read Kit
  */
-export function useReadKit<
-  TData = Awaited<ReturnType<typeof readKit>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadKit<TData = Awaited<ReturnType<typeof readKit>>, TError = ErrorType<void>>(
   kitId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readKit>>, TError, TData>>;
@@ -498,7 +477,7 @@ export const deleteKit = (
 export const getDeleteKitMutationKey = () => ["deleteKit"] as const;
 
 export const getDeleteKitMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -535,14 +514,14 @@ export const getDeleteKitMutationOptions = <
 
 export type DeleteKitMutationResult = NonNullable<Awaited<ReturnType<typeof deleteKit>>>;
 
-export type DeleteKitMutationError = ErrorType<void | HTTPValidationError>;
+export type DeleteKitMutationError = ErrorType<void>;
 export type DeleteKitMutationVariables = { kitId: number };
 
 /**
  * Delete a kit no use has recorded; archive one that has.
  * @summary Delete Kit
  */
-export const useDeleteKit = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const useDeleteKit = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteKit>>,

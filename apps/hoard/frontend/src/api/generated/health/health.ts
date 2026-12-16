@@ -53,7 +53,7 @@ export const getHealthzQueryKey = () => {
 
 export const getHealthzQueryOptions = <
   TData = Awaited<ReturnType<typeof healthz>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof healthz>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -73,16 +73,13 @@ export const getHealthzQueryOptions = <
 };
 
 export type HealthzQueryResult = NonNullable<Awaited<ReturnType<typeof healthz>>>;
-export type HealthzQueryError = ErrorType<unknown>;
+export type HealthzQueryError = ErrorType<void>;
 
 /**
  * Whether the process is up.
  * @summary Healthz
  */
-export function useHealthz<
-  TData = Awaited<ReturnType<typeof healthz>>,
-  TError = ErrorType<unknown>,
->(
+export function useHealthz<TData = Awaited<ReturnType<typeof healthz>>, TError = ErrorType<void>>(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof healthz>>, TError, TData>> &
       Pick<
@@ -101,10 +98,7 @@ export function useHealthz<
  * Whether the process is up.
  * @summary Healthz
  */
-export function useHealthz<
-  TData = Awaited<ReturnType<typeof healthz>>,
-  TError = ErrorType<unknown>,
->(
+export function useHealthz<TData = Awaited<ReturnType<typeof healthz>>, TError = ErrorType<void>>(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof healthz>>, TError, TData>> &
       Pick<
@@ -123,10 +117,7 @@ export function useHealthz<
  * Whether the process is up.
  * @summary Healthz
  */
-export function useHealthz<
-  TData = Awaited<ReturnType<typeof healthz>>,
-  TError = ErrorType<unknown>,
->(
+export function useHealthz<TData = Awaited<ReturnType<typeof healthz>>, TError = ErrorType<void>>(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof healthz>>, TError, TData>>;
     request?: SecondParameter<typeof apiMutator>;
@@ -137,10 +128,7 @@ export function useHealthz<
  * Whether the process is up.
  * @summary Healthz
  */
-export function useHealthz<
-  TData = Awaited<ReturnType<typeof healthz>>,
-  TError = ErrorType<unknown>,
->(
+export function useHealthz<TData = Awaited<ReturnType<typeof healthz>>, TError = ErrorType<void>>(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof healthz>>, TError, TData>>;
     request?: SecondParameter<typeof apiMutator>;
@@ -170,7 +158,7 @@ export const getReadyzQueryKey = () => {
 
 export const getReadyzQueryOptions = <
   TData = Awaited<ReturnType<typeof readyz>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readyz>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -190,13 +178,13 @@ export const getReadyzQueryOptions = <
 };
 
 export type ReadyzQueryResult = NonNullable<Awaited<ReturnType<typeof readyz>>>;
-export type ReadyzQueryError = ErrorType<unknown>;
+export type ReadyzQueryError = ErrorType<void>;
 
 /**
  * Whether Hoard reaches its database, without which it serves nothing.
  * @summary Readyz
  */
-export function useReadyz<TData = Awaited<ReturnType<typeof readyz>>, TError = ErrorType<unknown>>(
+export function useReadyz<TData = Awaited<ReturnType<typeof readyz>>, TError = ErrorType<void>>(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readyz>>, TError, TData>> &
       Pick<
@@ -215,7 +203,7 @@ export function useReadyz<TData = Awaited<ReturnType<typeof readyz>>, TError = E
  * Whether Hoard reaches its database, without which it serves nothing.
  * @summary Readyz
  */
-export function useReadyz<TData = Awaited<ReturnType<typeof readyz>>, TError = ErrorType<unknown>>(
+export function useReadyz<TData = Awaited<ReturnType<typeof readyz>>, TError = ErrorType<void>>(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readyz>>, TError, TData>> &
       Pick<
@@ -234,7 +222,7 @@ export function useReadyz<TData = Awaited<ReturnType<typeof readyz>>, TError = E
  * Whether Hoard reaches its database, without which it serves nothing.
  * @summary Readyz
  */
-export function useReadyz<TData = Awaited<ReturnType<typeof readyz>>, TError = ErrorType<unknown>>(
+export function useReadyz<TData = Awaited<ReturnType<typeof readyz>>, TError = ErrorType<void>>(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readyz>>, TError, TData>>;
     request?: SecondParameter<typeof apiMutator>;
@@ -245,7 +233,7 @@ export function useReadyz<TData = Awaited<ReturnType<typeof readyz>>, TError = E
  * Whether Hoard reaches its database, without which it serves nothing.
  * @summary Readyz
  */
-export function useReadyz<TData = Awaited<ReturnType<typeof readyz>>, TError = ErrorType<unknown>>(
+export function useReadyz<TData = Awaited<ReturnType<typeof readyz>>, TError = ErrorType<void>>(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readyz>>, TError, TData>>;
     request?: SecondParameter<typeof apiMutator>;

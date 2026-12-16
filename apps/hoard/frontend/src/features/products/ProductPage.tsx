@@ -17,12 +17,11 @@ import { LowStockBadge, StatusBadge } from "@/features/items/ItemList";
 import { PRODUCTS } from "@/features/products/fields";
 import { ProductDialog } from "@/features/products/ProductDialog";
 import {
-  productWrite,
+  storeVersions,
   useListedIn,
   useRefreshStoreProducts,
 } from "@/features/products/storeVersions";
 import { errorMessage } from "@/lib/errors";
-import { useSeesCosts } from "@/lib/permissions";
 import { StatusMessage } from "@/ui/status-message";
 
 /**
@@ -36,7 +35,6 @@ export function ProductPage({ productId }: { productId: number }) {
   const queryClient = useQueryClient();
   const { data: product, error, refetch } = useReadProduct(productId);
   const [editing, setEditing] = useState(false);
-  const seesCosts = useSeesCosts();
   const listedIn = useListedIn();
   const refresh = useRefreshStoreProducts();
 
@@ -53,8 +51,8 @@ export function ProductPage({ productId }: { productId: number }) {
   const archive = async () => {
     try {
       await updateProduct(product.id, {
-        ...productWrite(product, seesCosts),
         status: ItemStatus.archived,
+        store_versions: storeVersions(product),
       });
     } finally {
       void queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });

@@ -32,7 +32,7 @@ const SHAPES: Record<CategoryKind, TypeShape[]> = {
 export function TypesSection() {
   const { t } = useTranslation("catalog");
   const queryClient = useQueryClient();
-  const types = useListSettingsTypes().data;
+  const types = useListSettingsTypes().data?.items;
   const kinds = useKinds();
   const typeName = useTypeName();
   const queryKey = getListSettingsTypesQueryKey();

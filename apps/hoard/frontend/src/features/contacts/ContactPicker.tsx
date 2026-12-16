@@ -8,7 +8,7 @@ import {
   useCreateContact,
   useListContacts,
 } from "@/api/generated/contacts/contacts";
-import type { ContactRead } from "@/api/generated/hoard.schemas";
+import type { ItemListContactRead } from "@/api/generated/hoard.schemas";
 import { toast } from "@/components/Toaster";
 import { errorMessage } from "@/lib/errors";
 import { Combobox } from "@/ui/combobox";
@@ -24,7 +24,7 @@ const useContacts = () => useListContacts({ query: { staleTime: CONTACTS_FRESH_M
 export function useContactNames(): (contactId: number | null | undefined) => string {
   const { data } = useContacts();
   return useCallback(
-    (contactId) => data?.find((contact) => contact.id === contactId)?.name ?? "",
+    (contactId) => data?.items.find((contact) => contact.id === contactId)?.name ?? "",
     [data]
   );
 }
@@ -61,10 +61,9 @@ export function ContactPicker({
   const addContact = async (name: string) => {
     try {
       const made = await add.mutateAsync({ data: { name } });
-      queries.setQueryData<ContactRead[]>(getListContactsQueryKey(), (known) => [
-        ...(known ?? []),
-        made,
-      ]);
+      queries.setQueryData<ItemListContactRead>(getListContactsQueryKey(), (known) => ({
+        items: [...(known?.items ?? []), made],
+      }));
       onChange(made.id);
     } catch (error) {
       toast.error(errorMessage(error, contactsT, `orders:${of}.addFailed`));
@@ -73,7 +72,7 @@ export function ContactPicker({
   };
 
   const named = label ?? t(`${of}.label`);
-  const hint = contacts.data?.length === 0 ? t(`${of}.noContacts`) : undefined;
+  const hint = contacts.data?.items.length === 0 ? t(`${of}.noContacts`) : undefined;
   const error = contacts.isError
     ? errorMessage(contacts.error, contactsT, `orders:${of}.loadFailed`)
     : undefined;
@@ -86,7 +85,7 @@ export function ContactPicker({
         ...(of !== "customers" && value !== null
           ? [{ value: "", label: t("ui:clear"), icon: X }]
           : []),
-        ...(contacts.data ?? []).map((contact) => ({
+        ...(contacts.data?.items ?? []).map((contact) => ({
           value: String(contact.id),
           label: contact.name,
         })),

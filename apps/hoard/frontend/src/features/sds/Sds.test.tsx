@@ -19,10 +19,12 @@ const CHEMICALS = {
   ...SETTINGS,
   "GET /api/v1/settings/types": {
     status: 200,
-    data: [
-      ...(SETTINGS["GET /api/v1/settings/types"].data as object[]),
-      { id: 33, kind: "material", name: "Chemical", shape: "chemical", is_default: false },
-    ],
+    data: {
+      items: [
+        ...(SETTINGS["GET /api/v1/settings/types"].data as { items: object[] }).items,
+        { id: 33, kind: "material", name: "Chemical", shape: "chemical", is_default: false },
+      ],
+    },
   },
 };
 
@@ -44,7 +46,7 @@ const entry = (fields: Partial<SdsEntryRead>): SdsEntryRead => ({
 const binder = (fields: Partial<SdsBinderRead>): SdsBinderRead => ({
   review_years: 3,
   named: true,
-  entries: [],
+  items: [],
   ...fields,
 });
 
@@ -56,10 +58,12 @@ describe("Safety data sheets", () => {
         status: 200,
         data: materialDetail({ name: "Acetone", type_id: 33, sds_needed: true, sds_missing: true }),
       },
-      "GET /api/v1/documents": { status: 200, data: [] },
+      "GET /api/v1/documents": { status: 200, data: { items: [] } },
       "GET /api/v1/files": {
         status: 200,
-        data: [{ id: 50, name: "Acetone SDS", file_type: "upload", initiative_name: "Studio" }],
+        data: {
+          items: [{ id: 50, name: "Acetone SDS", file_type: "upload", initiative_name: "Studio" }],
+        },
       },
       "POST /api/v1/documents": {
         status: 201,
@@ -104,7 +108,7 @@ describe("Safety data sheets", () => {
       "GET /api/v1/sds": {
         status: 200,
         data: binder({
-          entries: [
+          items: [
             entry({ material_id: 5, name: "Acetone", missing: true }),
             entry({
               material_id: 6,
@@ -136,7 +140,7 @@ describe("Safety data sheets", () => {
         status: 200,
         data: binder({
           named: false,
-          entries: [entry({ sheets: [{ id: 1, file_id: 21, name: null, revised_on: null }] })],
+          items: [entry({ sheets: [{ id: 1, file_id: 21, name: null, revised_on: null }] })],
         }),
       },
     });
@@ -187,8 +191,8 @@ describe("Safety data sheets", () => {
     await openSignedIn("/stock/purchases/5", signedIn(), {
       ...SETTINGS,
       "GET /api/v1/purchases/5": { status: 200, data: purchase },
-      "GET /api/v1/contacts": { status: 200, data: [] },
-      "GET /api/v1/members": { status: 200, data: [] },
+      "GET /api/v1/contacts": { status: 200, data: { items: [] } },
+      "GET /api/v1/members": { status: 200, data: { items: [] } },
     });
 
     fireEvent.click(await screen.findByRole("button", { name: "Receive" }));

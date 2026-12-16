@@ -95,8 +95,8 @@ const devSignIn = (): Plugin => ({
       const url = new URL(request.url ?? "/", "http://localhost");
       if (url.pathname === REFRESH) {
         response.statusCode = 401;
-        response.setHeader("Content-Type", "application/json");
-        response.end(JSON.stringify({ detail: "SIGN_IN_ENDED" }));
+        response.setHeader("Content-Type", "application/problem+json");
+        response.end(JSON.stringify({ title: "Unauthorized", status: 401, code: "SIGN_IN_ENDED" }));
         return;
       }
       if (url.pathname !== SIGN_IN) return next();

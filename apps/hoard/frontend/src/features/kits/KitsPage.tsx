@@ -105,7 +105,7 @@ export function KitsPage() {
   let body: ReactNode;
   if (kits.isError) body = <StatusMessage onRetry={() => void kits.refetch()} />;
   else if (!kits.data) body = <p className="text-muted-foreground">{t("hoard:common.loading")}</p>;
-  else if (kits.data.length === 0 && !archived)
+  else if (kits.data.items.length === 0 && !archived)
     body = (
       <StatusMessage
         icon={<HandHeart />}
@@ -114,11 +114,11 @@ export function KitsPage() {
         action={add}
       />
     );
-  else body = <KitsTable kits={kits.data} />;
+  else body = <KitsTable kits={kits.data.items} />;
 
   return (
     <section className="flex flex-col gap-4">
-      {kits.data?.length || archived ? (
+      {kits.data?.items.length || archived ? (
         <div className="flex flex-wrap items-center justify-end gap-2">
           <IncludeArchived checked={archived} onCheckedChange={setArchived} />
           {add}

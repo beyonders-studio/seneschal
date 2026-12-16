@@ -73,11 +73,11 @@ export function DocumentsSection({ of, id }: { of: Of; id: number }) {
   if (!documents) return null;
   return (
     <div className="flex flex-col gap-2">
-      {documents.length === 0 ? (
+      {documents.items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("section.empty")}</p>
       ) : (
         <ul className="flex flex-col gap-1">
-          {documents.map((linked) => {
+          {documents.items.map((linked) => {
             const name = linked.name ?? t("section.hidden");
             return (
               <li key={linked.id} className="flex min-w-0 items-center gap-2 text-sm">

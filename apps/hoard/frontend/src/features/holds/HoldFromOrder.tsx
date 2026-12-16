@@ -63,7 +63,7 @@ function OrderHoldForm({ order, onDone }: { order: OrderRead; onDone: () => void
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     try {
-      const placed = await place.mutateAsync({
+      const { items: placed } = await place.mutateAsync({
         orderId: order.id,
         data: { reason_id: reason, notes: notes.trim() || null, made_from: madeFrom },
       });

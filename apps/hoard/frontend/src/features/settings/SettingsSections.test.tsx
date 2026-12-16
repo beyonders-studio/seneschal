@@ -17,75 +17,91 @@ const SETTINGS: Record<string, Answer> = {
   "GET /api/v1/settings": { status: 200, data: { currency: "EUR", warn_days: 30 } },
   "GET /api/v1/settings/units": {
     status: 200,
-    data: [
-      { id: 1, name: "kg", standard: "kilogram", measure: "mass", aliases: ["kg", "kilo"] },
-      { id: 2, name: "Jar", standard: null, measure: null, aliases: [] },
-    ],
+    data: {
+      items: [
+        { id: 1, name: "kg", standard: "kilogram", measure: "mass", aliases: ["kg", "kilo"] },
+        { id: 2, name: "Jar", standard: null, measure: null, aliases: [] },
+      ],
+    },
   },
   "GET /api/v1/settings/categories": {
     status: 200,
-    data: [
-      {
-        id: 2,
-        kind: "material",
-        name: "Tea",
-        picking: "earliest_expiry",
-        default_type_id: 31,
-        warn_days: null,
-        needs_sds: false,
-      },
-    ],
+    data: {
+      items: [
+        {
+          id: 2,
+          kind: "material",
+          name: "Tea",
+          picking: "earliest_expiry",
+          default_type_id: 31,
+          warn_days: null,
+          needs_sds: false,
+        },
+      ],
+    },
   },
   "GET /api/v1/settings/types": {
     status: 200,
-    data: [
-      { id: 30, kind: "material", name: null, shape: "ingredient", is_default: true },
-      { id: 31, kind: "material", name: "Tins", shape: "packaging", is_default: false },
-      { id: 32, kind: "product", name: null, shape: "made", is_default: true },
-    ],
+    data: {
+      items: [
+        { id: 30, kind: "material", name: null, shape: "ingredient", is_default: true },
+        { id: 31, kind: "material", name: "Tins", shape: "packaging", is_default: false },
+        { id: 32, kind: "product", name: null, shape: "made", is_default: true },
+      ],
+    },
   },
   "GET /api/v1/settings/locations": {
     status: 200,
-    data: [
-      { id: 3, name: null, main: true, contact_id: 11, consignee: false },
-      { id: 4, name: "Back room", main: false, contact_id: null, consignee: false },
-      { id: 6, name: "Gift shop", main: false, contact_id: 12, consignee: true },
-    ],
+    data: {
+      items: [
+        { id: 3, name: null, main: true, contact_id: 11, consignee: false },
+        { id: 4, name: "Back room", main: false, contact_id: null, consignee: false },
+        { id: 6, name: "Gift shop", main: false, contact_id: 12, consignee: true },
+      ],
+    },
   },
   "GET /api/v1/contacts": {
     status: 200,
-    data: [
-      { id: 11, name: "Corner shop", is_organization: true },
-      { id: 12, name: "Storehouse", is_organization: true },
-    ],
+    data: {
+      items: [
+        { id: 11, name: "Corner shop", is_organization: true },
+        { id: 12, name: "Storehouse", is_organization: true },
+      ],
+    },
   },
   "GET /api/v1/settings/reasons": {
     status: 200,
-    data: [
-      { id: 5, key: null, name: "Spilled" },
-      { id: 7, key: "personal_use", name: null },
-    ],
+    data: {
+      items: [
+        { id: 5, key: null, name: "Spilled" },
+        { id: 7, key: "personal_use", name: null },
+      ],
+    },
   },
   "GET /api/v1/holds/reasons": {
     status: 200,
-    data: [
-      { id: 9, key: "curing", name: null },
-      { id: 10, key: null, name: "Mould" },
-    ],
+    data: {
+      items: [
+        { id: 9, key: "curing", name: null },
+        { id: 10, key: null, name: "Mould" },
+      ],
+    },
   },
   "GET /api/v1/properties": {
     status: 200,
-    data: [
-      {
-        id: 8,
-        kind: "material",
-        name: "Grade",
-        type: "select",
-        options: [{ value: "first", label: "First", color: "#22C55E" }],
-        currency: null,
-        counter: null,
-      },
-    ],
+    data: {
+      items: [
+        {
+          id: 8,
+          kind: "material",
+          name: "Grade",
+          type: "select",
+          options: [{ value: "first", label: "First", color: "#22C55E" }],
+          currency: null,
+          counter: null,
+        },
+      ],
+    },
   },
 };
 
@@ -158,7 +174,7 @@ describe("Settings", () => {
     const rated = {
       ...SETTINGS,
       "GET /api/v1/settings": { status: 200, data: { currency: "EUR", labour_rate: "20.000000" } },
-      "PUT /api/v1/settings": { status: 200, data: { currency: "EUR", labour_rate: "22.5" } },
+      "PATCH /api/v1/settings": { status: 200, data: { currency: "EUR", labour_rate: "22.5" } },
     };
     const asked = await openSignedIn(
       "/settings/money",
@@ -177,7 +193,7 @@ describe("Settings", () => {
     );
     await waitFor(() =>
       expect(
-        asked.find((request) => request.method === "put" && request.url === "/api/v1/settings")
+        asked.find((request) => request.method === "patch" && request.url === "/api/v1/settings")
           ?.data
       ).toBe(JSON.stringify({ labour_rate: "22.5" }))
     );
@@ -225,7 +241,7 @@ describe("Settings", () => {
           status: 200,
           data: { currency: "EUR", purchase_tax_in_cost: false },
         },
-        "PUT /api/v1/settings": {
+        "PATCH /api/v1/settings": {
           status: 200,
           data: { currency: "EUR", purchase_tax_in_cost: true },
         },
@@ -237,7 +253,7 @@ describe("Settings", () => {
     fireEvent.click(counted);
     await waitFor(() =>
       expect(
-        asked.find((request) => request.method === "put" && request.url === "/api/v1/settings")
+        asked.find((request) => request.method === "patch" && request.url === "/api/v1/settings")
           ?.data
       ).toBe(JSON.stringify({ purchase_tax_in_cost: true }))
     );
@@ -328,7 +344,7 @@ describe("Settings", () => {
   it("keeps the dialog open with the reason a name was refused", async () => {
     await openSignedIn("/settings/catalogue", signedIn({ page: "settings", admin: true }), {
       ...SETTINGS,
-      "POST /api/v1/settings/units": { status: 409, data: { detail: "NAME_TAKEN" } },
+      "POST /api/v1/settings/units": { status: 409, data: { code: "NAME_TAKEN" } },
     });
 
     fireEvent.click(await screen.findByRole("button", { name: "Add unit" }));
@@ -414,7 +430,7 @@ describe("Settings", () => {
       signedIn({ page: "settings", admin: true }),
       {
         ...SETTINGS,
-        "PUT /api/v1/settings": { status: 200, data: { currency: "EUR", warn_days: 45 } },
+        "PATCH /api/v1/settings": { status: 200, data: { currency: "EUR", warn_days: 45 } },
       }
     );
     const days = () => screen.getByLabelText("Days ahead");
@@ -426,7 +442,7 @@ describe("Settings", () => {
 
     await waitFor(() =>
       expect(
-        asked.find((request) => request.method === "put" && request.url === "/api/v1/settings")
+        asked.find((request) => request.method === "patch" && request.url === "/api/v1/settings")
           ?.data
       ).toBe(JSON.stringify({ warn_days: 45 }))
     );
@@ -465,7 +481,7 @@ describe("Settings", () => {
       signedIn({ page: "settings", admin: true }),
       {
         ...SETTINGS,
-        "PUT /api/v1/settings": {
+        "PATCH /api/v1/settings": {
           status: 200,
           data: { currency: "EUR", warn_days: 30, making: false, selling: true },
         },
@@ -478,7 +494,7 @@ describe("Settings", () => {
 
     await waitFor(() =>
       expect(
-        asked.find((request) => request.method === "put" && request.url === "/api/v1/settings")
+        asked.find((request) => request.method === "patch" && request.url === "/api/v1/settings")
           ?.data
       ).toBe(JSON.stringify({ making: false }))
     );
@@ -538,7 +554,7 @@ describe("Settings", () => {
       signedIn({ page: "settings", admin: true }),
       {
         ...SETTINGS,
-        "PUT /api/v1/settings": { status: 200, data: { currency: "EUR", sds_review_years: 3 } },
+        "PATCH /api/v1/settings": { status: 200, data: { currency: "EUR", sds_review_years: 3 } },
       }
     );
 
@@ -551,7 +567,7 @@ describe("Settings", () => {
 
     await waitFor(() =>
       expect(
-        asked.find((request) => request.method === "put" && request.url === "/api/v1/settings")
+        asked.find((request) => request.method === "patch" && request.url === "/api/v1/settings")
           ?.data
       ).toBe(JSON.stringify({ sds_review_years: 3 }))
     );

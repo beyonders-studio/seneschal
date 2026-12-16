@@ -134,7 +134,7 @@ function PlaceForm({ lot, onDone }: { lot: LotRead; onDone: () => void }) {
     event.preventDefault();
     if (reason === null) return;
     try {
-      const placed = await place.mutateAsync({
+      const { items: placed } = await place.mutateAsync({
         data: {
           lot_id: lot.id,
           reason_id: reason,
@@ -229,7 +229,7 @@ function ReleaseForm({ lot, onDone }: { lot: LotRead; onDone: () => void }) {
 
 function DiscardForm({ lot, onDone }: { lot: LotRead; onDone: () => void }) {
   const { t } = useTranslation("holds");
-  const reasons = useListSettingsReasons().data ?? [];
+  const reasons = useListSettingsReasons().data?.items ?? [];
   const reasonName = useReasonName();
   const [reason, setReason] = useState<number | null>(null);
   const [quantity, setQuantity] = useState("");

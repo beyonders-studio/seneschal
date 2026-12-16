@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { useTranslation } from "react-i18next";
 
-import type { ProductDetail, ProductWrite, StoreVersion } from "@/api/generated/hoard.schemas";
+import type { ProductDetail, StoreVersion } from "@/api/generated/hoard.schemas";
 import { getReadProductQueryKey } from "@/api/generated/products/products";
 import { getReadStoreProductQueryKey } from "@/api/generated/stores/stores";
 
@@ -16,25 +16,10 @@ export function storeVersions(product: ProductDetail): StoreVersion[] {
   }));
 }
 
-/** `product` as it is, to send with a change of some of it. */
-export function productWrite(product: ProductDetail, seesCosts: boolean): ProductWrite {
-  return {
-    name: product.name,
-    status: product.status,
-    category_id: product.category_id,
-    low_stock_limit: product.low_stock_limit,
-    cure_days: product.cure_days,
-    traceability_list: product.traceability_list,
-    rinse_off: product.rinse_off,
-    ...(seesCosts ? { default_price: product.default_price } : {}),
-    store_versions: storeVersions(product),
-  };
-}
-
 /** Whether Hoard refused an edit because a store product it writes to changed
  *  in the store since the edit started. */
 export function changedInStore(error: unknown): boolean {
-  return axios.isAxiosError(error) && error.response?.data?.detail === "STORE_PRODUCT_CHANGED";
+  return axios.isAxiosError(error) && error.response?.data?.code === "STORE_PRODUCT_CHANGED";
 }
 
 /** The stores listing `product`, by their channel's name, such as "Shopify". */

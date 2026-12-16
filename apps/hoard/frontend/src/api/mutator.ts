@@ -1,4 +1,4 @@
-import axios, { type AxiosRequestConfig } from "axios";
+import axios, { type AxiosError, type AxiosRequestConfig } from "axios";
 
 /**
  * The axios instance every API call goes through, and the mutator Orval's
@@ -21,5 +21,5 @@ export const apiMutator = <T>(config: AxiosRequestConfig, options?: AxiosRequest
   );
 
 // The type names Orval's generated hooks expect beside a custom mutator.
-export type ErrorType<Error> = Error;
+export type ErrorType<Body> = AxiosError<Body>;
 export type BodyType<BodyData> = BodyData;

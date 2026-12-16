@@ -15,7 +15,7 @@ export function useHoldReasonName(): (reason: HoldReasonRead) => string {
 /** The organization's hold reasons as choices, each by its name. */
 export function useHoldReasonOptions() {
   const name = useHoldReasonName();
-  const reasons = useListHoldReasons().data ?? [];
+  const reasons = useListHoldReasons().data?.items ?? [];
   return {
     reasons,
     options: reasons.map((reason) => ({ id: reason.id, name: name(reason) })),

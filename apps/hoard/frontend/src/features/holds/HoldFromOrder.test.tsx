@@ -19,14 +19,16 @@ globalThis.ResizeObserver ??= class {
 
 const ANSWERS: Record<string, Answer> = {
   "GET /api/v1/settings": { status: 200, data: { currency: "USD" } },
-  "GET /api/v1/members": { status: 200, data: [] },
-  "GET /api/v1/contacts": { status: 200, data: [] },
+  "GET /api/v1/members": { status: 200, data: { items: [] } },
+  "GET /api/v1/contacts": { status: 200, data: { items: [] } },
   "GET /api/v1/holds/reasons": {
     status: 200,
-    data: [
-      { id: 1, key: "curing", name: null },
-      { id: 2, key: "suspect", name: null },
-    ],
+    data: {
+      items: [
+        { id: 1, key: "curing", name: null },
+        { id: 2, key: "suspect", name: null },
+      ],
+    },
   },
 };
 
@@ -47,7 +49,7 @@ describe("HoldFromOrder", () => {
           shipments: [shipped],
         }),
       },
-      "POST /api/v1/holds/orders/5": { status: 201, data: [{ id: 6 }] },
+      "POST /api/v1/holds/orders/5": { status: 201, data: { items: [{ id: 6 }] } },
     });
 
     await screen.findByText("C-1");

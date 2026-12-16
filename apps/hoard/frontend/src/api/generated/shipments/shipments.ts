@@ -13,7 +13,6 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   OrderRead,
   ShipmentCreate,
   ShipmentLineUpdate,
@@ -851,7 +850,7 @@ export const deleteShipmentReturn = (
 export const getDeleteShipmentReturnMutationKey = () => ["deleteShipmentReturn"] as const;
 
 export const getDeleteShipmentReturnMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -890,17 +889,14 @@ export type DeleteShipmentReturnMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteShipmentReturn>>
 >;
 
-export type DeleteShipmentReturnMutationError = ErrorType<void | HTTPValidationError>;
+export type DeleteShipmentReturnMutationError = ErrorType<void>;
 export type DeleteShipmentReturnMutationVariables = { shipmentId: number; returnId: number };
 
 /**
  * Take back a return, and what it restocked or wrote off.
  * @summary Delete Shipment Return
  */
-export const useDeleteShipmentReturn = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeleteShipmentReturn = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteShipmentReturn>>,
