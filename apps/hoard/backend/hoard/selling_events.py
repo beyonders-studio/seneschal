@@ -258,7 +258,7 @@ async def _keep_in_step(
                 "Initiative refused calendar event %s (%s, %s)",
                 event_id,
                 refused.status_code,
-                refused.detail,
+                refused.code,
             )
         except InitiativeUnavailable as unavailable:
             # The rest wait for the next reconcile.

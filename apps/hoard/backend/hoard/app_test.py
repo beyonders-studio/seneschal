@@ -168,7 +168,7 @@ async def test_a_change_carrying_hoards_cookie_from_another_site_is_refused(clie
         "/api/v1/auth/refresh", headers={"Origin": "https://elsewhere.example"}
     )
 
-    assert (refused.status_code, refused.json()) == (403, {"detail": "CROSS_SITE_REQUEST"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "CROSS_SITE_REQUEST")
 
 
 async def test_hoards_phone_app_may_call_its_api_from_its_own_origin(client):
@@ -208,7 +208,7 @@ async def test_its_metrics_are_not_there_without_the_deployments_token(client):
     answer = await client.get(METRICS, headers={"Authorization": "Bearer anything"})
 
     # Hoard's own route, answering as if it were not there, not the pages'.
-    assert (answer.status_code, answer.content) == (404, b"")
+    assert (answer.status_code, answer.json()["title"]) == (404, "Not Found")
 
 
 async def test_a_scrape_presenting_the_token_reads_its_metrics(app: FastAPI, settings: Settings):

@@ -66,7 +66,7 @@ async def test_the_binder_flags_a_missing_sheet_and_one_due_for_review(
     assert (binder["review_years"], binder["named"]) == (3, True)
     assert [
         (each["material_id"], each["missing"], each["old"], [s["name"] for s in each["sheets"]])
-        for each in binder["entries"]
+        for each in binder["items"]
     ] == [(acetone, False, True, ["Acetone SDS"]), (peel, True, False, [])]
 
 
@@ -80,5 +80,5 @@ async def test_the_binder_lists_unnamed_sheets_until_the_member_lets_hoard_read_
     binder = (await client.get("/api/v1/sds")).json()
 
     assert binder["named"] is False
-    [sheet] = [each for each in binder["entries"] if each["material_id"] == acetone][0]["sheets"]
+    [sheet] = [each for each in binder["items"] if each["material_id"] == acetone][0]["sheets"]
     assert (sheet["file_id"], sheet["name"], sheet["revised_on"]) == (21, None, "2020-01-01")

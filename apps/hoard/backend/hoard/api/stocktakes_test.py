@@ -75,7 +75,4 @@ async def test_a_stocktake_counts_by_a_category_of_its_own_kind(
     refused = await client.post(
         "/api/v1/stocktakes", json={"kind": "material", "category_id": sold.id}
     )
-    assert (refused.status_code, refused.json()) == (
-        422,
-        {"detail": "STOCKTAKE_CATEGORY_KIND"},
-    )
+    assert (refused.status_code, refused.json()["code"]) == (422, "STOCKTAKE_CATEGORY_KIND")

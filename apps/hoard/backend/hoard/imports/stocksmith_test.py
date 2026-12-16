@@ -388,7 +388,7 @@ async def test_the_check_names_each_problem_with_its_row(client, sign_in, suppli
     refused = await client.post(
         "/api/v1/imports/stocksmith", **_upload(materials=materials, recipes=recipes)
     )
-    assert (refused.status_code, refused.json()["detail"]) == (409, "IMPORT_PROBLEMS")
+    assert (refused.status_code, refused.json()["code"]) == (409, "IMPORT_PROBLEMS")
 
 
 async def test_a_row_its_write_path_refuses_is_listed_and_the_import_carries_on(
@@ -499,13 +499,13 @@ async def test_a_material_left_without_its_supplier_takes_it_when_run_again(
     client, sign_in, suppliers, app, organization_id, initiative_stand_in, db: WriteSession
 ):
     await sign_in(client, admin=True)
-    adding = initiative_stand_in.routes[("POST", "/contacts/")]
-    initiative_stand_in.routes[("POST", "/contacts/")] = lambda _request: httpx2.Response(
-        403, json={"detail": "COMMUNITY_PLUGIN_REQUIRED", "params": {"kind": "contact"}}
+    adding = initiative_stand_in.routes[("POST", "/contacts")]
+    initiative_stand_in.routes[("POST", "/contacts")] = lambda _request: httpx2.Response(
+        403, json={"code": "COMMUNITY_PLUGIN_REQUIRED", "params": {"kind": "contact"}}
     )
 
     first = await _import(client, app, organization_id, **_upload(materials=MATERIALS))
-    initiative_stand_in.routes[("POST", "/contacts/")] = adding
+    initiative_stand_in.routes[("POST", "/contacts")] = adding
     again = await _import(client, app, organization_id, **_upload(materials=MATERIALS))
 
     # The refusal says the community has no Community contacts plug-in.

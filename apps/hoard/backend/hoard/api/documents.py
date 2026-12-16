@@ -34,6 +34,7 @@ from hoard.records import (
     Regime,
 )
 from seneschal_core.api import (
+    ItemList,
     OrganizationSessionDep,
     PluginDep,
     SessionDep,
@@ -160,7 +161,7 @@ async def list_documents(
     material_id: int | None = None,
     base_id: int | None = None,
     run_id: int | None = None,
-) -> list[DocumentRead]:
+) -> ItemList[DocumentRead]:
     """The files linked to one lot, product, material, base or production run,
     in the order they were linked, each named as the member may see it."""
     name, record_id = _one_record(
@@ -172,7 +173,7 @@ async def list_documents(
     )
     linked = await documents.links(db, **{name: record_id})
     files = await asyncio.gather(*(member_file(plugin, session, link.file_id) for link in linked))
-    return [_read(link, file) for link, file in zip(linked, files, strict=True)]
+    return ItemList(items=[_read(link, file) for link, file in zip(linked, files, strict=True)])
 
 
 @router.post(

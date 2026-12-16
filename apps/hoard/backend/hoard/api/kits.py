@@ -24,7 +24,7 @@ from hoard.api.recipes import RecipeCost, RecipeLineRead, RecipeLineWrite, read_
 from hoard.api.settings import found, require_references
 from hoard.kits import KitError, KitRefused
 from hoard.records import CategoryKind, ItemStatus, Kit, Recipe
-from seneschal_core.api import OrganizationSessionDep, WriteSessionDep, refuse
+from seneschal_core.api import ItemList, OrganizationSessionDep, WriteSessionDep, refuse
 from seneschal_core.db import OrganizationSession
 
 router = APIRouter(prefix="/kits", tags=["kits"])
@@ -103,13 +103,13 @@ async def list_kits(
     db: OrganizationSessionDep,
     sees_costs: SeesCostsDep,
     include_archived: Annotated[bool, Query()] = False,
-) -> list[KitRead]:
+) -> ItemList[KitRead]:
     """Every kit, by name, each with what one uses; archived ones only
     when asked."""
     query = select(Kit).order_by(col(Kit.name), col(Kit.id))
     if not include_archived:
         query = query.where(Kit.status == ItemStatus.ACTIVE)
-    return await describe(db, list((await db.exec(query)).all()), sees_costs)
+    return ItemList(items=await describe(db, list((await db.exec(query)).all()), sees_costs))
 
 
 @router.get("/{kit_id}", responses=_READ)

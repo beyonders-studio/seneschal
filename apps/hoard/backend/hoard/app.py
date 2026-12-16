@@ -173,6 +173,8 @@ def create_app(settings: Settings | None = None, plugin: Plugin | None = None) -
         docs_url=None,
         redoc_url=None,
         generate_unique_id_function=_operation_id,
+        # In place of FastAPI's own answer, which ``install`` replaces.
+        responses={422: {"description": "REQUEST_INVALID"}},
     )
     install(app, plugin)
     # A change that carries Hoard's cookies comes from Hoard's own pages.

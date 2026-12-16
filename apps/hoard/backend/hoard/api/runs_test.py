@@ -89,7 +89,7 @@ async def test_a_run_is_opened_completed_and_reopened(
     # Started on another day, its moment is unknown, so its timer waits.
     assert (started.json()["timer_since"], started.json()["timer_seconds"]) == (None, 0)
     again = await client.post(f"{RUNS}/{run['id']}/start", json={})
-    assert (again.status_code, again.json()) == (409, {"detail": "RUN_STARTED"})
+    assert (again.status_code, again.json()["code"]) == (409, "RUN_STARTED")
 
     completed = await client.post(
         f"{RUNS}/{run['id']}/complete",
@@ -107,7 +107,7 @@ async def test_a_run_is_opened_completed_and_reopened(
     assert (await on_hand(db, flour.id), await on_hand(db, dough.id)) == (6, 8)
 
     changing = await client.patch(f"{RUNS}/{run['id']}", json={"planned_batches": "3"})
-    assert (changing.status_code, changing.json()) == (409, {"detail": "RUN_COMPLETED"})
+    assert (changing.status_code, changing.json()["code"]) == (409, "RUN_COMPLETED")
     renamed = await client.patch(f"{RUNS}/{run['id']}", json={"code": "DOUGH-1"})
     assert renamed.json()["output_lot"]["number"] == "DOUGH-1"
 
@@ -150,7 +150,7 @@ async def test_a_runs_lines_are_added_split_and_taken_off(
         ({"item_id": salt.id, "quantity": "1", "unit_id": 999_999}, "UNIT_UNKNOWN"),
     ]:
         refused = await client.post(lines, json=body)
-        assert (refused.status_code, refused.json()) == (422, {"detail": code}), body
+        assert (refused.status_code, refused.json()["code"]) == (422, code), body
 
     flour_line, salt_line = added.json()["lines"]
     [lot] = flour_line["lots"]
@@ -167,7 +167,7 @@ async def test_a_runs_lines_are_added_split_and_taken_off(
         ("Flour", "1.000000", lot["id"]),
     ]
     whole = await client.post(f"{lines}/{flour_line['id']}/split", json={"quantity": "3"})
-    assert (whole.status_code, whole.json()) == (422, {"detail": "RUN_SPLIT_TOO_MUCH"})
+    assert (whole.status_code, whole.json()["code"]) == (422, "RUN_SPLIT_TOO_MUCH")
 
     removed = await client.delete(f"{lines}/{salt_line['id']}")
     assert removed.status_code == 200, removed.text
@@ -177,7 +177,7 @@ async def test_a_runs_lines_are_added_split_and_taken_off(
     await client.post(f"{RUNS}/{run['id']}/complete", json={"actual_quantity": "8"})
     assert await on_hand(db, flour.id) == 6
     late = await client.post(lines, json={"item_id": salt.id, "quantity": "1"})
-    assert (late.status_code, late.json()) == (409, {"detail": "RUN_COMPLETED"})
+    assert (late.status_code, late.json()["code"]) == (409, "RUN_COMPLETED")
 
 
 async def test_costs_are_sent_only_to_who_sees_them(
@@ -201,7 +201,7 @@ async def test_costs_are_sent_only_to_who_sees_them(
     done = (await client.post(f"{RUNS}/{run['id']}/complete", json={"actual_quantity": "4"})).json()
     assert done["status"] == "completed"
     stopped = await client.post(f"{RUNS}/{run['id']}/timer", json={"action": "pause"})
-    assert (stopped.status_code, stopped.json()) == (409, {"detail": "RUN_NOT_IN_PROGRESS"})
+    assert (stopped.status_code, stopped.json()["code"]) == (409, "RUN_NOT_IN_PROGRESS")
     assert not {"cost", "unit_cost"} & done.keys()
     assert "unit_cost" not in done["lines"][0]
     listed = (await client.get(RUNS)).json()["items"]
@@ -215,11 +215,11 @@ async def test_a_run_needs_a_recipe_and_a_free_code(
     await sign_in(client)
 
     no_recipe = await client.post(RUNS, json={"item_id": flour.id})
-    assert (no_recipe.status_code, no_recipe.json()) == (422, {"detail": "RUN_NO_RECIPE"})
+    assert (no_recipe.status_code, no_recipe.json()["code"]) == (422, "RUN_NO_RECIPE")
     first = await client.post(RUNS, json={"item_id": dough.id, "code": "B-1"})
     assert first.status_code == 201
     taken = await client.post(RUNS, json={"item_id": dough.id, "code": "B-1"})
-    assert (taken.status_code, taken.json()) == (409, {"detail": "RUN_CODE_TAKEN"})
+    assert (taken.status_code, taken.json()["code"]) == (409, "RUN_CODE_TAKEN")
 
 
 async def test_runs_are_refused_while_hoard_is_read_only(
@@ -240,7 +240,7 @@ async def test_runs_are_refused_while_hoard_is_read_only(
         await client.post(RUNS, json={"item_id": dough.id}),
         await client.post(f"{RUNS}/{run['id']}/complete", json={"actual_quantity": "4"}),
     ):
-        assert (refused.status_code, refused.json()) == (403, {"detail": "READ_ONLY"})
+        assert (refused.status_code, refused.json()["code"]) == (403, "READ_ONLY")
     assert (await client.get(f"{RUNS}/{run['id']}")).status_code == 200
 
 
@@ -330,7 +330,7 @@ async def test_a_run_makes_as_much_as_one_ingredient_allows(
     missing = await client.post(
         RUNS, json={"item_id": alyx.id, "use": {"item_id": alyx.id, "amount": "1"}}
     )
-    assert (missing.status_code, missing.json()) == (422, {"detail": "RUN_NOT_IN_RECIPE"})
+    assert (missing.status_code, missing.json()["code"]) == (422, "RUN_NOT_IN_RECIPE")
 
 
 async def test_a_run_shows_its_notes_labour_items_and_the_orders_it_shipped_to(

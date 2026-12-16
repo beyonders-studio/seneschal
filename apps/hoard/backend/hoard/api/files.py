@@ -18,7 +18,7 @@ from pydantic import BaseModel
 
 from hoard.api.adjustments import Responses
 from hoard.api.deps import HoardError
-from seneschal_core.api import PluginDep, SessionDep, refuse
+from seneschal_core.api import ItemList, PluginDep, SessionDep, refuse
 from seneschal_core.initiative_api import (
     ConsentRequired,
     InitiativeRefused,
@@ -101,19 +101,21 @@ async def read_for_member(
 @router.get("", responses=MEMBER_READ)
 async def search_files(
     plugin: PluginDep, session: SessionDep, search: str = Query(default="", max_length=200)
-) -> list[FileFound]:
+) -> ItemList[FileFound]:
     """The files the member may open whose names match ``search``, most
     recently changed first; with nothing typed, the most recent."""
     params: dict[str, Any] = {"page_size": FILES_PER_SEARCH}
     if search.strip():
         params["search"] = search.strip()
     try:
-        answer = await read_for_member(plugin, session, "/files/", params)
+        answer = await read_for_member(plugin, session, "/files", params)
     except InitiativeRefused:
         raise unavailable() from None
     if not isinstance(answer, dict):
         raise unavailable()
-    return [found for item in answer.get("items", []) if (found := file_found(item))]
+    return ItemList(
+        items=[found for item in answer.get("items", []) if (found := file_found(item))]
+    )
 
 
 class FileConsentRead(BaseModel):

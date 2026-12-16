@@ -127,6 +127,12 @@ pages the image serves.
 
 - **One image per app** serves its API under `/api/v1` and its built pages
   from the same origin.
+- **An app's API** follows Initiative's conventions. A list answers an object
+  with its rows under `items` (`seneschal_core.api.ItemList`), making something
+  answers 201, and no path ends in a slash. `PATCH` keeps what it isn't sent;
+  `PUT` replaces the whole of what it names. A refusal (`refuse`) answers the
+  standard error body (RFC 9457) with its code. `hoard/openapi_test.py` checks
+  what the API document shows of them.
 - **The plug-in platform's routes** sit outside `/api/v1`, at the paths the
   protocol fixes: `POST /v1/endpoints` and `POST /v1/hooks/{name}`, each
   carrying an Initiative-signed context or lifecycle token, and

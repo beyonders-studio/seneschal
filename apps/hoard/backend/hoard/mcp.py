@@ -140,9 +140,9 @@ person who may not see them.
 
 Find a record by name or code with search_records, then read it by id. The
 settings' lists (units, types, categories, locations, reasons) give the ids
-records refer to. An update_ tool on a whole record (a material, base,
-product or recipe) replaces it: read it first and send it back whole with
-your change. Preview a recipe, a run or a use before you make one.
+records refer to. An update_ tool changes only what you send, but for a
+recipe, a kit and a use, which it replaces: read one first and send it back
+whole with your change. Preview a recipe, a run or a use before you make one.
 """
 
 

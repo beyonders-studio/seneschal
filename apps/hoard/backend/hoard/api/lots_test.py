@@ -38,7 +38,7 @@ async def test_a_lot_reads_with_its_item_and_its_open_hold(
         True,
     )
     assert (made["hold"]["id"], made["hold"]["reason_id"]) == (held.id, held.reason_id)
-    assert (missing.status_code, missing.json()) == (404, {"detail": "NOT_FOUND"})
+    assert (missing.status_code, missing.json()["code"]) == (404, "NOT_FOUND")
 
 
 async def test_a_lot_holding_stock_says_when_it_expires_soon_or_has_expired(
@@ -96,15 +96,15 @@ async def test_a_lot_is_opened_into_a_lot_of_its_own_and_that_is_undone(
         ("A-2", "1.000000", None),
     ]
 
-    async def refused(path: str, **body: str) -> tuple[int, dict]:
+    async def refused(path: str, **body: str) -> tuple[int, str]:
         answer = await client.post(path, json={"quantity": "1", **body})
-        return answer.status_code, answer.json()
+        return answer.status_code, answer.json()["code"]
 
-    assert await refused(f"/api/v1/lots/{opened['id']}/open") == (409, {"detail": "LOT_OPENED"})
-    assert await refused(f"/api/v1/lots/{held.id}/open") == (409, {"detail": "LOT_ON_HOLD"})
+    assert await refused(f"/api/v1/lots/{opened['id']}/open") == (409, "LOT_OPENED")
+    assert await refused(f"/api/v1/lots/{held.id}/open") == (409, "LOT_ON_HOLD")
     assert await refused(f"/api/v1/lots/{sealed.id}/open", quantity="6") == (
         409,
-        {"detail": "OPEN_OVER_BALANCE"},
+        "OPEN_OVER_BALANCE",
     )
     assert (
         await client.post(f"/api/v1/lots/{sealed.id}/open", json={"quantity": "0"})
@@ -114,7 +114,7 @@ async def test_a_lot_is_opened_into_a_lot_of_its_own_and_that_is_undone(
     ).status_code == 404
 
     not_opened = await client.delete(f"/api/v1/lots/{sealed.id}/opening")
-    assert (not_opened.status_code, not_opened.json()) == (409, {"detail": "LOT_NOT_OPENED"})
+    assert (not_opened.status_code, not_opened.json()["code"]) == (409, "LOT_NOT_OPENED")
     assert (await client.delete(f"/api/v1/lots/{opened['id']}/opening")).status_code == 204
     assert (await client.get(f"/api/v1/lots/{opened['id']}")).status_code == 404
     assert (await client.get(f"/api/v1/lots/{sealed.id}")).json()["balance"] == "6.000000"

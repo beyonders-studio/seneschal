@@ -345,6 +345,7 @@ class StocktakeLotAdd(BaseModel):
 
 @router.post(
     "/{stocktake_id}/rows",
+    status_code=status.HTTP_201_CREATED,
     responses={
         **NOT_FOUND,
         409: {"description": "STOCKTAKE_NOT_BY_LOT"},

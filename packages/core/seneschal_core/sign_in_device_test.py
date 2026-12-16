@@ -126,7 +126,7 @@ async def test_a_code_is_spent_at_the_first_attempt_and_a_wrong_one_ends_the_sig
         TOKEN, json={"code": code, "verifier": app.verifier, "install": app.install}
     )
 
-    assert (wrong.status_code, wrong.json()) == (401, {"detail": "SIGN_IN_FAILED"})
+    assert (wrong.status_code, wrong.json()["code"]) == (401, "SIGN_IN_FAILED")
     assert again.status_code == 401
 
 

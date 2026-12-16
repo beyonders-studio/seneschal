@@ -38,7 +38,6 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Request, Response, status
-from fastapi.responses import JSONResponse
 from initiative_plugin_sdk.deliveries import (
     DELIVERY_MAX_BYTES,
     DeliveryRefused,
@@ -46,6 +45,7 @@ from initiative_plugin_sdk.deliveries import (
     ResourceChange,
     read_delivery,
 )
+from initiative_plugin_sdk.web.problems import problem
 from initiative_plugin_sdk.web.sealing import Unsealable
 from sqlmodel import col, select
 
@@ -242,7 +242,7 @@ async def deliveries(request: Request, plugin: PluginDep, after: BackgroundTasks
         delivery = received.verify(secret)
     except DeliveryRefused as refused:
         logger.warning("refused a delivery from Initiative: %s", refused.reason)
-        return JSONResponse({"detail": refused.reason}, status_code=refused.status)
+        return problem(refused.status, refused.reason)
     events = {
         change.resource_id
         for change in delivery.changes

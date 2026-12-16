@@ -23,7 +23,7 @@ from hoard.records import (
     RecordKind,
 )
 from hoard.units import tracking_units
-from seneschal_core.api import OrganizationSessionDep, refuse
+from seneschal_core.api import ItemList, OrganizationSessionDep, refuse
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -130,12 +130,14 @@ def _period(start: date, end: date) -> None:
 
 
 @router.get("/reorder", responses={401: {"description": "NOT_AUTHENTICATED"}})
-async def read_reorder_report(db: OrganizationSessionDep) -> list[ReportReorderRow]:
+async def read_reorder_report(db: OrganizationSessionDep) -> ItemList[ReportReorderRow]:
     """The materials, bases and products at or below their low-stock limit, by name."""
-    return [
-        ReportReorderRow.model_validate(shortfall, from_attributes=True)
-        for shortfall in await reports.reorder(db)
-    ]
+    return ItemList(
+        items=[
+            ReportReorderRow.model_validate(shortfall, from_attributes=True)
+            for shortfall in await reports.reorder(db)
+        ]
+    )
 
 
 @router.get(
@@ -186,7 +188,7 @@ async def read_cost_of_goods_report(
 )
 async def read_mass_balance_report(
     start: date, end: date, db: OrganizationSessionDep, split_by: int | None = None
-) -> list[ReportBalanceRow]:
+) -> ItemList[ReportBalanceRow]:
     """Each item's quantities from ``start`` to ``end``, both days included,
     by name; split by the options of the lot property ``split_by``, a select,
     when one is named."""
@@ -195,10 +197,12 @@ async def read_mass_balance_report(
         split = await db.get(PropertyDefinition, split_by)
         if split is None or (split.kind, split.type) != (RecordKind.LOT, PropertyType.SELECT):
             raise refuse(status.HTTP_422_UNPROCESSABLE_CONTENT, ReportError.SPLIT_INVALID)
-    return [
-        ReportBalanceRow.model_validate(balance, from_attributes=True)
-        for balance in await cogs.mass_balance(db, start, end, split_by)
-    ]
+    return ItemList(
+        items=[
+            ReportBalanceRow.model_validate(balance, from_attributes=True)
+            for balance in await cogs.mass_balance(db, start, end, split_by)
+        ]
+    )
 
 
 class ReportDrawnAgainstCounted(BaseModel):
@@ -222,7 +226,7 @@ class ReportDrawnAgainstCounted(BaseModel):
 )
 async def read_drawn_against_counted_report(
     start: date, end: date, db: OrganizationSessionDep
-) -> list[ReportDrawnAgainstCounted]:
+) -> ItemList[ReportDrawnAgainstCounted]:
     """Each item uses drew from ``start`` to ``end``, both days included:
     what they drew, what stocktakes found missing and what was thrown away by
     hand over the same days, at every location, by name."""
@@ -241,4 +245,4 @@ async def read_drawn_against_counted_report(
         )
         for row in rows
     ]
-    return sorted(read, key=lambda row: (row.item.name.casefold(), row.item.id))
+    return ItemList(items=sorted(read, key=lambda row: (row.item.name.casefold(), row.item.id)))

@@ -143,12 +143,12 @@ def part_token_valid(token: object) -> bool:
 
 class InitiativeRefused(Exception):
     """Initiative's API answered a call with an error status, and its
-    ``detail`` when the body carried one."""
+    ``code`` when the body carried one."""
 
-    def __init__(self, status_code: int, detail: object) -> None:
-        super().__init__(f"Initiative answered {status_code}: {detail}")
+    def __init__(self, status_code: int, code: object) -> None:
+        super().__init__(f"Initiative answered {status_code}: {code}")
         self.status_code = status_code
-        self.detail = detail
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -221,7 +221,7 @@ class InitiativeApi:
         narrowed_to: int | None = None,
         acting_for: str | None = None,
     ) -> Any:
-        """Call ``path`` among the community's routes (``/contacts/``, say) as
+        """Call ``path`` among the community's routes (``/contacts``, say) as
         its install, or as the member ``acting_for`` names, with ``body`` as
         JSON, and answer the response's body read as JSON (None when empty).
         ``narrowed_to`` narrows the token to that initiative. Raises
@@ -475,8 +475,8 @@ class InitiativeApi:
             raise InitiativeUnavailable(f"Initiative answered {response.status_code}")
         answer = _json(response)
         if response.is_error:
-            detail = answer.get("detail") if isinstance(answer, dict) else None
-            raise InitiativeRefused(response.status_code, detail)
+            code = answer.get("code") if isinstance(answer, dict) else None
+            raise InitiativeRefused(response.status_code, code)
         return answer
 
     async def grant(self, form: Mapping[str, str]) -> dict[str, Any]:

@@ -48,7 +48,7 @@ from hoard.records import (
     Variation,
 )
 from hoard.stock import StockError, StockRefused, adjust, main_location, transfer
-from seneschal_core.api import ErrorCode, OrganizationSessionDep, WriteSessionDep, refuse
+from seneschal_core.api import ErrorCode, ItemList, OrganizationSessionDep, WriteSessionDep, refuse
 from seneschal_core.db import OrganizationSession, WriteSession
 
 router = APIRouter(prefix="/adjustments", tags=["adjustments"])
@@ -335,7 +335,7 @@ class TransferCreate(BaseModel):
 )
 async def create_transfer(
     db: WriteSessionDep, sees_costs: SeesCostsDep, body: TransferCreate
-) -> list[AdjustmentRead]:
+) -> ItemList[AdjustmentRead]:
     """Move stock of an item from one location to another, as one transfer at
     its average cost, and push its listings what each location holds now.
     Answers its two adjustments: out, then in."""
@@ -369,7 +369,7 @@ async def create_transfer(
         .order_by(col(Adjustment.change))
         .execution_options(populate_existing=True)
     )
-    return await _read(db, list(rows.all()), sees_costs)
+    return ItemList(items=await _read(db, list(rows.all()), sees_costs))
 
 
 class AdjustmentUpdate(BaseModel):

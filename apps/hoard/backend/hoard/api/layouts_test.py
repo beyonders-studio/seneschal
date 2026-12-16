@@ -18,7 +18,7 @@ DETAIL = {
 async def _default_type(client, kind: str) -> int:
     return next(
         each["id"]
-        for each in (await client.get(TYPES, params={"kind": kind})).json()
+        for each in (await client.get(TYPES, params={"kind": kind})).json()["items"]
         if each["is_default"]
     )
 
@@ -45,9 +45,9 @@ async def test_layouts_read_as_shipped_until_an_admin_changes_them(client, sign_
     ]
     for body in (TABLE, detail):
         refused = await client.put(f"{LAYOUTS}/material", json=body)
-        assert (refused.status_code, refused.json()) == (403, {"detail": "ADMIN_ONLY"})
+        assert (refused.status_code, refused.json()["code"]) == (403, "ADMIN_ONLY")
     refused = await client.delete(f"{LAYOUTS}/material/table")
-    assert (refused.status_code, refused.json()) == (403, {"detail": "ADMIN_ONLY"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "ADMIN_ONLY")
 
     await sign_in(client, admin=True)
     await client.put(f"{LAYOUTS}/material", json=TABLE)
@@ -103,13 +103,13 @@ async def test_a_layout_hoard_does_not_draw_is_refused(client, sign_in):
         ("lot", {"kind": "lot", "type_id": material, "definition": {}}),
     ):
         refused = await client.put(f"{LAYOUTS}/{kind}", json=body)
-        assert (refused.status_code, refused.json()) == (422, {"detail": "LAYOUT_UNKNOWN"}), body
+        assert (refused.status_code, refused.json()["code"]) == (422, "LAYOUT_UNKNOWN"), body
     refused = await client.put(
         f"{LAYOUTS}/material", json={"kind": "material", "type_id": product, "definition": {}}
     )
-    assert (refused.status_code, refused.json()) == (422, {"detail": "TYPE_UNKNOWN"})
+    assert (refused.status_code, refused.json()["code"]) == (422, "TYPE_UNKNOWN")
     refused = await client.delete(f"{LAYOUTS}/material/table", params={"type_id": material})
-    assert (refused.status_code, refused.json()) == (422, {"detail": "LAYOUT_UNKNOWN"})
+    assert (refused.status_code, refused.json()["code"]) == (422, "LAYOUT_UNKNOWN")
     plugin_part = {"type": "plugin", "props": {"plugin": 1, "part": "x"}}
     refused = await client.put(
         f"{LAYOUTS}/material", json={"kind": "material", "definition": {"main": [plugin_part]}}

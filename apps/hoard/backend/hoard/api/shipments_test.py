@@ -37,7 +37,7 @@ async def test_an_order_ships_in_parts_and_takes_returns(
         "/api/v1/shipments",
         json={"order_id": order["id"], "lines": [{"order_line_id": line, "quantity": "7"}]},
     )
-    assert (over.status_code, over.json()["detail"]) == (422, "SHIPMENT_OVER_ORDER")
+    assert (over.status_code, over.json()["code"]) == (422, "SHIPMENT_OVER_ORDER")
     planned = await client.post(
         "/api/v1/shipments",
         json={
@@ -94,9 +94,9 @@ async def test_an_order_ships_in_parts_and_takes_returns(
     # What came back damaged is not on hand.
     assert await on_hand(db, chai.id) == 7
     over = await client.post(returns, json={"quantity": "2"})
-    assert (over.status_code, over.json()["detail"]) == (422, "RETURN_OVER_SHIPPED")
+    assert (over.status_code, over.json()["code"]) == (422, "RETURN_OVER_SHIPPED")
     kept = await client.post(f"/api/v1/shipments/{first['id']}/unship")
-    assert (kept.status_code, kept.json()["detail"]) == (409, "SHIPMENT_RETURNED")
+    assert (kept.status_code, kept.json()["code"]) == (409, "SHIPMENT_RETURNED")
 
     undone = await client.delete(f"/api/v1/shipments/{first['id']}/returns/{returned['id']}")
     assert undone.json()["shipments"][0]["lines"][0]["returns"] == []
@@ -190,7 +190,7 @@ async def test_a_synced_stores_shipments_take_only_lots_and_returns(
         ),
         await client.delete(f"/api/v1/shipments/{second['id']}/lines/{waiting}"),
     ):
-        assert (refused.status_code, refused.json()) == (409, {"detail": "MANAGED_BY_STORE"})
+        assert (refused.status_code, refused.json()["code"]) == (409, "MANAGED_BY_STORE")
 
     picked = await client.patch(
         f"/api/v1/shipments/{second['id']}/lines/{waiting}", json={"lot_id": scanned.id}

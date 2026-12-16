@@ -53,6 +53,7 @@ from sqlmodel import Field, SQLModel, col, select
 from seneschal_core import organizations
 from seneschal_core.api import (
     ErrorCode,
+    ItemList,
     OrganizationSessionDep,
     Plugin,
     SessionDep,
@@ -615,12 +616,12 @@ def _read(job: Job) -> JobRead:
 
 
 @router.get("", responses={401: {"description": "NOT_AUTHENTICATED"}})
-async def list_jobs(db: OrganizationSessionDep, kind: str | None = None) -> list[JobRead]:
+async def list_jobs(db: OrganizationSessionDep, kind: str | None = None) -> ItemList[JobRead]:
     """The organization's jobs, of ``kind`` if given, newest first."""
     query = select(Job).options(_WITHOUT_FILE).order_by(col(Job.id).desc())
     if kind is not None:
         query = query.where(Job.kind == kind)
-    return [_read(job) for job in (await db.exec(query)).all()]
+    return ItemList(items=[_read(job) for job in (await db.exec(query)).all()])
 
 
 @router.get("/{job_id}", responses={404: {"description": "JOB_NOT_FOUND"}})

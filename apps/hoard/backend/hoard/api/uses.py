@@ -456,8 +456,8 @@ async def update_use(
     """Change a use: what it drew goes back, and it draws again as changed."""
     use = await found(db, Use, use_id)
     await _check(db, body)
-    use.dated_on = body.dated_on or use.dated_on
-    use.location_id = await location_or_main(db, body.location_id or use.location_id)
+    use.dated_on = body.dated_on or date.today()
+    use.location_id = await location_or_main(db, body.location_id)
     use.member_ref = body.member_ref
     use.notes = body.notes or None
     try:

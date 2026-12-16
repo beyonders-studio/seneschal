@@ -83,7 +83,7 @@ async def test_receiving_a_line_makes_its_lot_and_moves_the_average(
     again = await client.post(
         f"/api/v1/purchases/{second['id']}/lines/{second['lines'][0]['id']}/receive", json={}
     )
-    assert (again.status_code, again.json()) == (409, {"detail": "PURCHASE_LINE_RECEIVED"})
+    assert (again.status_code, again.json()["code"]) == (409, "PURCHASE_LINE_RECEIVED")
 
     edited = await client.patch(
         f"/api/v1/purchases/{second['id']}/lines/{second['lines'][0]['id']}",
@@ -189,7 +189,7 @@ async def test_costs_are_neither_sent_nor_taken_without_the_permission(
         "/api/v1/purchases",
         json={"shipping": "1", "lines": [{"item_id": flour.id, "purchase_quantity": "2"}]},
     )
-    assert (refused.status_code, refused.json()) == (403, {"detail": "COSTS_HIDDEN"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "COSTS_HIDDEN")
 
     made = await client.post(
         "/api/v1/purchases",
@@ -202,11 +202,11 @@ async def test_costs_are_neither_sent_nor_taken_without_the_permission(
 
     line = f"/api/v1/purchases/{purchase['id']}/lines/{purchase['lines'][0]['id']}"
     refused = await client.patch(line, json={"unit_cost": "3"})
-    assert (refused.status_code, refused.json()) == (403, {"detail": "COSTS_HIDDEN"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "COSTS_HIDDEN")
     refused = await client.patch(line, json={"total_cost": "3"})
-    assert (refused.status_code, refused.json()) == (403, {"detail": "COSTS_HIDDEN"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "COSTS_HIDDEN")
     refused = await client.get(f"/api/v1/purchases/last-cost?item_id={flour.id}")
-    assert (refused.status_code, refused.json()) == (403, {"detail": "COSTS_HIDDEN"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "COSTS_HIDDEN")
     assert (await client.patch(line, json={"purchase_quantity": "4"})).json()["lines"][0][
         "tracking_quantity"
     ] == "4.000000"
@@ -257,9 +257,9 @@ async def test_part_of_a_line_is_received_on_its_day_and_an_open_purchase_is_ove
     )
     line = f"/api/v1/purchases/{purchase['id']}/lines/{purchase['lines'][0]['id']}"
     early = await client.post(f"{line}/receive", json={"received_on": "2026-10-31"})
-    assert (early.status_code, early.json()) == (409, {"detail": "RECEIVED_BEFORE_PURCHASE"})
+    assert (early.status_code, early.json()["code"]) == (409, "RECEIVED_BEFORE_PURCHASE")
     more = await client.post(f"{line}/receive", json={"quantity": "500"})
-    assert (more.status_code, more.json()) == (409, {"detail": "RECEIVED_MORE_THAN_LINE"})
+    assert (more.status_code, more.json()["code"]) == (409, "RECEIVED_MORE_THAN_LINE")
 
     answer = await client.post(
         f"{line}/receive", json={"quantity": "200", "received_on": "2026-11-03"}
@@ -283,12 +283,9 @@ async def test_part_of_a_line_is_received_on_its_day_and_an_open_purchase_is_ove
     late = await client.patch(
         f"/api/v1/purchases/{purchase['id']}", json={"dated_on": "2026-11-06"}
     )
-    assert (late.status_code, late.json()) == (409, {"detail": "RECEIVED_BEFORE_PURCHASE"})
+    assert (late.status_code, late.json()["code"]) == (409, "RECEIVED_BEFORE_PURCHASE")
     on_order = await client.patch(f"{line}", json={"received_on": "2026-11-05"})
-    assert (on_order.status_code, on_order.json()) == (
-        409,
-        {"detail": "PURCHASE_LINE_NOT_RECEIVED"},
-    )
+    assert (on_order.status_code, on_order.json()["code"]) == (409, "PURCHASE_LINE_NOT_RECEIVED")
 
     await client.post(f"{line}/receive", json={})
     received = (await client.get(f"/api/v1/purchases/{purchase['id']}")).json()
@@ -312,7 +309,7 @@ async def test_a_product_is_bought_by_the_dozen_and_a_bundle_is_not(
     await sign_in(client, (plugin_manifest.SEE_COSTS,))
 
     # A dozen converts by itself, whatever number is sent.
-    changed = await client.put(
+    changed = await client.patch(
         f"/api/v1/products/{product.id}/variations/{infuser.id}",
         json={"sku": "INF-1", "purchase_unit_id": dozen.id, "purchase_conversion": "10"},
     )
@@ -330,9 +327,9 @@ async def test_a_product_is_bought_by_the_dozen_and_a_bundle_is_not(
     refused = await client.post(
         "/api/v1/purchases", json={"lines": [{"item_id": box.id, "purchase_quantity": "1"}]}
     )
-    assert (refused.status_code, refused.json()) == (422, {"detail": "PURCHASE_LINE_KIND"})
+    assert (refused.status_code, refused.json()["code"]) == (422, "PURCHASE_LINE_KIND")
     taken = await client.delete(f"/api/v1/products/{product.id}")
-    assert (taken.status_code, taken.json()) == (409, {"detail": "IN_USE"})
+    assert (taken.status_code, taken.json()["code"]) == (409, "IN_USE")
 
 
 async def test_a_line_says_when_its_material_needs_a_safety_data_sheet_and_has_none(

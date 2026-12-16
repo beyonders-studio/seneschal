@@ -20,7 +20,7 @@ async def test_every_member_reads_what_to_reorder(client, sign_in, db: WriteSess
     answer = await client.get("/api/v1/reports/reorder")
 
     assert answer.status_code == 200
-    assert answer.json() == [
+    assert answer.json()["items"] == [
         {
             "kind": "material",
             "id": flour.id,
@@ -44,7 +44,7 @@ async def test_only_a_member_who_sees_costs_reads_what_stock_is_worth(
     await sign_in(client, (plugin_manifest.SEE_COSTS,))
     answer = await client.get("/api/v1/reports/valuation")
 
-    assert (refused.status_code, refused.json()) == (403, {"detail": "COSTS_ONLY"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "COSTS_ONLY")
     assert answer.status_code == 200
     assert answer.json() == {
         "currency": "USD",
@@ -79,8 +79,8 @@ async def test_only_a_member_who_sees_costs_reads_what_the_goods_cost(
         "/api/v1/reports/cost-of-goods", params={"start": "2026-12-31", "end": "2026-01-01"}
     )
 
-    assert (refused.status_code, refused.json()) == (403, {"detail": "COSTS_ONLY"})
-    assert (backwards.status_code, backwards.json()) == (422, {"detail": "PERIOD_INVALID"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "COSTS_ONLY")
+    assert (backwards.status_code, backwards.json()["code"]) == (422, "PERIOD_INVALID")
     assert answer.status_code == 200
     assert answer.json() == {
         "currency": "USD",
@@ -117,9 +117,9 @@ async def test_every_member_reads_the_mass_balance_split_only_by_a_lot_select(
         "/api/v1/reports/mass-balance", params={**period, "split_by": origin.id}
     )
 
-    assert (refused.status_code, refused.json()) == (422, {"detail": "SPLIT_INVALID"})
+    assert (refused.status_code, refused.json()["code"]) == (422, "SPLIT_INVALID")
     assert answer.status_code == 200
-    assert answer.json() == [
+    assert answer.json()["items"] == [
         {
             "item_id": flour.id,
             "kind": "material",

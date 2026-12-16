@@ -29,6 +29,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from seneschal_core import organizations
 from seneschal_core.api import (
     ErrorCode,
+    ItemList,
     OrganizationDep,
     PlacesDep,
     Plugin,
@@ -224,8 +225,8 @@ async def read_me(session: SessionDep, organization: OrganizationDep) -> Me:
 
 
 @router.get("/places", responses={401: {"description": "NOT_AUTHENTICATED"}})
-async def list_places(places: PlacesDep) -> list[Place]:
+async def list_places(places: PlacesDep) -> ItemList[Place]:
     """Every place you may act in: a community as a whole, or an initiative in
     it. Each of the other tools acts in one of them, named by its
     organization_id and, inside an initiative, its initiative_id."""
-    return [place_read(place) for place in places]
+    return ItemList(items=[place_read(place) for place in places])

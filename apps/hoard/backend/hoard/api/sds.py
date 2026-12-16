@@ -19,7 +19,7 @@ from hoard import sds
 from hoard.api.documents import member_file
 from hoard.api.files import MEMBER_READ, FileError, FileFound
 from hoard.records import DocumentLink, ItemStatus
-from seneschal_core.api import OrganizationSessionDep, PluginDep, SessionDep
+from seneschal_core.api import ItemList, OrganizationSessionDep, PluginDep, SessionDep
 
 router = APIRouter(prefix="/sds", tags=["sds"])
 
@@ -60,7 +60,7 @@ class SdsEntryRead(BaseModel):
     sheets: list[SdsSheetRead]
 
 
-class SdsBinderRead(BaseModel):
+class SdsBinderRead(ItemList[SdsEntryRead]):
     """Every material that needs a sheet or has one, active ones first."""
 
     #: How many years after its revision a sheet is due for review; null never.
@@ -68,7 +68,6 @@ class SdsBinderRead(BaseModel):
     #: Whether the sheets could be named: false until the member lets Hoard
     #: read their files.
     named: bool
-    entries: list[SdsEntryRead]
 
 
 async def _names(
@@ -101,7 +100,7 @@ async def read_sds_binder(
     return SdsBinderRead(
         review_years=years,
         named=named,
-        entries=[
+        items=[
             SdsEntryRead(
                 material_id=entry.material.id,
                 name=entry.material.name,

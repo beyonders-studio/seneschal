@@ -266,7 +266,7 @@ async def test_a_jobs_file_downloads_only_for_the_member_who_started_it(
     read = await client.get(f"/api/v1/jobs/{queued.id}")
     assert (read.json()["state"], read.json()["file_name"]) == ("done", "widgets.csv")
     listed = await client.get("/api/v1/jobs", params={"kind": kind})
-    assert [job["id"] for job in listed.json()] == [queued.id]
+    assert [job["id"] for job in listed.json()["items"]] == [queued.id]
     downloaded = await client.get(f"/api/v1/jobs/{queued.id}/result")
     assert downloaded.status_code == 200
     assert downloaded.content == b"id,name\r\n"
@@ -276,9 +276,9 @@ async def test_a_jobs_file_downloads_only_for_the_member_who_started_it(
     await _signed_in(client, initiative_stand_in, community_ref, "another")
     assert (await client.get(f"/api/v1/jobs/{queued.id}")).status_code == 200
     refused = await client.get(f"/api/v1/jobs/{queued.id}/result")
-    assert (refused.status_code, refused.json()["detail"]) == (403, "JOB_STARTER_ONLY")
+    assert (refused.status_code, refused.json()["code"]) == (403, "JOB_STARTER_ONLY")
     missing = await client.get("/api/v1/jobs/0")
-    assert (missing.status_code, missing.json()["detail"]) == (404, "JOB_NOT_FOUND")
+    assert (missing.status_code, missing.json()["code"]) == (404, "JOB_NOT_FOUND")
 
 
 async def test_a_job_reaches_only_its_own_organization(
@@ -293,4 +293,4 @@ async def test_a_job_reaches_only_its_own_organization(
 
     await _signed_in(client, initiative_stand_in, community_ref, "member-ref")
     answer = await client.get(f"/api/v1/jobs/{queued.id}")
-    assert (answer.status_code, answer.json()["detail"]) == (404, "JOB_NOT_FOUND")
+    assert (answer.status_code, answer.json()["code"]) == (404, "JOB_NOT_FOUND")

@@ -125,12 +125,12 @@ async def test_a_material_is_added_edited_and_removed_with_the_organization_s_se
     typed = (await client.get("/api/v1/materials", params={"type_id": tins.id})).json()
     assert [each["name"] for each in typed["items"]] == ["Oolong"]
 
-    wrong = await client.put(
+    wrong = await client.patch(
         f"/api/v1/materials/{oolong['id']}",
         json={"name": "Oolong", "tracking_unit_id": unit.id, "category_id": boxes.id},
     )
-    assert (wrong.status_code, wrong.json()) == (422, {"detail": "CATEGORY_UNKNOWN"})
-    edited = await client.put(
+    assert (wrong.status_code, wrong.json()["code"]) == (422, "CATEGORY_UNKNOWN")
+    edited = await client.patch(
         f"/api/v1/materials/{oolong['id']}",
         json={"name": "Milk oolong", "tracking_unit_id": unit.id, "purchase_conversion": "250"},
     )
@@ -142,7 +142,7 @@ async def test_a_material_is_added_edited_and_removed_with_the_organization_s_se
     assert (await client.delete(f"/api/v1/materials/{oolong['id']}")).status_code == 204
     assert (await client.get(f"/api/v1/materials/{oolong['id']}")).status_code == 404
     kept = await client.delete(f"/api/v1/materials/{bought.id}")
-    assert (kept.status_code, kept.json()) == (409, {"detail": "IN_USE"})
+    assert (kept.status_code, kept.json()["code"]) == (409, "IN_USE")
 
 
 async def test_standard_units_fill_in_the_conversion_and_a_tracking_unit_with_history_stays(
@@ -152,7 +152,7 @@ async def test_standard_units_fill_in_the_conversion_and_a_tracking_unit_with_hi
     db.add(jar)
     await db.commit()
     await sign_in(client)
-    listed = (await client.get("/api/v1/settings/units")).json()
+    listed = (await client.get("/api/v1/settings/units")).json()["items"]
     kilograms, millilitres = (
         next(each["id"] for each in listed if each["standard"] == key)
         for key in ("kilogram", "millilitre")
@@ -182,18 +182,18 @@ async def test_standard_units_fill_in_the_conversion_and_a_tracking_unit_with_hi
     assert flavor.json()["unit_weight"] == "1.040000"
     catnip = bought.json()["id"]
     assert (
-        await client.put(f"/api/v1/materials/{catnip}", json=body(tracking_unit_id=kilograms))
+        await client.patch(f"/api/v1/materials/{catnip}", json=body(tracking_unit_id=kilograms))
     ).status_code == 200
     # The refusal names what holds the unit: a recipe, then its stock first of all.
     syrup = await base("Syrup")
     await recipes.save(db, Recipe(base_id=syrup.id), [Line(catnip, Decimal(1))])
     await db.commit()
-    held = await client.put(f"/api/v1/materials/{catnip}", json=body())
-    assert (held.status_code, held.json()) == (409, {"detail": "TRACKING_UNIT_IN_RECIPES"})
+    held = await client.patch(f"/api/v1/materials/{catnip}", json=body())
+    assert (held.status_code, held.json()["code"]) == (409, "TRACKING_UNIT_IN_RECIPES")
     await buy((await db.get_one(Material, catnip), "1", "4"))
     await db.commit()
-    held = await client.put(f"/api/v1/materials/{catnip}", json=body())
-    assert (held.status_code, held.json()) == (409, {"detail": "TRACKING_UNIT_IN_STOCK"})
+    held = await client.patch(f"/api/v1/materials/{catnip}", json=body())
+    assert (held.status_code, held.json()["code"]) == (409, "TRACKING_UNIT_IN_STOCK")
 
 
 async def test_a_new_material_starts_with_its_notes_bin_and_stock(
@@ -266,23 +266,20 @@ async def test_a_new_material_starts_with_its_notes_bin_and_stock(
         "/api/v1/materials",
         json=body | {"name": "Scoop", "inventoriable": False, "start": {"quantity": "1"}},
     )
-    assert (refused.status_code, refused.json()) == (409, {"detail": "NOT_INVENTORIABLE"})
+    assert (refused.status_code, refused.json()["code"]) == (409, "NOT_INVENTORIABLE")
     listed = (await client.get("/api/v1/materials", params={"q": "scoop"})).json()
     assert listed["total"] == 0
 
 
 async def test_an_archived_material_leaves_pickers_and_comes_back_as_it_was(
-    client, sign_in, db: WriteSession, unit: Unit, material, buy
+    client, sign_in, db: WriteSession, material, buy
 ):
     oolong = await material("Oolong", notes="Keep sealed")
     purchase = await buy((oolong, "4", "2.5"))
     await db.commit()
     await sign_in(client)
-    body = {"name": "Oolong", "tracking_unit_id": unit.id, "notes": "Keep sealed"}
 
-    archived = await client.put(
-        f"/api/v1/materials/{oolong.id}", json=body | {"status": "archived"}
-    )
+    archived = await client.patch(f"/api/v1/materials/{oolong.id}", json={"status": "archived"})
     assert archived.json()["status"] == "archived"
     assert (await client.get("/api/v1/materials", params={"q": "oolong"})).json()["total"] == 0
     asked = (await client.get("/api/v1/materials", params={"archived": True})).json()
@@ -290,7 +287,9 @@ async def test_an_archived_material_leaves_pickers_and_comes_back_as_it_was(
     bought = (await client.get(f"/api/v1/purchases/{purchase.id}")).json()
     assert [line["item"]["archived"] for line in bought["lines"]] == [True]
 
-    restored = (await client.put(f"/api/v1/materials/{oolong.id}", json=body)).json()
+    restored = (
+        await client.patch(f"/api/v1/materials/{oolong.id}", json={"status": "active"})
+    ).json()
     assert (restored["status"], restored["notes"], restored["on_hand"]) == (
         "active",
         "Keep sealed",
@@ -364,24 +363,28 @@ async def test_a_material_page_shows_what_is_on_order_its_usage_and_what_uses_it
     }
 
 
-async def test_a_materials_warning_days_and_days_after_opening_stay_as_they_are_unless_sent(
-    client, sign_in, db: WriteSession, unit: Unit
-):
+async def test_an_edit_keeps_what_it_leaves_out(client, sign_in, db: WriteSession, unit: Unit):
     await db.commit()
     await sign_in(client)
-    body = {"name": "Jessner's peel", "tracking_unit_id": unit.id}
-    peel = (
-        await client.post("/api/v1/materials", json={**body, "warn_days": 14, "open_days": 365})
-    ).json()
+    body = {
+        "name": "Jessner's peel",
+        "tracking_unit_id": unit.id,
+        "sku": "JP",
+        "purchase_conversion": "250",
+        "warn_days": 14,
+        "open_days": 365,
+    }
+    peel = (await client.post("/api/v1/materials", json=body)).json()
     path = f"/api/v1/materials/{peel['id']}"
     assert (peel["warn_days"], peel["open_days"]) == (14, 365)
 
-    kept = (await client.put(path, json={**body, "notes": "Keep cool"})).json()
-    assert (kept["warn_days"], kept["open_days"]) == (14, 365)
-    cleared = (await client.put(path, json={**body, "warn_days": None, "open_days": None})).json()
+    kept = (await client.patch(path, json={"notes": "Keep cool"})).json()
+    assert kept["notes"] == "Keep cool"
+    assert {name: kept[name] for name in body} == {name: peel[name] for name in body}
+    cleared = (await client.patch(path, json={"warn_days": None, "open_days": None})).json()
     assert (cleared["warn_days"], cleared["open_days"]) == (None, None)
-    assert (await client.put(path, json={**body, "warn_days": 3651})).status_code == 422
-    assert (await client.put(path, json={**body, "open_days": -1})).status_code == 422
+    for refused in ({"warn_days": 3651}, {"open_days": -1}, {"name": None}):
+        assert (await client.patch(path, json=refused)).status_code == 422, refused
 
 
 async def test_a_material_needs_a_safety_data_sheet_by_its_own_say_else_its_categorys(
@@ -405,13 +408,13 @@ async def test_a_material_needs_a_safety_data_sheet_by_its_own_say_else_its_cate
         True,
         True,
     )
-    exempt = (await client.put(path, json={**body, "needs_sds": False})).json()
+    exempt = (await client.patch(path, json={**body, "needs_sds": False})).json()
     assert (exempt["needs_sds"], exempt["sds_needed"], exempt["sds_missing"]) == (
         False,
         False,
         False,
     )
     # An edit that leaves it out keeps it.
-    assert (await client.put(path, json={**body, "notes": "Flammable"})).json()[
+    assert (await client.patch(path, json={**body, "notes": "Flammable"})).json()[
         "needs_sds"
     ] is False

@@ -68,6 +68,7 @@ from hoard.records import (
     Variation,
 )
 from seneschal_core.api import (
+    ItemList,
     OrganizationSessionDep,
     Plugin,
     PluginDep,
@@ -294,50 +295,76 @@ class ProductDetail(ProductRead, items.ItemStamps):
     store_products: list[ProductStoreProduct]
 
 
-class ProductWrite(BaseModel):
-    """A product as it is added, or as an edit leaves it. Its default price is
-    taken only from a member who sees costs."""
+class ProductFields(BaseModel):
+    """What a product may hold or leave empty. Its default price is taken only
+    from a member who sees costs."""
 
-    name: items.Text
-    status: ItemStatus = ItemStatus.ACTIVE
     category_id: int | None = None
     #: Its type: as it is made, its category's default type unless sent, and
-    #: its kind's default without one; left as it is unless sent.
+    #: its kind's default without one.
     type_id: int | None = None
     low_stock_limit: items.Amount | None = None
-    #: Left as it is unless sent; null takes its category's.
+    #: Null takes its category's.
     warn_days: WarnDays | None = None
-    #: Left as it is unless sent; null for no limit beyond a lot's expiry.
+    #: Null for no limit beyond a lot's expiry.
     open_days: items.OpenDays | None = None
     default_price: items.Amount | None = None
-    #: Left as it is unless sent; null takes the organization's.
+    #: Null takes the organization's.
     auto_manufacture: AutoManufacture | None = None
     cure_days: items.CureDays | None = None
-    traceability_list: bool = False
-    rinse_off: bool = False
     #: The versions of the store products listing it that an edit started
     #: from, as the product read them (``store_products``).
     store_versions: list[StoreVersion] = Field(default_factory=list, max_length=100)
 
 
-class ProductVariationWrite(BaseModel):
-    """A variation as it is added, or as an edit leaves it. Its price is taken
-    only from a member who sees costs."""
+class ProductWrite(ProductFields):
+    """A product as it is added, or as an edit leaves it."""
 
-    attributes: dict[items.Text, items.Text] = Field(default_factory=dict)
+    name: items.Text
+    status: ItemStatus = ItemStatus.ACTIVE
+    traceability_list: bool = False
+    rinse_off: bool = False
+
+
+class ProductUpdate(ProductFields):
+    """A change to a product: only what is sent."""
+
+    name: items.Text | None = None
+    status: ItemStatus | None = None
+    traceability_list: bool | None = None
+    rinse_off: bool | None = None
+
+
+class ProductVariationFields(BaseModel):
+    """What a variation may hold or leave empty. Its price is taken only from
+    a member who sees costs."""
+
     sku: items.OptionalText = None
-    #: Its GTIN: 8, 12, 13 or 14 digits, kept as 14. Left as it is unless sent.
+    #: Its GTIN: 8, 12, 13 or 14 digits, kept as 14.
     gtin: items.OptionalText = None
     price: items.Amount | None = None
-    #: Left as it is unless sent; null takes its product's.
+    #: Null takes its product's.
     auto_manufacture: AutoManufacture | None = None
     supplier_contact_id: int | None = None
     supplier_code: items.OptionalText = None
     purchase_unit_id: int | None = None
+    #: As for a product's (:attr:`ProductFields.store_versions`).
+    store_versions: list[StoreVersion] = Field(default_factory=list, max_length=100)
+
+
+class ProductVariationWrite(ProductVariationFields):
+    """A variation as it is added, or as an edit leaves it."""
+
+    attributes: dict[items.Text, items.Text] = Field(default_factory=dict)
     #: Taken only for a purchase unit that doesn't convert by itself.
     purchase_conversion: items.Positive = Decimal(1)
-    #: As for a product's (:attr:`ProductWrite.store_versions`).
-    store_versions: list[StoreVersion] = Field(default_factory=list, max_length=100)
+
+
+class ProductVariationUpdate(ProductVariationFields):
+    """A change to a variation: only what is sent."""
+
+    attributes: dict[items.Text, items.Text] | None = None
+    purchase_conversion: items.Positive | None = None
 
 
 class ProductImageRead(BaseModel):
@@ -357,11 +384,9 @@ def _hidden(sees_costs: bool, *fields: str) -> set[str]:
 
 
 def _written(body: ProductWrite | ProductVariationWrite, sees_costs: bool, price: str) -> dict:
-    """What a write changes: its price only from a member who sees costs, and
-    auto-manufacture, warning days and days after opening only when they are sent."""
-    unsent = {"auto_manufacture", "warn_days", "open_days"} - body.model_fields_set
+    """What a write changes: its price only from a member who sees costs."""
     return body.model_dump(
-        exclude=_hidden(sees_costs, price) | unsent | {"store_versions", "type_id", "gtin"}
+        exclude=_hidden(sees_costs, price) | {"store_versions", "type_id", "gtin"}
     )
 
 
@@ -736,10 +761,10 @@ async def write_variation(
     return variation
 
 
-@router.put("/{product_id}", responses=_CHANGE_LIVE)
+@router.patch("/{product_id}", responses=_CHANGE_LIVE)
 async def update_product(
     product_id: int,
-    body: ProductWrite,
+    body: ProductUpdate,
     db: WriteSessionDep,
     plugin: PluginDep,
     session: SessionDep,
@@ -748,8 +773,9 @@ async def update_product(
     """Change a product. A new name or status reaches the synced stores
     listing it first: the name as their title, archiving as archiving."""
     product = await found(db, Product, product_id)
+    edited = items.edited(ProductWrite, product, body)
     await change_product(
-        db, plugin, session.community_ref, product, body, sees_costs, body.store_versions
+        db, plugin, session.community_ref, product, edited, sees_costs, body.store_versions
     )
     await db.commit()
     return await _detail(db, product_id, sees_costs)
@@ -808,11 +834,11 @@ async def create_product_variation(
     return await _detail(db, product_id, sees_costs)
 
 
-@router.put("/{product_id}/variations/{variation_id}", responses=_CHANGE_LIVE)
+@router.patch("/{product_id}/variations/{variation_id}", responses=_CHANGE_LIVE)
 async def update_product_variation(
     product_id: int,
     variation_id: int,
-    body: ProductVariationWrite,
+    body: ProductVariationUpdate,
     db: WriteSessionDep,
     plugin: PluginDep,
     session: SessionDep,
@@ -821,8 +847,9 @@ async def update_product_variation(
     """Change a variation. A new SKU or new options reach the synced stores
     listing it first, as its variants' SKU and option values."""
     variation = await _product_variation(db, product_id, variation_id)
+    edited = items.edited(ProductVariationWrite, variation, body)
     await change_variation(
-        db, plugin, session.community_ref, variation, body, sees_costs, body.store_versions
+        db, plugin, session.community_ref, variation, edited, sees_costs, body.store_versions
     )
     await db.commit()
     return await _detail(db, product_id, sees_costs)
@@ -885,14 +912,16 @@ async def delete_product_variation(product_id: int, variation_id: int, db: Write
 @router.get("/{product_id}/images", responses=_READ)
 async def list_product_images(
     product_id: int, db: OrganizationSessionDep
-) -> list[ProductImageRead]:
+) -> ItemList[ProductImageRead]:
     """A product's images, first to last."""
     rows = await db.execute(
         items.IMAGES.where(col(Image.product_id) == product_id).order_by(
             col(Image.position), col(Image.id)
         )
     )
-    return [ProductImageRead.model_validate(row, from_attributes=True) for row in rows]
+    return ItemList(
+        items=[ProductImageRead.model_validate(row, from_attributes=True) for row in rows]
+    )
 
 
 @router.post(
