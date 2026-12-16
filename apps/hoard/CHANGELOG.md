@@ -8,7 +8,7 @@ All notable changes to Hoard are recorded here. The format follows
 
 ### Changed
 
-- **Hoard is in beta again.** A server's platform owner picks the communities that can find and use it, or, from Initiative 0.85, opens it to every community. One that added Hoard and isn't picked stops seeing it; nothing is deleted, and it comes back once picked.
+- **Hoard is in beta again.** A server's platform owner picks the communities that can find and use it, or, from Initiative 0.84.1, opens it to every community. One that added Hoard and isn't picked stops seeing it; nothing is deleted, and it comes back once picked.
 
 ## [0.11.0] - 2026-12-15
 
@@ -18,7 +18,7 @@ All notable changes to Hoard are recorded here. The format follows
 
 ### Deploying
 
-- **Hoard names the release it runs** at `/.well-known/initiative-plugin.json`. Initiative 0.85 reads it to run only that release, and stops running a Hoard that names none, so update Hoard before Initiative.
+- **Hoard names the release it runs** at `/.well-known/initiative-plugin.json`. Initiative 0.84.1 reads it to run only that release, and stops running a Hoard that names none, so update Hoard before Initiative.
 
 ## [0.10.0] - 2026-12-10
 
