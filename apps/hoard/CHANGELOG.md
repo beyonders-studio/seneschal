@@ -6,6 +6,8 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-16
+
 ### Changed
 
 - **Hoard is in beta again.** A server's platform owner picks the communities that can find and use it, or, from Initiative 0.84.1, opens it to every community. One that added Hoard and isn't picked stops seeing it; nothing is deleted, and it comes back once picked.
