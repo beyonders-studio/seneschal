@@ -21,7 +21,6 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   ListRunsParams,
   PageRunSummary,
   RunComplete,
@@ -79,7 +78,7 @@ export const getListRunsQueryKey = (params?: ListRunsParams) => {
 
 export const getListRunsQueryOptions = <
   TData = Awaited<ReturnType<typeof listRuns>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListRunsParams,
   options?: {
@@ -102,17 +101,14 @@ export const getListRunsQueryOptions = <
 };
 
 export type ListRunsQueryResult = NonNullable<Awaited<ReturnType<typeof listRuns>>>;
-export type ListRunsQueryError = ErrorType<HTTPValidationError>;
+export type ListRunsQueryError = ErrorType<void>;
 
 /**
  * Production runs, those not completed first, then the latest: of one
  * status, making one item, or with a line using one item, when asked.
  * @summary List Runs
  */
-export function useListRuns<
-  TData = Awaited<ReturnType<typeof listRuns>>,
-  TError = ErrorType<HTTPValidationError>,
->(
+export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError = ErrorType<void>>(
   params: undefined | ListRunsParams,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listRuns>>, TError, TData>> &
@@ -133,10 +129,7 @@ export function useListRuns<
  * status, making one item, or with a line using one item, when asked.
  * @summary List Runs
  */
-export function useListRuns<
-  TData = Awaited<ReturnType<typeof listRuns>>,
-  TError = ErrorType<HTTPValidationError>,
->(
+export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError = ErrorType<void>>(
   params?: ListRunsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listRuns>>, TError, TData>> &
@@ -157,10 +150,7 @@ export function useListRuns<
  * status, making one item, or with a line using one item, when asked.
  * @summary List Runs
  */
-export function useListRuns<
-  TData = Awaited<ReturnType<typeof listRuns>>,
-  TError = ErrorType<HTTPValidationError>,
->(
+export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError = ErrorType<void>>(
   params?: ListRunsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listRuns>>, TError, TData>>;
@@ -173,10 +163,7 @@ export function useListRuns<
  * status, making one item, or with a line using one item, when asked.
  * @summary List Runs
  */
-export function useListRuns<
-  TData = Awaited<ReturnType<typeof listRuns>>,
-  TError = ErrorType<HTTPValidationError>,
->(
+export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError = ErrorType<void>>(
   params?: ListRunsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listRuns>>, TError, TData>>;
@@ -302,7 +289,7 @@ export const getReadRunQueryKey = (runId: number) => {
 
 export const getReadRunQueryOptions = <
   TData = Awaited<ReturnType<typeof readRun>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   runId: number,
   options?: {
@@ -328,16 +315,13 @@ export const getReadRunQueryOptions = <
 };
 
 export type ReadRunQueryResult = NonNullable<Awaited<ReturnType<typeof readRun>>>;
-export type ReadRunQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadRunQueryError = ErrorType<void>;
 
 /**
  * A run, its lines and their lots, and the lot it made.
  * @summary Read Run
  */
-export function useReadRun<
-  TData = Awaited<ReturnType<typeof readRun>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadRun<TData = Awaited<ReturnType<typeof readRun>>, TError = ErrorType<void>>(
   runId: number,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readRun>>, TError, TData>> &
@@ -357,10 +341,7 @@ export function useReadRun<
  * A run, its lines and their lots, and the lot it made.
  * @summary Read Run
  */
-export function useReadRun<
-  TData = Awaited<ReturnType<typeof readRun>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadRun<TData = Awaited<ReturnType<typeof readRun>>, TError = ErrorType<void>>(
   runId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readRun>>, TError, TData>> &
@@ -380,10 +361,7 @@ export function useReadRun<
  * A run, its lines and their lots, and the lot it made.
  * @summary Read Run
  */
-export function useReadRun<
-  TData = Awaited<ReturnType<typeof readRun>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadRun<TData = Awaited<ReturnType<typeof readRun>>, TError = ErrorType<void>>(
   runId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readRun>>, TError, TData>>;
@@ -395,10 +373,7 @@ export function useReadRun<
  * A run, its lines and their lots, and the lot it made.
  * @summary Read Run
  */
-export function useReadRun<
-  TData = Awaited<ReturnType<typeof readRun>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadRun<TData = Awaited<ReturnType<typeof readRun>>, TError = ErrorType<void>>(
   runId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readRun>>, TError, TData>>;
@@ -440,7 +415,7 @@ export const updateRun = (
 export const getUpdateRunMutationKey = () => ["updateRun"] as const;
 
 export const getUpdateRunMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -477,14 +452,14 @@ export const getUpdateRunMutationOptions = <
 
 export type UpdateRunMutationResult = NonNullable<Awaited<ReturnType<typeof updateRun>>>;
 export type UpdateRunMutationBody = BodyType<RunUpdate>;
-export type UpdateRunMutationError = ErrorType<void | HTTPValidationError>;
+export type UpdateRunMutationError = ErrorType<void>;
 export type UpdateRunMutationVariables = { runId: number; data: BodyType<RunUpdate> };
 
 /**
  * Change a run. A completed run's code and expiry carry to the lot it made.
  * @summary Update Run
  */
-export const useUpdateRun = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const useUpdateRun = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateRun>>,
@@ -518,7 +493,7 @@ export const deleteProductionRun = (
 export const getDeleteProductionRunMutationKey = () => ["deleteProductionRun"] as const;
 
 export const getDeleteProductionRunMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -557,17 +532,14 @@ export type DeleteProductionRunMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteProductionRun>>
 >;
 
-export type DeleteProductionRunMutationError = ErrorType<void | HTTPValidationError>;
+export type DeleteProductionRunMutationError = ErrorType<void>;
 export type DeleteProductionRunMutationVariables = { runId: number };
 
 /**
  * Delete a run that is not completed.
  * @summary Delete Production Run
  */
-export const useDeleteProductionRun = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeleteProductionRun = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteProductionRun>>,
@@ -701,10 +673,7 @@ export const startRun = (
 
 export const getStartRunMutationKey = () => ["startRun"] as const;
 
-export const getStartRunMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(options?: {
+export const getStartRunMutationOptions = <TError = ErrorType<void>, TContext = unknown>(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof startRun>>,
     TError,
@@ -739,14 +708,14 @@ export const getStartRunMutationOptions = <
 
 export type StartRunMutationResult = NonNullable<Awaited<ReturnType<typeof startRun>>>;
 export type StartRunMutationBody = BodyType<RunStart>;
-export type StartRunMutationError = ErrorType<void | HTTPValidationError>;
+export type StartRunMutationError = ErrorType<void>;
 export type StartRunMutationVariables = { runId: number; data: BodyType<RunStart> };
 
 /**
  * Start a run that has not started.
  * @summary Start Run
  */
-export const useStartRun = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const useStartRun = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof startRun>>,
@@ -791,7 +760,7 @@ export const completeProductionRun = (
 export const getCompleteProductionRunMutationKey = () => ["completeProductionRun"] as const;
 
 export const getCompleteProductionRunMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -830,7 +799,7 @@ export type CompleteProductionRunMutationResult = NonNullable<
   Awaited<ReturnType<typeof completeProductionRun>>
 >;
 export type CompleteProductionRunMutationBody = BodyType<RunComplete>;
-export type CompleteProductionRunMutationError = ErrorType<void | HTTPValidationError>;
+export type CompleteProductionRunMutationError = ErrorType<void>;
 export type CompleteProductionRunMutationVariables = { runId: number; data: BodyType<RunComplete> };
 
 /**
@@ -838,10 +807,7 @@ export type CompleteProductionRunMutationVariables = { runId: number; data: Body
  * ones, and what it made into its output lot, with the labour it took.
  * @summary Complete Production Run
  */
-export const useCompleteProductionRun = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useCompleteProductionRun = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof completeProductionRun>>,
@@ -885,10 +851,7 @@ export const timeRun = (
 
 export const getTimeRunMutationKey = () => ["timeRun"] as const;
 
-export const getTimeRunMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(options?: {
+export const getTimeRunMutationOptions = <TError = ErrorType<void>, TContext = unknown>(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof timeRun>>,
     TError,
@@ -923,7 +886,7 @@ export const getTimeRunMutationOptions = <
 
 export type TimeRunMutationResult = NonNullable<Awaited<ReturnType<typeof timeRun>>>;
 export type TimeRunMutationBody = BodyType<RunTimer>;
-export type TimeRunMutationError = ErrorType<void | HTTPValidationError>;
+export type TimeRunMutationError = ErrorType<void>;
 export type TimeRunMutationVariables = { runId: number; data: BodyType<RunTimer> };
 
 /**
@@ -931,7 +894,7 @@ export type TimeRunMutationVariables = { runId: number; data: BodyType<RunTimer>
  * completing it takes as its labour.
  * @summary Time Run
  */
-export const useTimeRun = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const useTimeRun = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof timeRun>>,
@@ -969,7 +932,7 @@ export const reopenRun = (
 export const getReopenRunMutationKey = () => ["reopenRun"] as const;
 
 export const getReopenRunMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1006,7 +969,7 @@ export const getReopenRunMutationOptions = <
 
 export type ReopenRunMutationResult = NonNullable<Awaited<ReturnType<typeof reopenRun>>>;
 
-export type ReopenRunMutationError = ErrorType<void | HTTPValidationError>;
+export type ReopenRunMutationError = ErrorType<void>;
 export type ReopenRunMutationVariables = { runId: number };
 
 /**
@@ -1014,7 +977,7 @@ export type ReopenRunMutationVariables = { runId: number };
  * draws on the lot it made.
  * @summary Reopen Run
  */
-export const useReopenRun = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const useReopenRun = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof reopenRun>>,
@@ -1241,7 +1204,7 @@ export const deleteRunLine = (
 export const getDeleteRunLineMutationKey = () => ["deleteRunLine"] as const;
 
 export const getDeleteRunLineMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1278,17 +1241,14 @@ export const getDeleteRunLineMutationOptions = <
 
 export type DeleteRunLineMutationResult = NonNullable<Awaited<ReturnType<typeof deleteRunLine>>>;
 
-export type DeleteRunLineMutationError = ErrorType<void | HTTPValidationError>;
+export type DeleteRunLineMutationError = ErrorType<void>;
 export type DeleteRunLineMutationVariables = { runId: number; lineId: number };
 
 /**
  * Take a line off a run not yet completed.
  * @summary Delete Run Line
  */
-export const useDeleteRunLine = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeleteRunLine = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteRunLine>>,

@@ -27,7 +27,9 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
+from initiative_plugin_sdk.web.problems import answer_problems
 from initiative_plugin_sdk.web.sessions import route_key
+from pydantic import BaseModel
 
 from seneschal_core import organizations
 from seneschal_core.db import Database, OrganizationSession, WriteSession, verify_serving_login
@@ -46,8 +48,14 @@ if TYPE_CHECKING:
     from seneschal_core.sign_in import SignIn
 
 
+class ItemList[T](BaseModel):
+    """A list that comes whole."""
+
+    items: list[T]
+
+
 class ErrorCode(StrEnum):
-    """Why a request was refused: the ``detail`` of every refusal, which pages
+    """Why a request was refused: the ``code`` of every refusal, which pages
     translate."""
 
     NOT_AUTHENTICATED = "NOT_AUTHENTICATED"
@@ -82,7 +90,7 @@ class ErrorCode(StrEnum):
 
 
 def refuse(status_code: int, code: StrEnum) -> HTTPException:
-    """A refusal whose ``detail`` is ``code``: one of :class:`ErrorCode`, or of
+    """A refusal answered with ``code``: one of :class:`ErrorCode`, or of
     an app's own codes."""
     return HTTPException(status_code=status_code, detail=code.value)
 
@@ -111,7 +119,10 @@ class Plugin:
 
 
 def install(app: FastAPI, plugin: Plugin) -> None:
+    """Serve ``plugin`` on ``app``, and answer its refusals with the standard
+    error body (RFC 9457)."""
     app.state.plugin = plugin
+    answer_problems(app)
 
 
 def _plugin(request: Request) -> Plugin:

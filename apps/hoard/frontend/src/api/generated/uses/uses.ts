@@ -21,12 +21,12 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   ListUsesParams,
   PageUseSummary,
   UsePlan,
   UsePreview,
   UseRead,
+  UseReplace,
   UseWrite,
 } from "../hoard.schemas";
 
@@ -159,7 +159,7 @@ export const getListUsesQueryKey = (params?: ListUsesParams) => {
 
 export const getListUsesQueryOptions = <
   TData = Awaited<ReturnType<typeof listUses>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListUsesParams,
   options?: {
@@ -182,17 +182,14 @@ export const getListUsesQueryOptions = <
 };
 
 export type ListUsesQueryResult = NonNullable<Awaited<ReturnType<typeof listUses>>>;
-export type ListUsesQueryError = ErrorType<void | HTTPValidationError>;
+export type ListUsesQueryError = ErrorType<void>;
 
 /**
  * Uses, the latest first: from ``start`` to ``end``, of one kit, or at
  * one location, when asked.
  * @summary List Uses
  */
-export function useListUses<
-  TData = Awaited<ReturnType<typeof listUses>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useListUses<TData = Awaited<ReturnType<typeof listUses>>, TError = ErrorType<void>>(
   params: undefined | ListUsesParams,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listUses>>, TError, TData>> &
@@ -213,10 +210,7 @@ export function useListUses<
  * one location, when asked.
  * @summary List Uses
  */
-export function useListUses<
-  TData = Awaited<ReturnType<typeof listUses>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useListUses<TData = Awaited<ReturnType<typeof listUses>>, TError = ErrorType<void>>(
   params?: ListUsesParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listUses>>, TError, TData>> &
@@ -237,10 +231,7 @@ export function useListUses<
  * one location, when asked.
  * @summary List Uses
  */
-export function useListUses<
-  TData = Awaited<ReturnType<typeof listUses>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useListUses<TData = Awaited<ReturnType<typeof listUses>>, TError = ErrorType<void>>(
   params?: ListUsesParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listUses>>, TError, TData>>;
@@ -253,10 +244,7 @@ export function useListUses<
  * one location, when asked.
  * @summary List Uses
  */
-export function useListUses<
-  TData = Awaited<ReturnType<typeof listUses>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useListUses<TData = Awaited<ReturnType<typeof listUses>>, TError = ErrorType<void>>(
   params?: ListUsesParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listUses>>, TError, TData>>;
@@ -380,7 +368,7 @@ export const getReadUseQueryKey = (useId: number) => {
 
 export const getReadUseQueryOptions = <
   TData = Awaited<ReturnType<typeof readUse>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   useId: number,
   options?: {
@@ -406,16 +394,13 @@ export const getReadUseQueryOptions = <
 };
 
 export type ReadUseQueryResult = NonNullable<Awaited<ReturnType<typeof readUse>>>;
-export type ReadUseQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadUseQueryError = ErrorType<void>;
 
 /**
  * A use, the kits it used, and what it drew, from which lots.
  * @summary Read Use
  */
-export function useReadUse<
-  TData = Awaited<ReturnType<typeof readUse>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadUse<TData = Awaited<ReturnType<typeof readUse>>, TError = ErrorType<void>>(
   useId: number,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readUse>>, TError, TData>> &
@@ -435,10 +420,7 @@ export function useReadUse<
  * A use, the kits it used, and what it drew, from which lots.
  * @summary Read Use
  */
-export function useReadUse<
-  TData = Awaited<ReturnType<typeof readUse>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadUse<TData = Awaited<ReturnType<typeof readUse>>, TError = ErrorType<void>>(
   useId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readUse>>, TError, TData>> &
@@ -458,10 +440,7 @@ export function useReadUse<
  * A use, the kits it used, and what it drew, from which lots.
  * @summary Read Use
  */
-export function useReadUse<
-  TData = Awaited<ReturnType<typeof readUse>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadUse<TData = Awaited<ReturnType<typeof readUse>>, TError = ErrorType<void>>(
   useId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readUse>>, TError, TData>>;
@@ -473,10 +452,7 @@ export function useReadUse<
  * A use, the kits it used, and what it drew, from which lots.
  * @summary Read Use
  */
-export function useReadUse<
-  TData = Awaited<ReturnType<typeof readUse>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadUse<TData = Awaited<ReturnType<typeof readUse>>, TError = ErrorType<void>>(
   useId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readUse>>, TError, TData>>;
@@ -499,7 +475,7 @@ export function useReadUse<
  */
 export const updateUse = (
   useId: number,
-  useWrite: BodyType<UseWrite>,
+  useReplace: BodyType<UseReplace>,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
@@ -508,7 +484,7 @@ export const updateUse = (
       url: `/api/v1/uses/${useId}`,
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      data: useWrite,
+      data: useReplace,
       signal,
     },
     options
@@ -554,9 +530,9 @@ export const getUpdateUseMutationOptions = <
 };
 
 export type UpdateUseMutationResult = NonNullable<Awaited<ReturnType<typeof updateUse>>>;
-export type UpdateUseMutationBody = BodyType<UseWrite>;
+export type UpdateUseMutationBody = BodyType<UseReplace>;
 export type UpdateUseMutationError = ErrorType<void>;
-export type UpdateUseMutationVariables = { useId: number; data: BodyType<UseWrite> };
+export type UpdateUseMutationVariables = { useId: number; data: BodyType<UseReplace> };
 
 /**
  * Change a use: what it drew goes back, and it draws again as changed.
@@ -596,7 +572,7 @@ export const deleteUse = (
 export const getDeleteUseMutationKey = () => ["deleteUse"] as const;
 
 export const getDeleteUseMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -633,14 +609,14 @@ export const getDeleteUseMutationOptions = <
 
 export type DeleteUseMutationResult = NonNullable<Awaited<ReturnType<typeof deleteUse>>>;
 
-export type DeleteUseMutationError = ErrorType<void | HTTPValidationError>;
+export type DeleteUseMutationError = ErrorType<void>;
 export type DeleteUseMutationVariables = { useId: number };
 
 /**
  * Delete a use, putting back what it drew.
  * @summary Delete Use
  */
-export const useDeleteUse = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const useDeleteUse = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteUse>>,

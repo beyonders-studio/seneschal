@@ -20,7 +20,7 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { HTTPValidationError, LotOpen, LotRead } from "../hoard.schemas";
+import type { LotOpen, LotRead } from "../hoard.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType, BodyType } from "../../mutator";
@@ -60,7 +60,7 @@ export const getReadLotQueryKey = (lotId: number) => {
 
 export const getReadLotQueryOptions = <
   TData = Awaited<ReturnType<typeof readLot>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   lotId: number,
   options?: {
@@ -86,16 +86,13 @@ export const getReadLotQueryOptions = <
 };
 
 export type ReadLotQueryResult = NonNullable<Awaited<ReturnType<typeof readLot>>>;
-export type ReadLotQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadLotQueryError = ErrorType<void>;
 
 /**
  * A lot, with what it is a lot of and its open hold.
  * @summary Read Lot
  */
-export function useReadLot<
-  TData = Awaited<ReturnType<typeof readLot>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadLot<TData = Awaited<ReturnType<typeof readLot>>, TError = ErrorType<void>>(
   lotId: number,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readLot>>, TError, TData>> &
@@ -115,10 +112,7 @@ export function useReadLot<
  * A lot, with what it is a lot of and its open hold.
  * @summary Read Lot
  */
-export function useReadLot<
-  TData = Awaited<ReturnType<typeof readLot>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadLot<TData = Awaited<ReturnType<typeof readLot>>, TError = ErrorType<void>>(
   lotId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readLot>>, TError, TData>> &
@@ -138,10 +132,7 @@ export function useReadLot<
  * A lot, with what it is a lot of and its open hold.
  * @summary Read Lot
  */
-export function useReadLot<
-  TData = Awaited<ReturnType<typeof readLot>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadLot<TData = Awaited<ReturnType<typeof readLot>>, TError = ErrorType<void>>(
   lotId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readLot>>, TError, TData>>;
@@ -153,10 +144,7 @@ export function useReadLot<
  * A lot, with what it is a lot of and its open hold.
  * @summary Read Lot
  */
-export function useReadLot<
-  TData = Awaited<ReturnType<typeof readLot>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadLot<TData = Awaited<ReturnType<typeof readLot>>, TError = ErrorType<void>>(
   lotId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readLot>>, TError, TData>>;
@@ -199,10 +187,7 @@ export const openLot = (
 
 export const getOpenLotMutationKey = () => ["openLot"] as const;
 
-export const getOpenLotMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(options?: {
+export const getOpenLotMutationOptions = <TError = ErrorType<void>, TContext = unknown>(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof openLot>>,
     TError,
@@ -237,7 +222,7 @@ export const getOpenLotMutationOptions = <
 
 export type OpenLotMutationResult = NonNullable<Awaited<ReturnType<typeof openLot>>>;
 export type OpenLotMutationBody = BodyType<LotOpen>;
-export type OpenLotMutationError = ErrorType<void | HTTPValidationError>;
+export type OpenLotMutationError = ErrorType<void>;
 export type OpenLotMutationVariables = { lotId: number; data: BodyType<LotOpen> };
 
 /**
@@ -246,7 +231,7 @@ export type OpenLotMutationVariables = { lotId: number; data: BodyType<LotOpen> 
  * answer that lot.
  * @summary Open Lot
  */
-export const useOpenLot = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const useOpenLot = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof openLot>>,
@@ -284,7 +269,7 @@ export const undoLotOpening = (
 export const getUndoLotOpeningMutationKey = () => ["undoLotOpening"] as const;
 
 export const getUndoLotOpeningMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -321,7 +306,7 @@ export const getUndoLotOpeningMutationOptions = <
 
 export type UndoLotOpeningMutationResult = NonNullable<Awaited<ReturnType<typeof undoLotOpening>>>;
 
-export type UndoLotOpeningMutationError = ErrorType<void | HTTPValidationError>;
+export type UndoLotOpeningMutationError = ErrorType<void>;
 export type UndoLotOpeningMutationVariables = { lotId: number };
 
 /**
@@ -329,10 +314,7 @@ export type UndoLotOpeningMutationVariables = { lotId: number };
  * goes back into the lot it was opened from, and it goes.
  * @summary Undo Lot Opening
  */
-export const useUndoLotOpening = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUndoLotOpening = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof undoLotOpening>>,

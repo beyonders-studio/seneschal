@@ -64,14 +64,14 @@ async def test_a_base_is_added_edited_and_removed_and_holds_its_properties(
         syrups.id,
         2,
     )
-    wrong = await client.put(
+    wrong = await client.patch(
         f"/api/v1/bases/{syrup['id']}",
         json={"name": "Syrup", "tracking_unit_id": unit.id, "category_id": tea.id},
     )
-    assert (wrong.status_code, wrong.json()) == (422, {"detail": "CATEGORY_UNKNOWN"})
+    assert (wrong.status_code, wrong.json()["code"]) == (422, "CATEGORY_UNKNOWN")
     # A base takes its kind's default type, and no other kind's type.
     assert syrup["type_id"] == await default_type(db, CategoryKind.BASE)
-    wrong = await client.put(
+    wrong = await client.patch(
         f"/api/v1/bases/{syrup['id']}",
         json={
             "name": "Syrup",
@@ -79,13 +79,13 @@ async def test_a_base_is_added_edited_and_removed_and_holds_its_properties(
             "type_id": await default_type(db, CategoryKind.MATERIAL),
         },
     )
-    assert (wrong.status_code, wrong.json()) == (422, {"detail": "TYPE_UNKNOWN"})
-    edited = await client.put(
+    assert (wrong.status_code, wrong.json()["code"]) == (422, "TYPE_UNKNOWN")
+    edited = await client.patch(
         f"/api/v1/bases/{syrup['id']}",
         json={"name": "Syrup", "tracking_unit_id": unit.id, "low_stock_limit": "500"},
     )
     assert (edited.json()["name"], edited.json()["low_stock_limit"]) == ("Syrup", "500.000000")
-    valued = await client.put(
+    valued = await client.patch(
         f"/api/v1/properties/values/base/{syrup['id']}",
         json={"values": [{"property_id": shelf_life.id, "value": "Two weeks"}]},
     )
@@ -96,7 +96,7 @@ async def test_a_base_is_added_edited_and_removed_and_holds_its_properties(
     assert (await client.delete(f"/api/v1/bases/{syrup['id']}")).status_code == 204
     assert (await client.get(f"/api/v1/bases/{syrup['id']}")).status_code == 404
     kept = await client.delete(f"/api/v1/bases/{used.id}")
-    assert (kept.status_code, kept.json()) == (409, {"detail": "IN_USE"})
+    assert (kept.status_code, kept.json()["code"]) == (409, "IN_USE")
 
 
 async def test_a_base_set_to_auto_manufacture_never_cures(
@@ -118,15 +118,15 @@ async def test_a_base_set_to_auto_manufacture_never_cures(
     url = f"/api/v1/bases/{kit['id']}"
 
     # An edit that doesn't send it leaves it as it was, and keeps it from curing.
-    cured = await client.put(
+    cured = await client.patch(
         url, json={"name": "Packaging kit", "tracking_unit_id": unit.id, "cure_days": 3}
     )
-    assert (cured.status_code, cured.json()) == (409, {"detail": "AUTO_MANUFACTURE_CURES"})
-    renamed = await client.put(url, json={"name": "Tea kit", "tracking_unit_id": unit.id})
+    assert (cured.status_code, cured.json()["code"]) == (409, "AUTO_MANUFACTURE_CURES")
+    renamed = await client.patch(url, json={"name": "Tea kit", "tracking_unit_id": unit.id})
     assert renamed.json()["auto_manufacture"] == "always"
 
     # Off, it may cure; curing, it may not be set again.
-    cured = await client.put(
+    cured = await client.patch(
         url,
         json={
             "name": "Tea kit",
@@ -137,7 +137,7 @@ async def test_a_base_set_to_auto_manufacture_never_cures(
     )
     assert (cured.json()["cure_days"], cured.json()["auto_manufacture"]) == (3, None)
     for answer in ("out_of_stock", "always"):
-        set_again = await client.put(
+        set_again = await client.patch(
             url,
             json={
                 "name": "Tea kit",
@@ -147,10 +147,10 @@ async def test_a_base_set_to_auto_manufacture_never_cures(
             },
         )
         assert set_again.status_code == 409
-    made = await client.put(
+    made = await client.patch(
         url, json={"name": "Tea kit", "tracking_unit_id": unit.id, "auto_manufacture": "off"}
     )
-    assert (made.json()["cure_days"], made.json()["auto_manufacture"]) == (None, "off")
+    assert (made.json()["cure_days"], made.json()["auto_manufacture"]) == (3, "off")
 
 
 async def test_bases_are_moved_counted_reported_and_exported_beside_materials(
@@ -178,7 +178,7 @@ async def test_bases_are_moved_counted_reported_and_exported_beside_materials(
     counted = await client.post(
         "/api/v1/stocktakes", json={"kind": "base", "dated_on": "2026-11-03"}
     )
-    reorder = (await client.get("/api/v1/reports/reorder")).json()
+    reorder = (await client.get("/api/v1/reports/reorder")).json()["items"]
     valuation = (await client.get("/api/v1/reports/valuation")).json()
     exported = await export("bases")
 
@@ -202,7 +202,7 @@ async def test_bases_are_moved_counted_reported_and_exported_beside_materials(
 
 
 async def test_an_archived_base_leaves_lists_and_pickers_and_keeps_its_history(
-    client, sign_in, db: WriteSession, main: Location, unit: Unit, base
+    client, sign_in, db: WriteSession, main: Location, base
 ):
     spice = await base("Chai spice", low_stock_limit=Decimal(100))
     _, latte = await add_product(db, Product(name="Chai latte"))
@@ -220,9 +220,8 @@ async def test_an_archived_base_leaves_lists_and_pickers_and_keeps_its_history(
     )
     await db.commit()
     await sign_in(client, ("costs",))
-    body = {"name": "Chai spice", "tracking_unit_id": unit.id, "low_stock_limit": "100"}
 
-    archived = await client.put(f"/api/v1/bases/{spice.id}", json=body | {"status": "archived"})
+    archived = await client.patch(f"/api/v1/bases/{spice.id}", json={"status": "archived"})
     assert archived.json()["status"] == "archived"
 
     def names(page: dict) -> list[str]:
@@ -240,14 +239,14 @@ async def test_an_archived_base_leaves_lists_and_pickers_and_keeps_its_history(
     assert [row["item"]["id"] for row in counted.json()["rows"]] == [spice.id]
     valuation = (await client.get("/api/v1/reports/valuation")).json()
     assert [row["value"] for row in valuation["items"]] == ["80.000000"]
-    assert (await client.get("/api/v1/reports/reorder")).json() == []
+    assert (await client.get("/api/v1/reports/reorder")).json()["items"] == []
 
-    restored = await client.put(f"/api/v1/bases/{spice.id}", json=body)
+    restored = await client.patch(f"/api/v1/bases/{spice.id}", json={"status": "active"})
     assert restored.json()["status"] == "active"
     assert names((await client.get("/api/v1/bases")).json()) == ["Chai spice"]
-    assert [row["name"] for row in (await client.get("/api/v1/reports/reorder")).json()] == [
-        "Chai spice"
-    ]
+    assert [
+        row["name"] for row in (await client.get("/api/v1/reports/reorder")).json()["items"]
+    ] == ["Chai spice"]
 
 
 async def test_a_base_page_shows_its_figures_and_its_history(
@@ -325,6 +324,6 @@ async def test_a_bases_warning_days_and_days_after_opening_stay_as_they_are_unle
     path = f"/api/v1/bases/{tint['id']}"
     assert (tint["warn_days"], tint["open_days"]) == (0, 7)
 
-    kept = (await client.put(path, json=body)).json()
+    kept = (await client.patch(path, json=body)).json()
     assert (kept["warn_days"], kept["open_days"]) == (0, 7)
-    assert (await client.put(path, json={**body, "warn_days": None})).json()["warn_days"] is None
+    assert (await client.patch(path, json={**body, "warn_days": None})).json()["warn_days"] is None

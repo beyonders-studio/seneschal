@@ -20,7 +20,7 @@ describe("useMovementLabels", () => {
     answerApi({
       "GET /api/v1/settings/locations": {
         status: 200,
-        data: [{ id: 1, name: "Shop", main: true, contact_id: null }],
+        data: { items: [{ id: 1, name: "Shop", main: true, contact_id: null }] },
       },
     });
 

@@ -17,7 +17,7 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { HTTPValidationError, JobRead, ListJobsParams } from "../hoard.schemas";
+import type { ItemListJobRead, JobRead, ListJobsParams } from "../hoard.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType } from "../../mutator";
@@ -48,7 +48,10 @@ export const listJobs = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<JobRead[]>({ url: `/api/v1/jobs`, method: "GET", params, signal }, options);
+  return apiMutator<ItemListJobRead>(
+    { url: `/api/v1/jobs`, method: "GET", params, signal },
+    options
+  );
 };
 
 export const getListJobsQueryKey = (params?: ListJobsParams) => {
@@ -57,7 +60,7 @@ export const getListJobsQueryKey = (params?: ListJobsParams) => {
 
 export const getListJobsQueryOptions = <
   TData = Awaited<ReturnType<typeof listJobs>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListJobsParams,
   options?: {
@@ -80,16 +83,13 @@ export const getListJobsQueryOptions = <
 };
 
 export type ListJobsQueryResult = NonNullable<Awaited<ReturnType<typeof listJobs>>>;
-export type ListJobsQueryError = ErrorType<void | HTTPValidationError>;
+export type ListJobsQueryError = ErrorType<void>;
 
 /**
  * The organization's jobs, of ``kind`` if given, newest first.
  * @summary List Jobs
  */
-export function useListJobs<
-  TData = Awaited<ReturnType<typeof listJobs>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useListJobs<TData = Awaited<ReturnType<typeof listJobs>>, TError = ErrorType<void>>(
   params: undefined | ListJobsParams,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>> &
@@ -109,10 +109,7 @@ export function useListJobs<
  * The organization's jobs, of ``kind`` if given, newest first.
  * @summary List Jobs
  */
-export function useListJobs<
-  TData = Awaited<ReturnType<typeof listJobs>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useListJobs<TData = Awaited<ReturnType<typeof listJobs>>, TError = ErrorType<void>>(
   params?: ListJobsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>> &
@@ -132,10 +129,7 @@ export function useListJobs<
  * The organization's jobs, of ``kind`` if given, newest first.
  * @summary List Jobs
  */
-export function useListJobs<
-  TData = Awaited<ReturnType<typeof listJobs>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useListJobs<TData = Awaited<ReturnType<typeof listJobs>>, TError = ErrorType<void>>(
   params?: ListJobsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>>;
@@ -147,10 +141,7 @@ export function useListJobs<
  * The organization's jobs, of ``kind`` if given, newest first.
  * @summary List Jobs
  */
-export function useListJobs<
-  TData = Awaited<ReturnType<typeof listJobs>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useListJobs<TData = Awaited<ReturnType<typeof listJobs>>, TError = ErrorType<void>>(
   params?: ListJobsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>>;
@@ -184,7 +175,7 @@ export const getReadJobQueryKey = (jobId: number) => {
 
 export const getReadJobQueryOptions = <
   TData = Awaited<ReturnType<typeof readJob>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   jobId: number,
   options?: {
@@ -210,13 +201,10 @@ export const getReadJobQueryOptions = <
 };
 
 export type ReadJobQueryResult = NonNullable<Awaited<ReturnType<typeof readJob>>>;
-export type ReadJobQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadJobQueryError = ErrorType<void>;
 
 /** @summary Read Job */
-export function useReadJob<
-  TData = Awaited<ReturnType<typeof readJob>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadJob<TData = Awaited<ReturnType<typeof readJob>>, TError = ErrorType<void>>(
   jobId: number,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readJob>>, TError, TData>> &
@@ -233,10 +221,7 @@ export function useReadJob<
   queryClient?: QueryClient
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /** @summary Read Job */
-export function useReadJob<
-  TData = Awaited<ReturnType<typeof readJob>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadJob<TData = Awaited<ReturnType<typeof readJob>>, TError = ErrorType<void>>(
   jobId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readJob>>, TError, TData>> &
@@ -253,10 +238,7 @@ export function useReadJob<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /** @summary Read Job */
-export function useReadJob<
-  TData = Awaited<ReturnType<typeof readJob>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadJob<TData = Awaited<ReturnType<typeof readJob>>, TError = ErrorType<void>>(
   jobId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readJob>>, TError, TData>>;
@@ -265,10 +247,7 @@ export function useReadJob<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /** @summary Read Job */
-export function useReadJob<
-  TData = Awaited<ReturnType<typeof readJob>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadJob<TData = Awaited<ReturnType<typeof readJob>>, TError = ErrorType<void>>(
   jobId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readJob>>, TError, TData>>;
@@ -306,7 +285,7 @@ export const getReadJobResultQueryKey = (jobId: number) => {
 
 export const getReadJobResultQueryOptions = <
   TData = Awaited<ReturnType<typeof readJobResult>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   jobId: number,
   options?: {
@@ -332,7 +311,7 @@ export const getReadJobResultQueryOptions = <
 };
 
 export type ReadJobResultQueryResult = NonNullable<Awaited<ReturnType<typeof readJobResult>>>;
-export type ReadJobResultQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadJobResultQueryError = ErrorType<void>;
 
 /**
  * The job's file, for the member who started it.
@@ -340,7 +319,7 @@ export type ReadJobResultQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useReadJobResult<
   TData = Awaited<ReturnType<typeof readJobResult>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   jobId: number,
   options: {
@@ -363,7 +342,7 @@ export function useReadJobResult<
  */
 export function useReadJobResult<
   TData = Awaited<ReturnType<typeof readJobResult>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   jobId: number,
   options?: {
@@ -386,7 +365,7 @@ export function useReadJobResult<
  */
 export function useReadJobResult<
   TData = Awaited<ReturnType<typeof readJobResult>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   jobId: number,
   options?: {
@@ -401,7 +380,7 @@ export function useReadJobResult<
  */
 export function useReadJobResult<
   TData = Awaited<ReturnType<typeof readJobResult>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   jobId: number,
   options?: {

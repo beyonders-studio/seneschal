@@ -259,7 +259,7 @@ async def test_a_product_keeps_its_last_variation(client, sign_in, db: WriteSess
     last = await client.delete(
         f"/api/v1/products/{product.id}/variations/{page['variations'][0]['id']}"
     )
-    assert (last.status_code, last.json()) == (409, {"detail": "LAST_VARIATION"})
+    assert (last.status_code, last.json()["code"]) == (409, "LAST_VARIATION")
     assert (await client.delete(f"/api/v1/products/{product.id}")).status_code == 204
     assert (await client.get(f"/api/v1/products/{product.id}")).status_code == 404
 
@@ -270,9 +270,9 @@ async def test_auto_manufacture_is_changed_only_when_sent(client, sign_in, db: W
     path = f"/api/v1/products/{product.id}"
     variation = (await client.get(path)).json()["variations"][0]["id"]
 
-    always = await client.put(path, json={"name": "Chai", "auto_manufacture": "always"})
-    renamed = await client.put(path, json={"name": "Masala chai"})
-    made = await client.put(
+    always = await client.patch(path, json={"name": "Chai", "auto_manufacture": "always"})
+    renamed = await client.patch(path, json={"name": "Masala chai"})
+    made = await client.patch(
         f"{path}/variations/{variation}", json={"auto_manufacture": "out_of_stock"}
     )
 
@@ -287,11 +287,11 @@ async def test_a_product_keeps_its_cure_time_and_its_traceability_flags(
     await sign_in(client)
     path = f"/api/v1/products/{product.id}"
 
-    kept = await client.put(
+    kept = await client.patch(
         path,
         json={"name": "Soap", "cure_days": 28, "traceability_list": True, "rinse_off": True},
     )
-    refused = await client.put(path, json={"name": "Soap", "cure_days": 0})
+    refused = await client.patch(path, json={"name": "Soap", "cure_days": 0})
 
     page = kept.json()
     assert (page["cure_days"], page["traceability_list"], page["rinse_off"]) == (28, True, True)
@@ -311,21 +311,21 @@ async def test_product_images_are_kept_by_type_and_size(
         ("text/html", PNG),
     ):
         refused = await client.post(images, content=content, headers={"content-type": content_type})
-        assert (refused.status_code, refused.json()) == (415, {"detail": "IMAGE_TYPE"})
+        assert (refused.status_code, refused.json()["code"]) == (415, "IMAGE_TYPE")
     large = PNG + b"\x00" * MAX_IMAGE_BYTES
     refused = await client.post(images, content=large, headers={"content-type": "image/png"})
-    assert (refused.status_code, refused.json()) == (413, {"detail": "IMAGE_TOO_LARGE"})
+    assert (refused.status_code, refused.json()["code"]) == (413, "IMAGE_TOO_LARGE")
 
     added = await client.post(images, content=PNG, headers={"content-type": "image/png"})
     assert added.status_code == 201
     image = added.json()
     assert (image["position"], image["size"], image["created_by"]) == (0, len(PNG), "member-ref")
-    assert [listed["id"] for listed in (await client.get(images)).json()] == [image["id"]]
+    assert [listed["id"] for listed in (await client.get(images)).json()["items"]] == [image["id"]]
     shown = await client.get(f"{images}/{image['id']}")
     assert (shown.content, shown.headers["content-type"]) == (PNG, "image/png")
 
     assert (await client.delete(f"{images}/{image['id']}")).status_code == 204
-    assert (await client.get(images)).json() == []
+    assert (await client.get(images)).json()["items"] == []
 
 
 async def test_a_product_a_store_sells_is_pictured_by_the_store_alone(
@@ -357,7 +357,7 @@ async def test_a_product_a_store_sells_is_pictured_by_the_store_alone(
     def pictured(page: dict) -> tuple:
         return (page["image_id"], page["store_image"])
 
-    assert (refused.status_code, refused.json()) == (409, {"detail": "PICTURED_BY_STORE"})
+    assert (refused.status_code, refused.json()["code"]) == (409, "PICTURED_BY_STORE")
     shown = {
         page["name"]: pictured(page)
         for page in (await client.get("/api/v1/products")).json()["items"]
@@ -392,7 +392,7 @@ async def test_a_listed_product_is_edited_through_its_store(
         }
     ]
 
-    renamed = await client.put(
+    renamed = await client.patch(
         path,
         json={"name": "Masala chai", "status": "archived", "store_versions": _versions(page)},
     )
@@ -410,13 +410,13 @@ async def test_a_listed_product_is_edited_through_its_store(
     assert (copy["title"], copy["status"]) == ("Masala chai", "archived")
 
     # Making it active again makes it active in the store.
-    active = await client.put(
+    active = await client.patch(
         path, json={"name": "Masala chai", "status": "active", "store_versions": _versions(page)}
     )
     assert active.status_code == 200, active.text
     assert shop.shop_products["p1"].status == "active"
 
-    variation = await client.put(
+    variation = await client.patch(
         f"{path}/variations/{large.id}",
         json={
             "attributes": {"Size": "Big"},
@@ -449,14 +449,14 @@ async def test_an_edit_over_a_change_made_in_the_store_is_refused(
     shop.shop_products["p1"] = changed
 
     for refused in (
-        await client.put(path, json={"name": "Masala chai", "store_versions": opened}),
-        await client.put(path, json={"name": "Masala chai"}),
-        await client.put(
+        await client.patch(path, json={"name": "Masala chai", "store_versions": opened}),
+        await client.patch(path, json={"name": "Masala chai"}),
+        await client.patch(
             f"{path}/variations/{large.id}",
             json={"attributes": {"Size": "Large"}, "sku": "NEW", "store_versions": opened},
         ),
     ):
-        assert (refused.status_code, refused.json()) == (409, {"detail": "STORE_PRODUCT_CHANGED"})
+        assert (refused.status_code, refused.json()["code"]) == (409, "STORE_PRODUCT_CHANGED")
 
     # Nothing was sent, nothing of Hoard's changed, and the copy holds the
     # store's version for the page to show.
@@ -468,7 +468,9 @@ async def test_an_edit_over_a_change_made_in_the_store_is_refused(
     assert copy["title"] == "Chai tea"
 
     # From that version, it goes through.
-    saved = await client.put(path, json={"name": "Masala chai", "store_versions": _versions(page)})
+    saved = await client.patch(
+        path, json={"name": "Masala chai", "store_versions": _versions(page)}
+    )
     assert saved.status_code == 200, saved.text
     assert shop.shop_products["p1"].title == "Masala chai"
 
@@ -480,13 +482,15 @@ async def test_hoards_own_fields_change_without_the_store(
     shop.refuse = ConnectError.STORE_UNREACHABLE
     await sign_in(client)
 
-    kept = await client.put(f"/api/v1/products/{product.id}", json={"name": "Chai", "cure_days": 3})
+    kept = await client.patch(
+        f"/api/v1/products/{product.id}", json={"name": "Chai", "cure_days": 3}
+    )
     await sign_in(client, admin=True)
     bought = await client.post(
         "/api/v1/settings/types", json={"kind": "product", "name": "Bought", "shape": "bought"}
     )
     # Hoard's type is its own, and never reaches the store.
-    typed = await client.put(
+    typed = await client.patch(
         f"/api/v1/products/{product.id}", json={"name": "Chai", "type_id": bought.json()["id"]}
     )
 
@@ -505,7 +509,7 @@ async def test_a_listed_product_is_archived_rather_than_deleted(
         await client.delete(path),
         await client.delete(f"{path}/variations/{small.id}"),
     ):
-        assert (refused.status_code, refused.json()) == (409, {"detail": "LISTED_IN_STORE"})
+        assert (refused.status_code, refused.json()["code"]) == (409, "LISTED_IN_STORE")
 
     # A pending store's listings are Hoard's alone: it neither reads nor
     # writes the store.
@@ -515,7 +519,7 @@ async def test_a_listed_product_is_archived_rather_than_deleted(
     shop.refuse = ConnectError.STORE_UNREACHABLE
     page = (await client.get(path)).json()
     assert page["store_products"] == []
-    renamed = await client.put(path, json={"name": "Masala chai"})
+    renamed = await client.patch(path, json={"name": "Masala chai"})
     assert renamed.status_code == 200, renamed.text
     assert (await client.delete(f"{path}/variations/{small.id}")).status_code == 204
     assert (await client.delete(path)).status_code == 204
@@ -528,7 +532,7 @@ async def test_a_new_product_takes_its_categorys_default_type_and_keeps_its_type
     types = "/api/v1/settings/types"
     made = next(
         each["id"]
-        for each in (await client.get(types, params={"kind": "product"})).json()
+        for each in (await client.get(types, params={"kind": "product"})).json()["items"]
         if each["is_default"]
     )
     bought = (
@@ -550,10 +554,10 @@ async def test_a_new_product_takes_its_categorys_default_type_and_keeps_its_type
     chai = await add("Chai")
     assert [each["type_id"] for each in (mug, tumbler, chai)] == [bought, made, made]
     refused = await client.post("/api/v1/products", json={"name": "Tin", "type_id": tins})
-    assert (refused.status_code, refused.json()) == (422, {"detail": "TYPE_UNKNOWN"})
+    assert (refused.status_code, refused.json()["code"]) == (422, "TYPE_UNKNOWN")
 
     # A category chosen later, or a category's new default, changes no record's type.
-    moved = await client.put(
+    moved = await client.patch(
         f"/api/v1/products/{chai['id']}", json={"name": "Chai", "category_id": drinkware}
     )
     assert moved.json()["type_id"] == made
@@ -565,9 +569,9 @@ async def test_a_new_product_takes_its_categorys_default_type_and_keeps_its_type
         f"/api/v1/declarations/product/{mug['id']}",
         json={"ingredient_name": None, "allergens": ["milk"], "fragrance_allergens": None},
     )
-    kept = await client.put(f"/api/v1/products/{mug['id']}", json={"name": "Mug"})
+    kept = await client.patch(f"/api/v1/products/{mug['id']}", json={"name": "Mug"})
     assert kept.json()["type_id"] == bought
-    await client.put(f"/api/v1/products/{mug['id']}", json={"name": "Mug", "type_id": made})
+    await client.patch(f"/api/v1/products/{mug['id']}", json={"name": "Mug", "type_id": made})
     declared = (await client.get(f"/api/v1/declarations/product/{mug['id']}")).json()
     assert (declared["recorded_allergens"], declared["allergens"]) == (["milk"], ["milk"])
 
@@ -588,8 +592,8 @@ async def test_a_products_warning_days_and_days_after_opening_stay_as_they_are_u
     path = f"/api/v1/products/{serum['id']}"
     assert (serum["warn_days"], serum["open_days"]) == (90, 180)
 
-    kept = (await client.put(path, json={"name": "Vitamin C serum"})).json()
+    kept = (await client.patch(path, json={"name": "Vitamin C serum"})).json()
     assert (kept["warn_days"], kept["open_days"]) == (90, 180)
-    assert (await client.put(path, json={"name": "Serum", "warn_days": None})).json()[
+    assert (await client.patch(path, json={"name": "Serum", "warn_days": None})).json()[
         "warn_days"
     ] is None

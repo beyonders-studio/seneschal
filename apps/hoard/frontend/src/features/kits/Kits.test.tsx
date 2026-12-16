@@ -58,7 +58,7 @@ const KITTING = {
     status: 200,
     data: { currency: "USD", auto_manufacture: "off", regimes: [], kits: true },
   },
-  "GET /api/v1/kits": { status: 200, data: [BRAZILIAN] },
+  "GET /api/v1/kits": { status: 200, data: { items: [BRAZILIAN] } },
   "GET /api/v1/uses": { status: 200, data: { items: [], total: 0 } },
 };
 

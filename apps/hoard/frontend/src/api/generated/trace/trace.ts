@@ -19,7 +19,6 @@ import type {
 
 import type {
   ExportRecallParams,
-  HTTPValidationError,
   ReadRecallParams,
   TraceLotRead,
   TraceRecallRead,
@@ -67,7 +66,7 @@ export const getReadLotTraceQueryKey = (lotId: number) => {
 
 export const getReadLotTraceQueryOptions = <
   TData = Awaited<ReturnType<typeof readLotTrace>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   lotId: number,
   options?: {
@@ -93,7 +92,7 @@ export const getReadLotTraceQueryOptions = <
 };
 
 export type ReadLotTraceQueryResult = NonNullable<Awaited<ReturnType<typeof readLotTrace>>>;
-export type ReadLotTraceQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadLotTraceQueryError = ErrorType<void>;
 
 /**
  * A lot's trace: back to the lots and suppliers that went into it, and
@@ -102,7 +101,7 @@ export type ReadLotTraceQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useReadLotTrace<
   TData = Awaited<ReturnType<typeof readLotTrace>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   lotId: number,
   options: {
@@ -126,7 +125,7 @@ export function useReadLotTrace<
  */
 export function useReadLotTrace<
   TData = Awaited<ReturnType<typeof readLotTrace>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   lotId: number,
   options?: {
@@ -150,7 +149,7 @@ export function useReadLotTrace<
  */
 export function useReadLotTrace<
   TData = Awaited<ReturnType<typeof readLotTrace>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   lotId: number,
   options?: {
@@ -166,7 +165,7 @@ export function useReadLotTrace<
  */
 export function useReadLotTrace<
   TData = Awaited<ReturnType<typeof readLotTrace>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   lotId: number,
   options?: {

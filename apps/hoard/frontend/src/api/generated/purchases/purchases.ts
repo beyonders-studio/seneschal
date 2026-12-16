@@ -21,7 +21,6 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   LastCost,
   ListPurchasesParams,
   PagePurchaseSummary,
@@ -76,7 +75,7 @@ export const getListPurchasesQueryKey = (params?: ListPurchasesParams) => {
 
 export const getListPurchasesQueryOptions = <
   TData = Awaited<ReturnType<typeof listPurchases>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListPurchasesParams,
   options?: {
@@ -99,7 +98,7 @@ export const getListPurchasesQueryOptions = <
 };
 
 export type ListPurchasesQueryResult = NonNullable<Awaited<ReturnType<typeof listPurchases>>>;
-export type ListPurchasesQueryError = ErrorType<HTTPValidationError>;
+export type ListPurchasesQueryError = ErrorType<void>;
 
 /**
  * Purchases, the latest first, with how many of their lines are
@@ -108,7 +107,7 @@ export type ListPurchasesQueryError = ErrorType<HTTPValidationError>;
  */
 export function useListPurchases<
   TData = Awaited<ReturnType<typeof listPurchases>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: undefined | ListPurchasesParams,
   options: {
@@ -132,7 +131,7 @@ export function useListPurchases<
  */
 export function useListPurchases<
   TData = Awaited<ReturnType<typeof listPurchases>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListPurchasesParams,
   options?: {
@@ -156,7 +155,7 @@ export function useListPurchases<
  */
 export function useListPurchases<
   TData = Awaited<ReturnType<typeof listPurchases>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListPurchasesParams,
   options?: {
@@ -172,7 +171,7 @@ export function useListPurchases<
  */
 export function useListPurchases<
   TData = Awaited<ReturnType<typeof listPurchases>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListPurchasesParams,
   options?: {
@@ -301,7 +300,7 @@ export const getReadLastCostQueryKey = (params?: ReadLastCostParams) => {
 
 export const getReadLastCostQueryOptions = <
   TData = Awaited<ReturnType<typeof readLastCost>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ReadLastCostParams,
   options?: {
@@ -324,7 +323,7 @@ export const getReadLastCostQueryOptions = <
 };
 
 export type ReadLastCostQueryResult = NonNullable<Awaited<ReturnType<typeof readLastCost>>>;
-export type ReadLastCostQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadLastCostQueryError = ErrorType<void>;
 
 /**
  * What ``item_id`` cost the last time it was bought, which a new line
@@ -333,7 +332,7 @@ export type ReadLastCostQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useReadLastCost<
   TData = Awaited<ReturnType<typeof readLastCost>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ReadLastCostParams,
   options: {
@@ -357,7 +356,7 @@ export function useReadLastCost<
  */
 export function useReadLastCost<
   TData = Awaited<ReturnType<typeof readLastCost>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ReadLastCostParams,
   options?: {
@@ -381,7 +380,7 @@ export function useReadLastCost<
  */
 export function useReadLastCost<
   TData = Awaited<ReturnType<typeof readLastCost>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ReadLastCostParams,
   options?: {
@@ -397,7 +396,7 @@ export function useReadLastCost<
  */
 export function useReadLastCost<
   TData = Awaited<ReturnType<typeof readLastCost>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ReadLastCostParams,
   options?: {
@@ -436,7 +435,7 @@ export const getReadPurchaseQueryKey = (purchaseId: number) => {
 
 export const getReadPurchaseQueryOptions = <
   TData = Awaited<ReturnType<typeof readPurchase>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   purchaseId: number,
   options?: {
@@ -462,7 +461,7 @@ export const getReadPurchaseQueryOptions = <
 };
 
 export type ReadPurchaseQueryResult = NonNullable<Awaited<ReturnType<typeof readPurchase>>>;
-export type ReadPurchaseQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadPurchaseQueryError = ErrorType<void>;
 
 /**
  * A purchase, its lines, and the lots received from them.
@@ -470,7 +469,7 @@ export type ReadPurchaseQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useReadPurchase<
   TData = Awaited<ReturnType<typeof readPurchase>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   purchaseId: number,
   options: {
@@ -493,7 +492,7 @@ export function useReadPurchase<
  */
 export function useReadPurchase<
   TData = Awaited<ReturnType<typeof readPurchase>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   purchaseId: number,
   options?: {
@@ -516,7 +515,7 @@ export function useReadPurchase<
  */
 export function useReadPurchase<
   TData = Awaited<ReturnType<typeof readPurchase>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   purchaseId: number,
   options?: {
@@ -531,7 +530,7 @@ export function useReadPurchase<
  */
 export function useReadPurchase<
   TData = Awaited<ReturnType<typeof readPurchase>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   purchaseId: number,
   options?: {
@@ -574,7 +573,7 @@ export const updatePurchase = (
 export const getUpdatePurchaseMutationKey = () => ["updatePurchase"] as const;
 
 export const getUpdatePurchaseMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -611,7 +610,7 @@ export const getUpdatePurchaseMutationOptions = <
 
 export type UpdatePurchaseMutationResult = NonNullable<Awaited<ReturnType<typeof updatePurchase>>>;
 export type UpdatePurchaseMutationBody = BodyType<PurchaseUpdate>;
-export type UpdatePurchaseMutationError = ErrorType<void | HTTPValidationError>;
+export type UpdatePurchaseMutationError = ErrorType<void>;
 export type UpdatePurchaseMutationVariables = {
   purchaseId: number;
   data: BodyType<PurchaseUpdate>;
@@ -621,10 +620,7 @@ export type UpdatePurchaseMutationVariables = {
  * Change a purchase, and carry the change into what it received.
  * @summary Update Purchase
  */
-export const useUpdatePurchase = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdatePurchase = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updatePurchase>>,
@@ -661,7 +657,7 @@ export const deletePurchase = (
 export const getDeletePurchaseMutationKey = () => ["deletePurchase"] as const;
 
 export const getDeletePurchaseMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -698,17 +694,14 @@ export const getDeletePurchaseMutationOptions = <
 
 export type DeletePurchaseMutationResult = NonNullable<Awaited<ReturnType<typeof deletePurchase>>>;
 
-export type DeletePurchaseMutationError = ErrorType<void | HTTPValidationError>;
+export type DeletePurchaseMutationError = ErrorType<void>;
 export type DeletePurchaseMutationVariables = { purchaseId: number };
 
 /**
  * Delete a purchase, taking back what its lines received.
  * @summary Delete Purchase
  */
-export const useDeletePurchase = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeletePurchase = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deletePurchase>>,
@@ -934,7 +927,7 @@ export const deletePurchaseLine = (
 export const getDeletePurchaseLineMutationKey = () => ["deletePurchaseLine"] as const;
 
 export const getDeletePurchaseLineMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -973,17 +966,14 @@ export type DeletePurchaseLineMutationResult = NonNullable<
   Awaited<ReturnType<typeof deletePurchaseLine>>
 >;
 
-export type DeletePurchaseLineMutationError = ErrorType<void | HTTPValidationError>;
+export type DeletePurchaseLineMutationError = ErrorType<void>;
 export type DeletePurchaseLineMutationVariables = { purchaseId: number; lineId: number };
 
 /**
  * Delete a line, taking back what it received.
  * @summary Delete Purchase Line
  */
-export const useDeletePurchaseLine = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeletePurchaseLine = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deletePurchaseLine>>,
@@ -1029,7 +1019,7 @@ export const receivePurchaseLine = (
 export const getReceivePurchaseLineMutationKey = () => ["receivePurchaseLine"] as const;
 
 export const getReceivePurchaseLineMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1068,7 +1058,7 @@ export type ReceivePurchaseLineMutationResult = NonNullable<
   Awaited<ReturnType<typeof receivePurchaseLine>>
 >;
 export type ReceivePurchaseLineMutationBody = BodyType<PurchaseLineReceive>;
-export type ReceivePurchaseLineMutationError = ErrorType<void | HTTPValidationError>;
+export type ReceivePurchaseLineMutationError = ErrorType<void>;
 export type ReceivePurchaseLineMutationVariables = {
   purchaseId: number;
   lineId: number;
@@ -1080,10 +1070,7 @@ export type ReceivePurchaseLineMutationVariables = {
  * its landed cost on the day it arrived.
  * @summary Receive Purchase Line
  */
-export const useReceivePurchaseLine = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useReceivePurchaseLine = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof receivePurchaseLine>>,
@@ -1122,7 +1109,7 @@ export const unreceivePurchaseLine = (
 export const getUnreceivePurchaseLineMutationKey = () => ["unreceivePurchaseLine"] as const;
 
 export const getUnreceivePurchaseLineMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1161,7 +1148,7 @@ export type UnreceivePurchaseLineMutationResult = NonNullable<
   Awaited<ReturnType<typeof unreceivePurchaseLine>>
 >;
 
-export type UnreceivePurchaseLineMutationError = ErrorType<void | HTTPValidationError>;
+export type UnreceivePurchaseLineMutationError = ErrorType<void>;
 export type UnreceivePurchaseLineMutationVariables = { purchaseId: number; lineId: number };
 
 /**
@@ -1169,10 +1156,7 @@ export type UnreceivePurchaseLineMutationVariables = { purchaseId: number; lineI
  * part received from a line still on order goes back into it.
  * @summary Unreceive Purchase Line
  */
-export const useUnreceivePurchaseLine = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUnreceivePurchaseLine = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof unreceivePurchaseLine>>,

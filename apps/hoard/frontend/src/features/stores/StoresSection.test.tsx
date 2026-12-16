@@ -100,12 +100,14 @@ const answers = (store: StoreRead, more: Record<string, Answer> = {}) => ({
   "GET /api/v1/settings": { status: 200, data: { currency: "USD" } },
   "GET /api/v1/settings/locations": {
     status: 200,
-    data: [
-      { id: 3, name: null, main: true, contact_id: null },
-      { id: 4, name: "Back room", main: false, contact_id: null },
-    ],
+    data: {
+      items: [
+        { id: 3, name: null, main: true, contact_id: null },
+        { id: 4, name: "Back room", main: false, contact_id: null },
+      ],
+    },
   },
-  "GET /api/v1/stores": { status: 200, data: [store] },
+  "GET /api/v1/stores": { status: 200, data: { items: [store] } },
   ...more,
 });
 
@@ -194,7 +196,7 @@ describe("StoresSection", () => {
       answers(
         { ...SYNCED, last_check_error: null },
         {
-          "GET /api/v1/stores/3/fields/differing": { status: 200, data: differing },
+          "GET /api/v1/stores/3/fields/differing": { status: 200, data: { items: differing } },
           "POST /api/v1/stores/3/fields/send": {
             status: 202,
             data: buildJob({ id: 11, kind: "store_fields" }),
@@ -234,8 +236,8 @@ describe("StoresSection", () => {
       answers(
         { ...SYNCED, last_check_error: null },
         {
-          "GET /api/v1/stores/3/fields": { status: 200, data: [mapped, FIELDS[1]] },
-          "GET /api/v1/properties": { status: 200, data: PROPERTIES },
+          "GET /api/v1/stores/3/fields": { status: 200, data: { items: [mapped, FIELDS[1]] } },
+          "GET /api/v1/properties": { status: 200, data: { items: PROPERTIES } },
           "PUT /api/v1/stores/3/fields": {
             status: 200,
             data: buildJob({ id: 12, kind: "store_fields" }),

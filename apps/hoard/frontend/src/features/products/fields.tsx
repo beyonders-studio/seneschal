@@ -233,7 +233,7 @@ const HIDDEN: Readonly<Record<string, readonly string[]>> = {
 
 /** A product's history as tabs: each part its type's shape shows. */
 const History = ({ item }: { item: ProductDetail }) => {
-  const shape = useListSettingsTypes().data?.find((type) => type.id === item.type_id)?.shape;
+  const shape = useListSettingsTypes().data?.items.find((type) => type.id === item.type_id)?.shape;
   const hidden = HIDDEN[shape ?? ""] ?? [];
   return <FieldTabs parts={HISTORY.filter(({ id }) => !hidden.includes(id))} item={item} />;
 };

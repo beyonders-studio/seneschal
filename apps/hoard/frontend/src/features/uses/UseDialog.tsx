@@ -103,7 +103,7 @@ function UseForm({ use, onSaved }: { use?: UseRead; onSaved: (saved: UseRead) =>
   const queryClient = useQueryClient();
   const searchMembers = useSearchMembers();
   const { item } = useMovementLabels();
-  const offered = useListKits().data ?? [];
+  const offered = useListKits().data?.items ?? [];
   const [datedOn, setDatedOn] = useState(use?.dated_on ?? today());
   const [location, setLocation] = useState<number | null>(use?.location_id ?? null);
   const [member, setMember] = useState<string | null>(use?.member_ref ?? null);
@@ -175,7 +175,13 @@ function UseForm({ use, onSaved }: { use?: UseRead; onSaved: (saved: UseRead) =>
         member_ref: member,
         notes: orNull(notes),
       };
-      return use ? updateUse(use.id, body) : recordUse(body);
+      return use
+        ? updateUse(use.id, {
+            ...body,
+            dated_on: datedOn,
+            location_id: location ?? use.location_id,
+          })
+        : recordUse(body);
     },
     onSuccess: async (saved) => {
       await Promise.all([

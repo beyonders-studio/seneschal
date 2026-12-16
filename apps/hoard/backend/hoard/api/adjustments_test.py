@@ -48,18 +48,15 @@ async def test_a_manual_adjustment_and_its_edits_rederive_cost(
     assert await on_hand(db, flour.id, main.id) == Decimal(6)
 
     derived = await client.patch(f"/api/v1/adjustments/{adjustment['id']}", json={"unit_cost": "9"})
-    assert (derived.status_code, derived.json()) == (409, {"detail": "ADJUSTMENT_COST_DERIVED"})
+    assert (derived.status_code, derived.json()["code"]) == (409, "ADJUSTMENT_COST_DERIVED")
     zero = await client.patch(f"/api/v1/adjustments/{adjustment['id']}", json={"change": "0"})
-    assert (zero.status_code, zero.json()) == (422, {"detail": "ADJUSTMENT_CHANGE_ZERO"})
+    assert (zero.status_code, zero.json()["code"]) == (422, "ADJUSTMENT_CHANGE_ZERO")
 
     purchased = (await client.get("/api/v1/adjustments", params={"kind": "purchase"})).json()
     assert purchased["total"] == 1
     assert purchased["items"][0]["purchase_id"] is not None
     from_record = await client.delete(f"/api/v1/adjustments/{purchased['items'][0]['id']}")
-    assert (from_record.status_code, from_record.json()) == (
-        409,
-        {"detail": "ADJUSTMENT_FROM_RECORD"},
-    )
+    assert (from_record.status_code, from_record.json()["code"]) == (409, "ADJUSTMENT_FROM_RECORD")
 
     assert (await client.delete(f"/api/v1/adjustments/{adjustment['id']}")).status_code == 204
     assert await on_hand(db, flour.id, main.id) == Decimal(10)
@@ -87,7 +84,7 @@ async def test_a_damaged_returns_write_off_changes_only_through_its_order(
     edited = await client.patch(f"/api/v1/adjustments/{written_off['id']}", json={"notes": "x"})
     deleted = await client.delete(f"/api/v1/adjustments/{written_off['id']}")
     for refused in (edited, deleted):
-        assert (refused.status_code, refused.json()) == (409, {"detail": "ADJUSTMENT_FROM_RECORD"})
+        assert (refused.status_code, refused.json()["code"]) == (409, "ADJUSTMENT_FROM_RECORD")
     shipped = (await client.get("/api/v1/adjustments", params={"kind": "shipment"})).json()
     assert shipped["items"][0]["order_id"] == order.id
     assert await on_hand(db, chai.id, main.id) == Decimal(3)
@@ -112,7 +109,7 @@ async def test_a_member_without_costs_adjusts_but_sees_and_types_no_cost(
     refused = await client.patch(
         f"/api/v1/adjustments/{made.json()['id']}", json={"unit_cost": "1"}
     )
-    assert (refused.status_code, refused.json()) == (403, {"detail": "COSTS_HIDDEN"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "COSTS_HIDDEN")
 
 
 async def test_a_transfer_moves_stock_as_two_adjustments_that_are_never_changed(
@@ -136,7 +133,7 @@ async def test_a_transfer_moves_stock_as_two_adjustments_that_are_never_changed(
     moved = await client.post("/api/v1/adjustments/transfers", json=move)
 
     assert moved.status_code == 201, moved.text
-    out, into = moved.json()
+    out, into = moved.json()["items"]
     assert [(half["location_id"], half["change"], half["unit_cost"]) for half in (out, into)] == [
         (main.id, "-10.000000", "2.000000"),
         (shed.id, "10.000000", "2.000000"),
@@ -153,14 +150,14 @@ async def test_a_transfer_moves_stock_as_two_adjustments_that_are_never_changed(
         client.delete(f"/api/v1/adjustments/{into['id']}"),
     ):
         answer = await changed
-        assert (answer.status_code, answer.json()) == (409, {"detail": "ADJUSTMENT_FROM_TRANSFER"})
+        assert (answer.status_code, answer.json()["code"]) == (409, "ADJUSTMENT_FROM_TRANSFER")
     for refused, status_code, code in (
         ({"to_location_id": main.id}, 422, "TRANSFER_SAME_LOCATION"),
         ({"quantity": "1"}, 409, "TRANSFER_OVER_BALANCE"),
         ({"to_location_id": 999999}, 404, "NOT_FOUND"),
     ):
         answer = await client.post("/api/v1/adjustments/transfers", json=move | refused)
-        assert (answer.status_code, answer.json()) == (status_code, {"detail": code})
+        assert (answer.status_code, answer.json()["code"]) == (status_code, code)
 
 
 async def test_an_opening_is_two_adjustments_that_are_undone_on_its_lot_only(
@@ -182,4 +179,4 @@ async def test_an_opening_is_two_adjustments_that_are_undone_on_its_lot_only(
         client.delete(f"/api/v1/adjustments/{into['id']}"),
     ):
         answer = await changed
-        assert (answer.status_code, answer.json()) == (409, {"detail": "ADJUSTMENT_FROM_OPENING"})
+        assert (answer.status_code, answer.json()["code"]) == (409, "ADJUSTMENT_FROM_OPENING")

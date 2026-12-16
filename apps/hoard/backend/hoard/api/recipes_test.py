@@ -63,19 +63,19 @@ async def test_a_recipe_is_added_read_scaled_edited_and_removed(
     )
 
     twice = await client.post("/api/v1/recipes", json={"base_id": spice.id, "lines": []})
-    assert (twice.status_code, twice.json()) == (409, {"detail": "RECIPE_EXISTS"})
+    assert (twice.status_code, twice.json()["code"]) == (409, "RECIPE_EXISTS")
     neither = await client.post("/api/v1/recipes", json={"lines": []})
-    assert (neither.status_code, neither.json()) == (422, {"detail": "REQUEST_INVALID"})
+    assert (neither.status_code, neither.json()["code"]) == (422, "REQUEST_INVALID")
     cycle = await client.post(
         "/api/v1/recipes",
         json={"base_id": syrup.id, "lines": [{"item_id": spice.id, "written": "1"}]},
     )
-    assert (cycle.status_code, cycle.json()) == (422, {"detail": "RECIPE_CYCLE"})
+    assert (cycle.status_code, cycle.json()["code"]) == (422, "RECIPE_CYCLE")
     itself = await client.post(
         "/api/v1/recipes",
         json={"variation_id": latte_one.id, "lines": [{"item_id": latte_one.id, "written": "1"}]},
     )
-    assert (itself.status_code, itself.json()) == (422, {"detail": "RECIPE_CYCLE"})
+    assert (itself.status_code, itself.json()["code"]) == (422, "RECIPE_CYCLE")
     await client.post(
         "/api/v1/recipes",
         json={"variation_id": latte_one.id, "lines": [{"item_id": spice.id, "written": "5"}]},
@@ -117,7 +117,7 @@ async def test_a_bundle_s_recipe_holds_variations_and_marks_its_product(
         json={"product_id": box.id, "lines": [{"item_id": tin.id, "written": "3"}]},
     )
 
-    assert (refused.status_code, refused.json()) == (422, {"detail": "RECIPE_LINE_KIND"})
+    assert (refused.status_code, refused.json()["code"]) == (422, "RECIPE_LINE_KIND")
     bundle = made.json()
     assert (bundle["output"], bundle["name"], bundle["unit_id"]) == ("bundle", "Tea box", None)
     assert [(line["item"]["kind"], line["percent"]) for line in bundle["lines"]] == [
@@ -134,7 +134,7 @@ async def test_a_bundle_s_recipe_holds_variations_and_marks_its_product(
         }
 
     held = await client.post("/api/v1/recipes", json=gift_box(box_one.id, tea.id))
-    assert (held.status_code, held.json()) == (422, {"detail": "RECIPE_LINE_KIND"})
+    assert (held.status_code, held.json()["code"]) == (422, "RECIPE_LINE_KIND")
     made = await client.post("/api/v1/recipes", json=gift_box(tin.id, tea.id))
     assert made.status_code == 201
     assert [line["item"]["id"] for line in made.json()["lines"]] == [tin.id, tea.id]

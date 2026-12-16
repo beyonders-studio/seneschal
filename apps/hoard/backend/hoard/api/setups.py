@@ -13,7 +13,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from hoard import setups
 from hoard.api.deps import AdminDep, HoardError
-from seneschal_core.api import OrganizationSessionDep, WriteSessionDep, refuse
+from seneschal_core.api import ItemList, OrganizationSessionDep, WriteSessionDep, refuse
 
 router = APIRouter(prefix="/setups", tags=["setups"])
 
@@ -54,8 +54,7 @@ class SetupRead(BaseModel):
     questions: list[SetupQuestionRead]
 
 
-class SetupsRead(BaseModel):
-    setups: list[SetupRead]
+class SetupsRead(ItemList[SetupRead]):
     #: Whether the organization has begun on its own (an admin chose to start
     #: blank, or it has a category, an item or a unit of its own), so it is
     #: no longer asked for a setup.
@@ -83,7 +82,7 @@ async def _read(db: AsyncSession, setup: setups.Setup) -> SetupRead:
 
 async def _read_all(db: AsyncSession) -> SetupsRead:
     return SetupsRead(
-        setups=[await _read(db, setup) for setup in setups.setups().values()],
+        items=[await _read(db, setup) for setup in setups.setups().values()],
         started=await setups.started(db),
     )
 

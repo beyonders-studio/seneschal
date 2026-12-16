@@ -103,8 +103,8 @@ export function UsesPage() {
       <StatusMessage
         icon={<ClipboardCheck />}
         title={t("uses.emptyTitle")}
-        description={kits.data?.length === 0 ? t("uses.noKits") : t("uses.emptyBody")}
-        action={kits.data?.length === 0 ? undefined : record}
+        description={kits.data?.items.length === 0 ? t("uses.noKits") : t("uses.emptyBody")}
+        action={kits.data?.items.length === 0 ? undefined : record}
       />
     );
   else

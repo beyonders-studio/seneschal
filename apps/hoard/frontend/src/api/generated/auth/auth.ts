@@ -25,10 +25,9 @@ import type {
   DevicePick,
   DeviceRenewal,
   DeviceSession,
-  HTTPValidationError,
   HandoffExchange,
+  ItemListPlace,
   Me,
-  Place,
   PlacePick,
   SignInOffer,
   SignedIn,
@@ -78,7 +77,7 @@ export const exchangeHandoff = (
 export const getExchangeHandoffMutationKey = () => ["exchangeHandoff"] as const;
 
 export const getExchangeHandoffMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -117,17 +116,14 @@ export type ExchangeHandoffMutationResult = NonNullable<
   Awaited<ReturnType<typeof exchangeHandoff>>
 >;
 export type ExchangeHandoffMutationBody = BodyType<HandoffExchange>;
-export type ExchangeHandoffMutationError = ErrorType<void | HTTPValidationError>;
+export type ExchangeHandoffMutationError = ErrorType<void>;
 export type ExchangeHandoffMutationVariables = { data: BodyType<HandoffExchange> };
 
 /**
  * Exchange Initiative's page handoff for this app's session cookie.
  * @summary Exchange Handoff
  */
-export const useExchangeHandoff = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useExchangeHandoff = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof exchangeHandoff>>,
@@ -258,7 +254,7 @@ export function useReadMe<TData = Awaited<ReturnType<typeof readMe>>, TError = E
  * @summary List Places
  */
 export const listPlaces = (options?: SecondParameter<typeof apiMutator>, signal?: AbortSignal) => {
-  return apiMutator<Place[]>({ url: `/api/v1/auth/places`, method: "GET", signal }, options);
+  return apiMutator<ItemListPlace>({ url: `/api/v1/auth/places`, method: "GET", signal }, options);
 };
 
 export const getListPlacesQueryKey = () => {
@@ -396,7 +392,7 @@ export const getReadSignInOfferQueryKey = () => {
 
 export const getReadSignInOfferQueryOptions = <
   TData = Awaited<ReturnType<typeof readSignInOffer>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readSignInOffer>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -416,7 +412,7 @@ export const getReadSignInOfferQueryOptions = <
 };
 
 export type ReadSignInOfferQueryResult = NonNullable<Awaited<ReturnType<typeof readSignInOffer>>>;
-export type ReadSignInOfferQueryError = ErrorType<unknown>;
+export type ReadSignInOfferQueryError = ErrorType<void>;
 
 /**
  * The app, and whether people may sign in to it in a browser and from
@@ -425,7 +421,7 @@ export type ReadSignInOfferQueryError = ErrorType<unknown>;
  */
 export function useReadSignInOffer<
   TData = Awaited<ReturnType<typeof readSignInOffer>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readSignInOffer>>, TError, TData>> &
@@ -448,7 +444,7 @@ export function useReadSignInOffer<
  */
 export function useReadSignInOffer<
   TData = Awaited<ReturnType<typeof readSignInOffer>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readSignInOffer>>, TError, TData>> &
@@ -471,7 +467,7 @@ export function useReadSignInOffer<
  */
 export function useReadSignInOffer<
   TData = Awaited<ReturnType<typeof readSignInOffer>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readSignInOffer>>, TError, TData>>;
@@ -486,7 +482,7 @@ export function useReadSignInOffer<
  */
 export function useReadSignInOffer<
   TData = Awaited<ReturnType<typeof readSignInOffer>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readSignInOffer>>, TError, TData>>;
@@ -586,7 +582,7 @@ export const openPlace = (
 export const getOpenPlaceMutationKey = () => ["openPlace"] as const;
 
 export const getOpenPlaceMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -623,7 +619,7 @@ export const getOpenPlaceMutationOptions = <
 
 export type OpenPlaceMutationResult = NonNullable<Awaited<ReturnType<typeof openPlace>>>;
 export type OpenPlaceMutationBody = BodyType<PlacePick>;
-export type OpenPlaceMutationError = ErrorType<void | HTTPValidationError>;
+export type OpenPlaceMutationError = ErrorType<void>;
 export type OpenPlaceMutationVariables = { data: BodyType<PlacePick> };
 
 /**
@@ -631,7 +627,7 @@ export type OpenPlaceMutationVariables = { data: BodyType<PlacePick> };
  * another place, when Initiative answers that they may open the app there.
  * @summary Open Place
  */
-export const useOpenPlace = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const useOpenPlace = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof openPlace>>,
@@ -661,10 +657,7 @@ export const signOut = (options?: SecondParameter<typeof apiMutator>, signal?: A
 
 export const getSignOutMutationKey = () => ["signOut"] as const;
 
-export const getSignOutMutationOptions = <
-  TError = ErrorType<unknown>,
-  TContext = unknown,
->(options?: {
+export const getSignOutMutationOptions = <TError = ErrorType<void>, TContext = unknown>(options?: {
   mutation?: UseMutationOptions<Awaited<ReturnType<typeof signOut>>, TError, void, TContext>;
   request?: SecondParameter<typeof apiMutator>;
 }): UseMutationOptions<Awaited<ReturnType<typeof signOut>>, TError, void, TContext> => {
@@ -684,14 +677,14 @@ export const getSignOutMutationOptions = <
 
 export type SignOutMutationResult = NonNullable<Awaited<ReturnType<typeof signOut>>>;
 
-export type SignOutMutationError = ErrorType<unknown>;
+export type SignOutMutationError = ErrorType<void>;
 
 /**
  * End the sign-in at the app's own address, and forget its cookies. The
  * person stays signed in to Initiative.
  * @summary Sign Out
  */
-export const useSignOut = <TError = ErrorType<unknown>, TContext = unknown>(
+export const useSignOut = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<Awaited<ReturnType<typeof signOut>>, TError, void, TContext>;
     request?: SecondParameter<typeof apiMutator>;
@@ -727,7 +720,7 @@ export const exchangeDeviceCode = (
 export const getExchangeDeviceCodeMutationKey = () => ["exchangeDeviceCode"] as const;
 
 export const getExchangeDeviceCodeMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -766,7 +759,7 @@ export type ExchangeDeviceCodeMutationResult = NonNullable<
   Awaited<ReturnType<typeof exchangeDeviceCode>>
 >;
 export type ExchangeDeviceCodeMutationBody = BodyType<DeviceCode>;
-export type ExchangeDeviceCodeMutationError = ErrorType<void | HTTPValidationError>;
+export type ExchangeDeviceCodeMutationError = ErrorType<void>;
 export type ExchangeDeviceCodeMutationVariables = { data: BodyType<DeviceCode> };
 
 /**
@@ -776,10 +769,7 @@ export type ExchangeDeviceCodeMutationVariables = { data: BodyType<DeviceCode> }
  * sign-in it was for.
  * @summary Exchange Device Code
  */
-export const useExchangeDeviceCode = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useExchangeDeviceCode = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof exchangeDeviceCode>>,
@@ -823,7 +813,7 @@ export const refreshDeviceSession = (
 export const getRefreshDeviceSessionMutationKey = () => ["refreshDeviceSession"] as const;
 
 export const getRefreshDeviceSessionMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -862,7 +852,7 @@ export type RefreshDeviceSessionMutationResult = NonNullable<
   Awaited<ReturnType<typeof refreshDeviceSession>>
 >;
 export type RefreshDeviceSessionMutationBody = BodyType<DeviceRenewal>;
-export type RefreshDeviceSessionMutationError = ErrorType<void | HTTPValidationError>;
+export type RefreshDeviceSessionMutationError = ErrorType<void>;
 export type RefreshDeviceSessionMutationVariables = { data: BodyType<DeviceRenewal> };
 
 /**
@@ -870,10 +860,7 @@ export type RefreshDeviceSessionMutationVariables = { data: BodyType<DeviceRenew
  * renewal, from its install, and answer every place it may open in.
  * @summary Refresh Device Session
  */
-export const useRefreshDeviceSession = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useRefreshDeviceSession = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof refreshDeviceSession>>,
@@ -917,7 +904,7 @@ export const openDevicePlace = (
 export const getOpenDevicePlaceMutationKey = () => ["openDevicePlace"] as const;
 
 export const getOpenDevicePlaceMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -956,7 +943,7 @@ export type OpenDevicePlaceMutationResult = NonNullable<
   Awaited<ReturnType<typeof openDevicePlace>>
 >;
 export type OpenDevicePlaceMutationBody = BodyType<DevicePick>;
-export type OpenDevicePlaceMutationError = ErrorType<void | HTTPValidationError>;
+export type OpenDevicePlaceMutationError = ErrorType<void>;
 export type OpenDevicePlaceMutationVariables = { data: BodyType<DevicePick> };
 
 /**
@@ -964,10 +951,7 @@ export type OpenDevicePlaceMutationVariables = { data: BodyType<DevicePick> };
  * that the person may open the app there.
  * @summary Open Device Place
  */
-export const useOpenDevicePlace = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useOpenDevicePlace = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof openDevicePlace>>,
@@ -1010,7 +994,7 @@ export const signOutDevice = (
 export const getSignOutDeviceMutationKey = () => ["signOutDevice"] as const;
 
 export const getSignOutDeviceMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1047,14 +1031,14 @@ export const getSignOutDeviceMutationOptions = <
 
 export type SignOutDeviceMutationResult = NonNullable<Awaited<ReturnType<typeof signOutDevice>>>;
 export type SignOutDeviceMutationBody = BodyType<DeviceRenewal>;
-export type SignOutDeviceMutationError = ErrorType<HTTPValidationError>;
+export type SignOutDeviceMutationError = ErrorType<void>;
 export type SignOutDeviceMutationVariables = { data: BodyType<DeviceRenewal> };
 
 /**
  * End a phone app's sign-in. The person stays signed in to Initiative.
  * @summary Sign Out Device
  */
-export const useSignOutDevice = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSignOutDevice = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof signOutDevice>>,

@@ -200,7 +200,7 @@ function CostOfGoodsReport({ start, end }: Period) {
 /** The lot properties a balance splits by: the selects. */
 function useLotSelects(): HoardPropertyRead[] {
   const { data } = useListProperties({ kind: RecordKind.lot });
-  return (data ?? []).filter((property) => property.type === PropertyType.select);
+  return (data?.items ?? []).filter((property) => property.type === PropertyType.select);
 }
 
 function Choice({
@@ -263,7 +263,7 @@ function BalanceTable({
     );
   }
   if (!data) return <p className="text-sm text-muted-foreground">{t("hoard:common.loading")}</p>;
-  const rows = only === undefined ? data : data.filter((row) => row.option === only);
+  const rows = only === undefined ? data.items : data.items.filter((row) => row.option === only);
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
   // The option shows unless every row is the one chosen.
   const shown = only === undefined ? split : undefined;

@@ -19,7 +19,7 @@ export function HoldReasonsSection() {
     <SettingsSection id="hold-reasons" title={t("reasons.title")} tables>
       <NamedList
         words="holdReasons"
-        items={useListHoldReasons().data}
+        items={useListHoldReasons().data?.items}
         queryKey={getListHoldReasonsQueryKey()}
         nameOf={useHoldReasonName()}
         add={(name) => createHoldReason({ name })}

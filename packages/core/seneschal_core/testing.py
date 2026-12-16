@@ -361,7 +361,7 @@ class InitiativeStandIn:
                 return httpx2.Response(404)
             scheme, _, token = request.headers.get("authorization", "").partition(" ")
             if scheme != "Bearer" or token not in self.tokens:
-                return httpx2.Response(401, json={"detail": "NOT_AUTHENTICATED"})
+                return httpx2.Response(401, json={"code": "NOT_AUTHENTICATED"})
             return route(request)
 
         return httpx2.AsyncClient(transport=httpx2.MockTransport(answer))
@@ -613,13 +613,13 @@ class InitiativeStandIn:
         )
         part = self.parts.get(part_id)
         if part is None or request.headers.get("authorization") != f"Bearer {part.token}":
-            return httpx2.Response(404, json={"detail": "PLUGIN_PART_NOT_FOUND"})
+            return httpx2.Response(404, json={"code": "PLUGIN_PART_NOT_FOUND"})
         part.calls.append((request.method, leaf))
         if part.answers.get(leaf):
             return httpx2.Response(part.answers[leaf].pop(0))
         if (request.method, leaf, part.restore) == ("PUT", "", False):
             if part.data is not None:
-                return httpx2.Response(409, json={"detail": "PLUGIN_PART_ALREADY_UPLOADED"})
+                return httpx2.Response(409, json={"code": "PLUGIN_PART_ALREADY_UPLOADED"})
             part.data = request.content
             part.format = request.headers.get("initiative-part-format")
             version = request.headers.get("initiative-part-schema-version")
@@ -631,13 +631,13 @@ class InitiativeStandIn:
             return httpx2.Response(200, json=part.id_map)
         if (request.method, leaf, part.restore) == ("POST", "report", True):
             if part.report is not None:
-                return httpx2.Response(409, json={"detail": "PLUGIN_PART_ALREADY_REPORTED"})
+                return httpx2.Response(409, json={"code": "PLUGIN_PART_ALREADY_REPORTED"})
             report = json.loads(request.content)
             if report.get("status") not in ("done", "failed"):
-                return httpx2.Response(422, json={"detail": "PLUGIN_PART_INVALID_REPORT"})
+                return httpx2.Response(422, json={"code": "PLUGIN_PART_INVALID_REPORT"})
             part.report = report
             return httpx2.Response(204)
-        return httpx2.Response(404, json={"detail": "PLUGIN_PART_NOT_FOUND"})
+        return httpx2.Response(404, json={"code": "PLUGIN_PART_NOT_FOUND"})
 
     def end_sign_in(self) -> None:
         """Every sign-in ends, as signing out of Initiative ends one: no
@@ -713,7 +713,7 @@ class InitiativeStandIn:
         held = self.connection_refs.get(self._community(request), {}).values()
         token = self.connection_tokens.get(ref) if ref in held else None
         if token is None:
-            return httpx2.Response(409, json={"detail": "PLUGIN_CHANNEL_CONNECTION_NOT_LENT"})
+            return httpx2.Response(409, json={"code": "PLUGIN_CHANNEL_CONNECTION_NOT_LENT"})
         return httpx2.Response(200, json={"access_token": token, "expires_at": None})
 
     def _search_people(self, request: httpx2.Request) -> httpx2.Response:
@@ -958,7 +958,7 @@ async def places(client: httpx2.AsyncClient, access_token: str) -> list[dict[str
         "/api/v1/auth/places", headers={"Authorization": f"Bearer {access_token}"}
     )
     assert answer.status_code == 200, answer.text
-    return answer.json()
+    return answer.json()["items"]
 
 
 async def call_mcp(

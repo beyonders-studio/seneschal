@@ -60,11 +60,11 @@ async def test_a_hand_order_is_sold_to_a_customer_and_cancelled(
     again = await client.post(
         "/api/v1/orders", json={"customer_contact_id": 7, "code": order["code"]}
     )
-    assert (again.status_code, again.json()["detail"]) == (409, "ORDER_CODE_TAKEN")
+    assert (again.status_code, again.json()["code"]) == (409, "ORDER_CODE_TAKEN")
     sold = await client.post(
         f"/api/v1/orders/{order['id']}/lines", json={"item_id": sugar.id, "quantity": "1"}
     )
-    assert (sold.status_code, sold.json()["detail"]) == (422, "ORDER_ITEM_NOT_SOLD")
+    assert (sold.status_code, sold.json()["code"]) == (422, "ORDER_ITEM_NOT_SOLD")
 
     line = order["lines"][0]["id"]
     changed = await client.patch(
@@ -86,7 +86,7 @@ async def test_a_hand_order_is_sold_to_a_customer_and_cancelled(
     assert cancelled.json()["status"] == "cancelled"
     assert (await summary.stock_at(db, chai.id)).committed == 0
     refused = await client.delete(f"/api/v1/orders/{order['id']}/lines/{line}")
-    assert (refused.status_code, refused.json()["detail"]) == (409, "ORDER_CANCELLED")
+    assert (refused.status_code, refused.json()["code"]) == (409, "ORDER_CANCELLED")
     assert (await client.get("/api/v1/orders", params={"status": "open"})).json()["total"] == 0
     reopened = await client.post(f"/api/v1/orders/{order['id']}/reopen")
     assert reopened.json()["status"] == "open"
@@ -189,7 +189,7 @@ async def test_a_synced_stores_order_changes_only_in_the_store(
 
     for change in changes():
         refused = await change
-        assert (refused.status_code, refused.json()) == (409, {"detail": "MANAGED_BY_STORE"})
+        assert (refused.status_code, refused.json()["code"]) == (409, "MANAGED_BY_STORE")
     assert (await summary.stock_at(db, chai.id)).committed == 2
 
     # Pending, as a store is before its sync and after its sync is removed,

@@ -34,7 +34,7 @@ async def test_only_an_admin_changes_the_properties(client, sign_in, db: WriteSe
     await sign_in(client)
     for method, path, body in changes:
         refused = await client.request(method, path, json=body)
-        assert (refused.status_code, refused.json()) == (403, {"detail": "ADMIN_ONLY"}), path
+        assert (refused.status_code, refused.json()["code"]) == (403, "ADMIN_ONLY"), path
 
     await sign_in(client, admin=True)
     for method, path, body in changes:
@@ -46,7 +46,7 @@ async def test_a_property_takes_what_its_type_holds(client, sign_in):
 
     no_options = {"kind": "lot", "name": "Grade", "type": "select", "options": []}
     refused = await client.post(PROPERTIES, json=no_options)
-    assert (refused.status_code, refused.json()) == (422, {"detail": "PROPERTY_INVALID"})
+    assert (refused.status_code, refused.json()["code"]) == (422, "PROPERTY_INVALID")
 
     price = await client.post(
         PROPERTIES,
@@ -62,10 +62,10 @@ async def test_a_property_takes_what_its_type_holds(client, sign_in):
         "counter": None,
     }
     taken = await client.post(PROPERTIES, json={"kind": "lot", "name": "Price", "type": "text"})
-    assert (taken.status_code, taken.json()) == (409, {"detail": "NAME_TAKEN"})
-    listed = (await client.get(PROPERTIES, params={"kind": "lot"})).json()
+    assert (taken.status_code, taken.json()["code"]) == (409, "NAME_TAKEN")
+    listed = (await client.get(PROPERTIES, params={"kind": "lot"})).json()["items"]
     assert [each["name"] for each in listed] == ["Price"]
-    assert (await client.get(PROPERTIES, params={"kind": "product"})).json() == []
+    assert (await client.get(PROPERTIES, params={"kind": "product"})).json()["items"] == []
 
 
 async def test_a_counter_keeps_its_look(client, sign_in, db: WriteSession):
@@ -83,7 +83,7 @@ async def test_a_counter_keeps_its_look(client, sign_in, db: WriteSession):
         json={"kind": "lot", "name": "Tally", "type": "counter", "counter": {"look": "bar"}},
     )
     assert tally.json()["counter"]["look"] == "bar"
-    listed = (await client.get(PROPERTIES, params={"kind": "lot"})).json()
+    listed = (await client.get(PROPERTIES, params={"kind": "lot"})).json()["items"]
     assert {each["name"]: each["counter"]["look"] for each in listed} == {
         "Turns": "number",
         "Tally": "bar",
@@ -97,7 +97,7 @@ async def test_a_value_round_trips_on_a_material(client, sign_in, material, db: 
     await sign_in(client)
 
     values = f"{PROPERTIES}/values/material/{flour.id}"
-    answer = await client.put(
+    answer = await client.patch(
         values,
         json={
             "values": [{"property_id": origin.id, "value": "Kansas"}],
@@ -105,7 +105,7 @@ async def test_a_value_round_trips_on_a_material(client, sign_in, material, db: 
         },
     )
     assert answer.status_code == 200, answer.text
-    assert [(each["name"], each["value"]) for each in answer.json()] == [
+    assert [(each["name"], each["value"]) for each in answer.json()["items"]] == [
         ("Origin", "Kansas"),
         ("Stacks", 1),
     ]
@@ -118,8 +118,8 @@ async def test_a_value_round_trips_on_a_material(client, sign_in, material, db: 
     listed = (await client.get("/api/v1/materials")).json()["items"]
     assert [each["value"] for each in listed[0]["properties"]] == ["Kansas", 1]
 
-    cleared = await client.put(values, json={"removed": [stacks.id]})
-    assert [each["name"] for each in cleared.json()] == ["Origin"]
+    cleared = await client.patch(values, json={"removed": [stacks.id]})
+    assert [each["name"] for each in cleared.json()["items"]] == ["Origin"]
 
 
 @pytest.mark.parametrize(
@@ -140,14 +140,14 @@ async def test_a_value_its_property_cannot_hold_is_refused(
     await sign_in(client)
 
     values = f"{PROPERTIES}/values/material/{flour.id}"
-    refused = await client.put(
+    refused = await client.patch(
         values, json={"values": [{"property_id": definition.id, "value": value}]}
     )
-    assert (refused.status_code, refused.json()) == (422, {"detail": "VALUE_INVALID"})
-    other_kind = await client.put(
+    assert (refused.status_code, refused.json()["code"]) == (422, "VALUE_INVALID")
+    other_kind = await client.patch(
         values, json={"values": [{"property_id": lot_property.id, "value": "A"}]}
     )
-    assert (other_kind.status_code, other_kind.json()) == (422, {"detail": "PROPERTY_UNKNOWN"})
+    assert (other_kind.status_code, other_kind.json()["code"]) == (422, "PROPERTY_UNKNOWN")
 
 
 async def test_values_are_refused_while_hoard_is_read_only(
@@ -164,8 +164,8 @@ async def test_values_are_refused_while_hoard_is_read_only(
     )
     assert told.status_code == 204
 
-    refused = await client.put(
+    refused = await client.patch(
         f"{PROPERTIES}/values/material/{flour.id}",
         json={"values": [{"property_id": origin.id, "value": "Kansas"}]},
     )
-    assert (refused.status_code, refused.json()) == (403, {"detail": "READ_ONLY"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "READ_ONLY")

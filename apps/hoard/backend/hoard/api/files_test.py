@@ -27,14 +27,14 @@ async def test_a_search_finds_the_files_the_member_may_open(
             200, json={"items": [_file(4, "Flour certificate"), {"id": "x"}], "has_next": False}
         )
 
-    initiative_stand_in.routes[("GET", "/files/")] = files
+    initiative_stand_in.routes[("GET", "/files")] = files
     initiative_stand_in.consents.add((community_ref, "member-ref"))
     await sign_in(client)
 
     found = await client.get("/api/v1/files", params={"search": " flour "})
     recent = await client.get("/api/v1/files")
 
-    assert found.json() == [
+    assert found.json()["items"] == [
         {"id": 4, "name": "Flour certificate", "file_type": "upload", "initiative_name": "Kitchen"}
     ]
     assert asked == [
@@ -47,7 +47,7 @@ async def test_a_search_finds_the_files_the_member_may_open(
 async def test_the_member_is_asked_to_consent_first(
     client, sign_in, initiative_stand_in: InitiativeStandIn, community_ref: str
 ):
-    initiative_stand_in.routes[("GET", "/files/")] = lambda _r: httpx2.Response(
+    initiative_stand_in.routes[("GET", "/files")] = lambda _r: httpx2.Response(
         200, json={"items": [], "has_next": False}
     )
     await sign_in(client)
@@ -58,22 +58,22 @@ async def test_the_member_is_asked_to_consent_first(
     granted = await client.post("/api/v1/files/consent")
     found = await client.get("/api/v1/files")
 
-    assert (refused.status_code, refused.json()) == (403, {"detail": "FILES_CONSENT_REQUIRED"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "FILES_CONSENT_REQUIRED")
     assert [asked.json(), granted.json()] == [{"status": "pending"}, {"status": "granted"}]
     assert [body["member"] for _, body in initiative_stand_in.consent_requests] == [
         "member-ref",
         "member-ref",
     ]
-    assert (found.status_code, found.json()) == (200, [])
+    assert (found.status_code, found.json()) == (200, {"items": []})
 
 
 async def test_a_search_waits_for_initiative(
     client, sign_in, initiative_stand_in: InitiativeStandIn, community_ref: str
 ):
-    initiative_stand_in.routes[("GET", "/files/")] = lambda _r: httpx2.Response(502)
+    initiative_stand_in.routes[("GET", "/files")] = lambda _r: httpx2.Response(502)
     initiative_stand_in.consents.add((community_ref, "member-ref"))
     await sign_in(client)
 
     refused = await client.get("/api/v1/files")
 
-    assert (refused.status_code, refused.json()) == (503, {"detail": "INITIATIVE_UNAVAILABLE"})
+    assert (refused.status_code, refused.json()["code"]) == (503, "INITIATIVE_UNAVAILABLE")

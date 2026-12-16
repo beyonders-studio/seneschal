@@ -73,7 +73,7 @@ function KindProperties({ kind }: { kind: RecordKind }) {
   const { t } = useTranslation(["fields", "properties"]);
   const changes = useChangesSettings();
   const queryClient = useQueryClient();
-  const properties = useListProperties({ kind }).data;
+  const properties = useListProperties({ kind }).data?.items;
   const [renaming, setRenaming] = useState<HoardPropertyRead | null>(null);
   const [choosing, setChoosing] = useState<HoardPropertyRead | null>(null);
   const [removing, setRemoving] = useState<HoardPropertyRead | null>(null);

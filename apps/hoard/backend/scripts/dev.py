@@ -210,15 +210,18 @@ async def fill(client: AsyncClient) -> dict[str, int]:
     answer how much of each thing it made."""
     # The setup in the words its picker sends, from the English locale.
     offered = await _call(client, "GET", "/setups")
-    [setup] = [each for each in offered["setups"] if each["key"] == SETUP]
+    [setup] = [each for each in offered["items"] if each["key"] == SETUP]
     locale = json.loads(SETUP_WORDS.read_text())["setups"][SETUP]
     words = {key: _word(locale, key) for key in setup["words"]}
     await _call(client, "POST", f"/setups/{SETUP}/add", {"words": words})
 
-    units = {unit["standard"]: unit["id"] for unit in await _call(client, "GET", "/settings/units")}
+    units = {
+        unit["standard"]: unit["id"]
+        for unit in (await _call(client, "GET", "/settings/units"))["items"]
+    }
     categories = {
         category["name"]: category["id"]
-        for category in await _call(client, "GET", "/settings/categories")
+        for category in (await _call(client, "GET", "/settings/categories"))["items"]
     }
 
     def category(key: str) -> int:

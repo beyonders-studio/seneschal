@@ -52,7 +52,7 @@ async def test_a_handoff_is_exchanged_once(client, initiative_stand_in, communit
     replayed = await client.post(EXCHANGE, json={"handoff_token": token})
 
     assert replayed.status_code == 409
-    assert replayed.json() == {"detail": "HANDOFF_ALREADY_REDEEMED"}
+    assert replayed.json()["code"] == "HANDOFF_ALREADY_REDEEMED"
 
 
 async def test_a_token_initiative_did_not_sign_is_refused(
@@ -66,7 +66,7 @@ async def test_a_token_initiative_did_not_sign_is_refused(
         EXCHANGE, json={"handoff_token": other.handoff(community_ref=community_ref)}
     )
 
-    assert (refused.status_code, refused.json()) == (401, {"detail": "INVALID_HANDOFF_TOKEN"})
+    assert (refused.status_code, refused.json()["code"]) == (401, "INVALID_HANDOFF_TOKEN")
     assert "set-cookie" not in refused.headers
 
 
@@ -79,7 +79,7 @@ async def test_a_community_page_opens_for_admins_alone(client, initiative_stand_
     member = await client.post(EXCHANGE, json={"handoff_token": settings(admin=False)})
     admin = await client.post(EXCHANGE, json={"handoff_token": settings(admin=True)})
 
-    assert (member.status_code, member.json()) == (403, {"detail": "COMMUNITY_PAGE_ADMIN_ONLY"})
+    assert (member.status_code, member.json()["code"]) == (403, "COMMUNITY_PAGE_ADMIN_ONLY")
     assert admin.status_code == 200
     assert (admin.json()["initiative_id"], admin.json()["admin"]) == (None, True)
 
@@ -89,7 +89,7 @@ async def test_a_suspended_community_gets_no_session(client, initiative_stand_in
 
     refused = await client.post(EXCHANGE, json={"handoff_token": token})
 
-    assert (refused.status_code, refused.json()) == (403, {"detail": "COMMUNITY_UNAVAILABLE"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "COMMUNITY_UNAVAILABLE")
 
 
 async def test_the_handoff_catches_the_registry_up_with_where_the_community_stands(
@@ -105,7 +105,7 @@ async def test_the_handoff_catches_the_registry_up_with_where_the_community_stan
 async def test_a_page_without_a_session_is_not_signed_in(client):
     refused = await client.get(ME)
 
-    assert (refused.status_code, refused.json()) == (401, {"detail": "NOT_AUTHENTICATED"})
+    assert (refused.status_code, refused.json()["code"]) == (401, "NOT_AUTHENTICATED")
 
 
 async def test_a_session_the_app_did_not_sign_is_refused(

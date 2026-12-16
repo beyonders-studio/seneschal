@@ -19,7 +19,7 @@ export function ReasonsSection() {
     <SettingsSection id="reasons" title={t("settings.reasons.title")} tables>
       <NamedList
         words="reasons"
-        items={useListSettingsReasons().data}
+        items={useListSettingsReasons().data?.items}
         queryKey={getListSettingsReasonsQueryKey()}
         nameOf={useReasonName()}
         add={(name) => createSettingsReason({ name })}

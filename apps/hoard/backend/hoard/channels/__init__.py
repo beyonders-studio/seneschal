@@ -691,7 +691,7 @@ def lent_by(plugin: Plugin, community_ref: str, connection_ref: str) -> Lent:
         try:
             token = await plugin.api.connection_token(community_ref, connection_ref)
         except InitiativeRefused as refused:
-            raise ConnectRefused(ConnectError.STORE_NOT_LENT, str(refused.detail)) from None
+            raise ConnectRefused(ConnectError.STORE_NOT_LENT, str(refused.code)) from None
         except InitiativeUnavailable as unavailable:
             raise ConnectRefused(ConnectError.STORE_UNREACHABLE, str(unavailable)) from None
         lifetime = LENT_SECONDS if token.expires_at is None else token.expires_at - time.time()

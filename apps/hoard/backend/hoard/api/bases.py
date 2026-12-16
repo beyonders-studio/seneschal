@@ -104,28 +104,41 @@ class BaseDetail(BaseRead, items.ItemHoldings, items.ItemStamps):
     """A base, with its stock, bin and lots at each location."""
 
 
-class BaseWrite(BaseModel):
+class BaseFields(BaseModel):
+    """What a base may hold or leave empty."""
+
+    sku: items.OptionalText = None
+    #: Its GTIN: 8, 12, 13 or 14 digits, kept as 14.
+    gtin: items.OptionalText = None
+    low_stock_limit: items.Amount | None = None
+    #: Null takes its category's.
+    warn_days: WarnDays | None = None
+    #: Null for no limit beyond a lot's expiry.
+    open_days: items.OpenDays | None = None
+    category_id: int | None = None
+    #: Its type: as it is made, its category's default type unless sent, and
+    #: its kind's default without one.
+    type_id: int | None = None
+    cure_days: items.CureDays | None = None
+    #: Null for never.
+    auto_manufacture: AutoManufacture | None = None
+    notes: items.Notes | None = None
+
+
+class BaseWrite(BaseFields):
     """A base as it is added, or as an edit leaves it."""
 
     name: items.Text
     status: ItemStatus = ItemStatus.ACTIVE
-    sku: items.OptionalText = None
-    #: Its GTIN: 8, 12, 13 or 14 digits, kept as 14. Left as it is unless sent.
-    gtin: items.OptionalText = None
     tracking_unit_id: int
-    low_stock_limit: items.Amount | None = None
-    #: Left as it is unless sent; null takes its category's.
-    warn_days: WarnDays | None = None
-    #: Left as it is unless sent; null for no limit beyond a lot's expiry.
-    open_days: items.OpenDays | None = None
-    category_id: int | None = None
-    #: Its type: as it is made, its category's default type unless sent, and
-    #: its kind's default without one; left as it is unless sent.
-    type_id: int | None = None
-    cure_days: items.CureDays | None = None
-    #: Left as it is unless sent; null for never.
-    auto_manufacture: AutoManufacture | None = None
-    notes: items.Notes | None = None
+
+
+class BaseUpdate(BaseFields):
+    """A change to a base: only what is sent."""
+
+    name: items.Text | None = None
+    status: ItemStatus | None = None
+    tracking_unit_id: int | None = None
 
 
 class BaseCreate(BaseWrite):
@@ -170,13 +183,11 @@ async def write_base(db: AsyncSession, base: Base, body: BaseWrite) -> None:
     await require_references(db, kind=CategoryKind.BASE, units=(body.tracking_unit_id,))
     if base.id is not None:
         await items.require_tracking_unit(db, base.id, base.tracking_unit_id, body.tracking_unit_id)
-    unsent = {"auto_manufacture", "warn_days", "open_days"} - body.model_fields_set
-    made = base.auto_manufacture if "auto_manufacture" in unsent else body.auto_manufacture
-    if body.cure_days and made not in (None, AutoManufacture.OFF):
+    if body.cure_days and body.auto_manufacture not in (None, AutoManufacture.OFF):
         raise refuse(status.HTTP_409_CONFLICT, BaseError.AUTO_MANUFACTURE_CURES)
     gtin = await items.gtin_written(db, body, base)
     base.sqlmodel_update(
-        body.model_dump(exclude={"start", "type_id", "gtin"} | unsent)
+        body.model_dump(exclude={"start", "type_id", "gtin"})
         | gtin
         | {
             "type_id": await type_of(
@@ -265,12 +276,12 @@ async def add_base(db: WriteSession, body: BaseCreate, sees_costs: bool) -> Base
     return base
 
 
-@router.put("/{base_id}", responses=_CHANGE)
+@router.patch("/{base_id}", responses=_CHANGE)
 async def update_base(
-    base_id: int, body: BaseWrite, db: WriteSessionDep, sees_costs: SeesCostsDep
+    base_id: int, body: BaseUpdate, db: WriteSessionDep, sees_costs: SeesCostsDep
 ) -> BaseDetail:
     base = await found(db, Base, base_id)
-    await write_base(db, base, body)
+    await write_base(db, base, items.edited(BaseWrite, base, body))
     db.add(base)
     await db.commit()
     return await _detail(db, base_id, sees_costs)

@@ -21,7 +21,11 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
+  ItemListSettingsCategoryRead,
+  ItemListSettingsLocationRead,
+  ItemListSettingsReasonRead,
+  ItemListSettingsTypeRead,
+  ItemListSettingsUnitRead,
   ListSettingsCategoriesParams,
   ListSettingsTypesParams,
   ReadUnitConversionParams,
@@ -195,7 +199,7 @@ export const updateSettings = (
   return apiMutator<SettingsRead>(
     {
       url: `/api/v1/settings`,
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       data: settingsUpdate,
       signal,
@@ -279,7 +283,7 @@ export const listSettingsUnits = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<SettingsUnitRead[]>(
+  return apiMutator<ItemListSettingsUnitRead>(
     { url: `/api/v1/settings/units`, method: "GET", signal },
     options
   );
@@ -509,7 +513,7 @@ export const getReadUnitConversionQueryKey = (params?: ReadUnitConversionParams)
 
 export const getReadUnitConversionQueryOptions = <
   TData = Awaited<ReturnType<typeof readUnitConversion>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ReadUnitConversionParams,
   options?: {
@@ -534,7 +538,7 @@ export const getReadUnitConversionQueryOptions = <
 export type ReadUnitConversionQueryResult = NonNullable<
   Awaited<ReturnType<typeof readUnitConversion>>
 >;
-export type ReadUnitConversionQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadUnitConversionQueryError = ErrorType<void>;
 
 /**
  * How many ``to_unit_id`` units one ``from_unit_id`` unit is, when they
@@ -545,7 +549,7 @@ export type ReadUnitConversionQueryError = ErrorType<void | HTTPValidationError>
  */
 export function useReadUnitConversion<
   TData = Awaited<ReturnType<typeof readUnitConversion>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ReadUnitConversionParams,
   options: {
@@ -571,7 +575,7 @@ export function useReadUnitConversion<
  */
 export function useReadUnitConversion<
   TData = Awaited<ReturnType<typeof readUnitConversion>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ReadUnitConversionParams,
   options?: {
@@ -599,7 +603,7 @@ export function useReadUnitConversion<
  */
 export function useReadUnitConversion<
   TData = Awaited<ReturnType<typeof readUnitConversion>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ReadUnitConversionParams,
   options?: {
@@ -617,7 +621,7 @@ export function useReadUnitConversion<
  */
 export function useReadUnitConversion<
   TData = Awaited<ReturnType<typeof readUnitConversion>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ReadUnitConversionParams,
   options?: {
@@ -814,7 +818,7 @@ export const listSettingsTypes = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<SettingsTypeRead[]>(
+  return apiMutator<ItemListSettingsTypeRead>(
     { url: `/api/v1/settings/types`, method: "GET", params, signal },
     options
   );
@@ -826,7 +830,7 @@ export const getListSettingsTypesQueryKey = (params?: ListSettingsTypesParams) =
 
 export const getListSettingsTypesQueryOptions = <
   TData = Awaited<ReturnType<typeof listSettingsTypes>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListSettingsTypesParams,
   options?: {
@@ -851,7 +855,7 @@ export const getListSettingsTypesQueryOptions = <
 export type ListSettingsTypesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listSettingsTypes>>
 >;
-export type ListSettingsTypesQueryError = ErrorType<void | HTTPValidationError>;
+export type ListSettingsTypesQueryError = ErrorType<void>;
 
 /**
  * The types of one kind of record, or of every kind: each kind's default
@@ -861,7 +865,7 @@ export type ListSettingsTypesQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useListSettingsTypes<
   TData = Awaited<ReturnType<typeof listSettingsTypes>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: undefined | ListSettingsTypesParams,
   options: {
@@ -886,7 +890,7 @@ export function useListSettingsTypes<
  */
 export function useListSettingsTypes<
   TData = Awaited<ReturnType<typeof listSettingsTypes>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListSettingsTypesParams,
   options?: {
@@ -911,7 +915,7 @@ export function useListSettingsTypes<
  */
 export function useListSettingsTypes<
   TData = Awaited<ReturnType<typeof listSettingsTypes>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListSettingsTypesParams,
   options?: {
@@ -928,7 +932,7 @@ export function useListSettingsTypes<
  */
 export function useListSettingsTypes<
   TData = Awaited<ReturnType<typeof listSettingsTypes>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListSettingsTypesParams,
   options?: {
@@ -1216,7 +1220,7 @@ export const listSettingsCategories = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<SettingsCategoryRead[]>(
+  return apiMutator<ItemListSettingsCategoryRead>(
     { url: `/api/v1/settings/categories`, method: "GET", params, signal },
     options
   );
@@ -1228,7 +1232,7 @@ export const getListSettingsCategoriesQueryKey = (params?: ListSettingsCategorie
 
 export const getListSettingsCategoriesQueryOptions = <
   TData = Awaited<ReturnType<typeof listSettingsCategories>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListSettingsCategoriesParams,
   options?: {
@@ -1255,7 +1259,7 @@ export const getListSettingsCategoriesQueryOptions = <
 export type ListSettingsCategoriesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listSettingsCategories>>
 >;
-export type ListSettingsCategoriesQueryError = ErrorType<void | HTTPValidationError>;
+export type ListSettingsCategoriesQueryError = ErrorType<void>;
 
 /**
  * The categories of one kind of record, or of every kind, by name.
@@ -1263,7 +1267,7 @@ export type ListSettingsCategoriesQueryError = ErrorType<void | HTTPValidationEr
  */
 export function useListSettingsCategories<
   TData = Awaited<ReturnType<typeof listSettingsCategories>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: undefined | ListSettingsCategoriesParams,
   options: {
@@ -1288,7 +1292,7 @@ export function useListSettingsCategories<
  */
 export function useListSettingsCategories<
   TData = Awaited<ReturnType<typeof listSettingsCategories>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListSettingsCategoriesParams,
   options?: {
@@ -1313,7 +1317,7 @@ export function useListSettingsCategories<
  */
 export function useListSettingsCategories<
   TData = Awaited<ReturnType<typeof listSettingsCategories>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListSettingsCategoriesParams,
   options?: {
@@ -1330,7 +1334,7 @@ export function useListSettingsCategories<
  */
 export function useListSettingsCategories<
   TData = Awaited<ReturnType<typeof listSettingsCategories>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListSettingsCategoriesParams,
   options?: {
@@ -1611,7 +1615,7 @@ export const listSettingsLocations = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<SettingsLocationRead[]>(
+  return apiMutator<ItemListSettingsLocationRead>(
     { url: `/api/v1/settings/locations`, method: "GET", signal },
     options
   );
@@ -2001,7 +2005,7 @@ export const listSettingsReasons = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<SettingsReasonRead[]>(
+  return apiMutator<ItemListSettingsReasonRead>(
     { url: `/api/v1/settings/reasons`, method: "GET", signal },
     options
   );

@@ -69,7 +69,7 @@ export function UnitPicker({
   const queryClient = useQueryClient();
   const admin = useChangesSettings();
   const foundBy = useFoundBy();
-  const units = useListSettingsUnits().data ?? [];
+  const units = useListSettingsUnits().data?.items ?? [];
   const [search, setSearch] = useState("");
   const kin = units.find((unit) => unit.id === like);
   const offered = units.filter(

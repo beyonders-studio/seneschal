@@ -37,6 +37,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from hoard import channels, listings, push, store_fields, store_sync
 from hoard.api import items
+from hoard.api.adjustments import changes
 from hoard.api.deps import AdminDep, HoardError, SeesCostsDep
 from hoard.api.listings import ListingRead, reads
 from hoard.api.settings import found
@@ -71,6 +72,7 @@ from hoard.records import (
 )
 from hoard.store_fields import FieldChoice, StoreFieldRefused
 from seneschal_core.api import (
+    ItemList,
     OrganizationSessionDep,
     Plugin,
     PluginDep,
@@ -368,12 +370,12 @@ class StoreVariantWrite(BaseModel):
 
 
 class StoreProductWrite(BaseModel):
-    """A store product as an edit leaves it. Variants it does not name stay
-    as they are; its images are the ones it lists, in order."""
+    """A change to a store product: only what is sent. Variants it does not
+    name stay as they are; the images it lists, in order, are all it has."""
 
     #: When the store last changed it, as read when the edit started.
     updated_at: datetime | None
-    title: items.Text
+    title: items.Text | None = None
     description: str | None = Field(default=None, max_length=100_000)
     status: str | None = Field(default=None, max_length=50)
     variants: list[StoreVariantWrite] = []
@@ -477,10 +479,10 @@ async def _queue_store(db: WriteSession, store: Store) -> None:
 
 
 @router.get("", responses=_READ)
-async def list_stores(db: OrganizationSessionDep) -> list[StoreRead]:
+async def list_stores(db: OrganizationSessionDep) -> ItemList[StoreRead]:
     """The community's stores, one per channel, connected or once connected."""
     found_stores = await db.exec(select(Store).order_by(col(Store.channel)))
-    return [await _store_read(db, store) for store in found_stores.all()]
+    return ItemList(items=[await _store_read(db, store) for store in found_stores.all()])
 
 
 @router.post("/{store_id}/refresh", responses=_ADMIN)
@@ -508,7 +510,7 @@ async def refresh_store(
 @router.get("/{store_id}/store-locations", responses={**_LIVE, 403: {"description": "ADMIN_ONLY"}})
 async def read_store_locations(
     store_id: int, db: OrganizationSessionDep, plugin: PluginDep, session: AdminDep
-) -> list[StoreLocationFound]:
+) -> ItemList[StoreLocationFound]:
     """The store's locations, read from the store now, for choosing where
     each one's stock goes before a sync."""
     store = await found(db, Store, store_id)
@@ -517,10 +519,12 @@ async def read_store_locations(
         locations = await connector.locations()
     except ConnectRefused as refused:
         raise store_refused(refused) from None
-    return [
-        StoreLocationFound(external_id=external_id, name=name)
-        for external_id, name in locations.items()
-    ]
+    return ItemList(
+        items=[
+            StoreLocationFound(external_id=external_id, name=name)
+            for external_id, name in locations.items()
+        ]
+    )
 
 
 @router.post(
@@ -779,26 +783,24 @@ async def read_store_product(
 
 
 def _edited(product: StoreProduct, body: StoreProductWrite, sees_costs: bool) -> StoreProduct:
-    edits = {variant.id: variant for variant in body.variants}
-
-    def edited(variant: StoreVariant) -> StoreVariant:
-        edit = edits.get(variant.id or "")
-        if edit is None:
-            return variant
-        return replace(variant, sku=edit.sku, price=edit.price if sees_costs else variant.price)
-
+    sent = changes(body, nullable={"updated_at", "description", "status"})
+    del sent["updated_at"]
+    edits = {edit.pop("id"): edit for edit in sent.pop("variants", [])}
+    if not sees_costs:
+        for edit in edits.values():
+            edit.pop("price", None)
+    if "images" in sent:
+        sent["images"] = [StoreImage(**image) for image in sent["images"]]
     return replace(
         product,
-        title=body.title,
-        description=body.description,
-        status=body.status if body.status is not None else product.status,
-        variants=[edited(variant) for variant in product.variants],
-        images=[StoreImage(url=image.url, alt=image.alt, id=image.id) for image in body.images],
-        published_on=list(body.published_on),
+        **sent | {"status": body.status or product.status},
+        variants=[
+            replace(variant, **edits.get(variant.id or "", {})) for variant in product.variants
+        ],
     )
 
 
-@router.put("/{store_id}/products/{product_id}", responses=_CHANGE_LIVE)
+@router.patch("/{store_id}/products/{product_id}", responses=_CHANGE_LIVE)
 async def save_store_product(
     store_id: int,
     product_id: str,
@@ -903,7 +905,7 @@ async def _found_fields(connector: Connector) -> list[StoreField]:
 @router.get("/{store_id}/fields", responses={**_LIVE, 403: {"description": "ADMIN_ONLY"}})
 async def list_store_fields(
     store_id: int, db: OrganizationSessionDep, plugin: PluginDep, session: AdminDep
-) -> list[StoreFieldRead]:
+) -> ItemList[StoreFieldRead]:
     """The fields the store defines for its products and variants, read from
     the store now, each with what Hoard suggests it fill and what it fills."""
     store = await found(db, Store, store_id)
@@ -947,7 +949,7 @@ async def list_store_fields(
                 else _target(mapping.target, mapping.property_id, dict(mapping.pairs)),
             )
         )
-    return read
+    return ItemList(items=read)
 
 
 @router.put("/{store_id}/fields", responses={**_ADMIN, 422: {"description": "STORE_FIELD_*"}})
@@ -993,23 +995,25 @@ async def unmap_store_field(
 @router.get("/{store_id}/fields/differing", responses=_READ)
 async def list_store_field_differences(
     store_id: int, db: OrganizationSessionDep
-) -> list[StoreFieldDifferenceRead]:
+) -> ItemList[StoreFieldDifferenceRead]:
     """The products whose allergens or ingredient list, as Hoard works them
     out, differ from what the store holds."""
     store = await found(db, Store, store_id)
-    return [
-        StoreFieldDifferenceRead(
-            mapping_id=difference.mapping.id,
-            field=difference.mapping.name,
-            target=difference.mapping.target,
-            owner_id=difference.owner_id,
-            product_id=None if difference.product is None else difference.product.id,
-            product_name=None if difference.product is None else difference.product.name,
-            hoard=difference.hoard,
-            store=difference.store,
-        )
-        for difference in await store_fields.differing(db, store)
-    ]
+    return ItemList(
+        items=[
+            StoreFieldDifferenceRead(
+                mapping_id=difference.mapping.id,
+                field=difference.mapping.name,
+                target=difference.mapping.target,
+                owner_id=difference.owner_id,
+                product_id=None if difference.product is None else difference.product.id,
+                product_name=None if difference.product is None else difference.product.name,
+                hoard=difference.hoard,
+                store=difference.store,
+            )
+            for difference in await store_fields.differing(db, store)
+        ]
+    )
 
 
 @router.post(

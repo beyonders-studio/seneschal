@@ -20,7 +20,7 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { ContactCreate, ContactRead, HTTPValidationError } from "../hoard.schemas";
+import type { ContactCreate, ContactRead, ItemListContactRead } from "../hoard.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType, BodyType } from "../../mutator";
@@ -50,7 +50,10 @@ export const listContacts = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<ContactRead[]>({ url: `/api/v1/contacts`, method: "GET", signal }, options);
+  return apiMutator<ItemListContactRead>(
+    { url: `/api/v1/contacts`, method: "GET", signal },
+    options
+  );
 };
 
 export const getListContactsQueryKey = () => {
@@ -186,7 +189,7 @@ export const createContact = (
 export const getCreateContactMutationKey = () => ["createContact"] as const;
 
 export const getCreateContactMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -223,17 +226,14 @@ export const getCreateContactMutationOptions = <
 
 export type CreateContactMutationResult = NonNullable<Awaited<ReturnType<typeof createContact>>>;
 export type CreateContactMutationBody = BodyType<ContactCreate>;
-export type CreateContactMutationError = ErrorType<void | HTTPValidationError>;
+export type CreateContactMutationError = ErrorType<void>;
 export type CreateContactMutationVariables = { data: BodyType<ContactCreate> };
 
 /**
  * Add one of the community's contacts, a supplier by default.
  * @summary Create Contact
  */
-export const useCreateContact = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useCreateContact = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createContact>>,

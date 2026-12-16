@@ -12,7 +12,7 @@ import type {
   UseMutationResult,
 } from "@tanstack/react-query";
 
-import type { HTTPValidationError, ScanAsk, ScanRead } from "../hoard.schemas";
+import type { ScanAsk, ScanRead } from "../hoard.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType, BodyType } from "../../mutator";
@@ -42,10 +42,7 @@ export const scanCode = (
 
 export const getScanCodeMutationKey = () => ["scanCode"] as const;
 
-export const getScanCodeMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(options?: {
+export const getScanCodeMutationOptions = <TError = ErrorType<void>, TContext = unknown>(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof scanCode>>,
     TError,
@@ -80,14 +77,14 @@ export const getScanCodeMutationOptions = <
 
 export type ScanCodeMutationResult = NonNullable<Awaited<ReturnType<typeof scanCode>>>;
 export type ScanCodeMutationBody = BodyType<ScanAsk>;
-export type ScanCodeMutationError = ErrorType<HTTPValidationError>;
+export type ScanCodeMutationError = ErrorType<void>;
 export type ScanCodeMutationVariables = { data: BodyType<ScanAsk> };
 
 /**
  * What a scan says, and the items and lots of Hoard's it names.
  * @summary Scan Code
  */
-export const useScanCode = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useScanCode = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof scanCode>>,

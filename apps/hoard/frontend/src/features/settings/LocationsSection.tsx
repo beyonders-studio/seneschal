@@ -32,7 +32,7 @@ export function LocationsSection() {
     >
       <NamedList
         words="locations"
-        items={useListSettingsLocations().data}
+        items={useListSettingsLocations().data?.items}
         queryKey={getListSettingsLocationsQueryKey()}
         nameOf={nameOf}
         add={(name) => createSettingsLocation({ name })}

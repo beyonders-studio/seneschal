@@ -153,11 +153,11 @@ async def test_only_admins_import(client, sign_in, organization_id):
         await client.post("/api/v1/imports/widgets/check", **_upload(widgets="bolt")),
         await client.post("/api/v1/imports/widgets", **_upload(widgets="bolt")),
     ):
-        assert (answer.status_code, answer.json()["detail"]) == (403, "IMPORT_ADMIN_ONLY")
+        assert (answer.status_code, answer.json()["code"]) == (403, "IMPORT_ADMIN_ONLY")
 
     await sign_in()
     listed = await client.get("/api/v1/imports")
-    assert listed.json() == [
+    assert listed.json()["items"] == [
         {
             "id": "widgets",
             "files": [
@@ -187,7 +187,7 @@ async def test_a_check_answers_counts_and_problems_and_keeps_nothing(
     }
     assert await _widgets(plugin, organization_id) == set()
     refused = await client.post("/api/v1/imports/widgets", **_upload(widgets="bolt\n\nnut"))
-    assert (refused.status_code, refused.json()["detail"]) == (409, "IMPORT_PROBLEMS")
+    assert (refused.status_code, refused.json()["code"]) == (409, "IMPORT_PROBLEMS")
     async with plugin.database.organization_session(organization_id) as db:
         assert (await db.execute(text("SELECT count(*) FROM jobs"))).scalar_one() == 0
 
@@ -210,7 +210,7 @@ async def test_an_upload_the_importer_cannot_read_is_refused(
     ):
         monkeypatch.setattr(imports, "MAX_FILE_BYTES", 20)
         answer = await client.post(f"/api/v1{path}", **upload)
-        assert (answer.status_code, answer.json()["detail"]) == refusal, path
+        assert (answer.status_code, answer.json()["code"]) == refusal, path
 
 
 async def test_an_import_is_a_job_that_resumes_after_its_last_step_and_lists_refused_rows(

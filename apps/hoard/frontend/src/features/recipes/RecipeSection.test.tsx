@@ -63,7 +63,7 @@ const LARGE: RecipeRead = {
 const opened = (product: ReturnType<typeof productDetail>, ...items: RecipeRead[]) => ({
   ...SETTINGS,
   "GET /api/v1/products/7": { status: 200, data: product },
-  "GET /api/v1/products/7/images": { status: 200, data: [] },
+  "GET /api/v1/products/7/images": { status: 200, data: { items: [] } },
   "GET /api/v1/recipes": { status: 200, data: { items, total: items.length } },
 });
 

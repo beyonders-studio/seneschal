@@ -18,9 +18,8 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
+  ItemListMemberName,
   ListMemberNamesParams,
-  MemberName,
   SearchMemberNamesParams,
 } from "../hoard.schemas";
 
@@ -53,7 +52,7 @@ export const listMemberNames = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<MemberName[]>(
+  return apiMutator<ItemListMemberName>(
     { url: `/api/v1/members`, method: "GET", params, signal },
     options
   );
@@ -65,7 +64,7 @@ export const getListMemberNamesQueryKey = (params?: ListMemberNamesParams) => {
 
 export const getListMemberNamesQueryOptions = <
   TData = Awaited<ReturnType<typeof listMemberNames>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ListMemberNamesParams,
   options?: {
@@ -88,7 +87,7 @@ export const getListMemberNamesQueryOptions = <
 };
 
 export type ListMemberNamesQueryResult = NonNullable<Awaited<ReturnType<typeof listMemberNames>>>;
-export type ListMemberNamesQueryError = ErrorType<void | HTTPValidationError>;
+export type ListMemberNamesQueryError = ErrorType<void>;
 
 /**
  * The names of the members ``member_ref`` names, in the order asked.
@@ -96,7 +95,7 @@ export type ListMemberNamesQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useListMemberNames<
   TData = Awaited<ReturnType<typeof listMemberNames>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ListMemberNamesParams,
   options: {
@@ -119,7 +118,7 @@ export function useListMemberNames<
  */
 export function useListMemberNames<
   TData = Awaited<ReturnType<typeof listMemberNames>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ListMemberNamesParams,
   options?: {
@@ -142,7 +141,7 @@ export function useListMemberNames<
  */
 export function useListMemberNames<
   TData = Awaited<ReturnType<typeof listMemberNames>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ListMemberNamesParams,
   options?: {
@@ -157,7 +156,7 @@ export function useListMemberNames<
  */
 export function useListMemberNames<
   TData = Awaited<ReturnType<typeof listMemberNames>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ListMemberNamesParams,
   options?: {
@@ -186,7 +185,7 @@ export const searchMemberNames = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<MemberName[]>(
+  return apiMutator<ItemListMemberName>(
     { url: `/api/v1/members/search`, method: "GET", params, signal },
     options
   );
@@ -198,7 +197,7 @@ export const getSearchMemberNamesQueryKey = (params?: SearchMemberNamesParams) =
 
 export const getSearchMemberNamesQueryOptions = <
   TData = Awaited<ReturnType<typeof searchMemberNames>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: SearchMemberNamesParams,
   options?: {
@@ -223,7 +222,7 @@ export const getSearchMemberNamesQueryOptions = <
 export type SearchMemberNamesQueryResult = NonNullable<
   Awaited<ReturnType<typeof searchMemberNames>>
 >;
-export type SearchMemberNamesQueryError = ErrorType<void | HTTPValidationError>;
+export type SearchMemberNamesQueryError = ErrorType<void>;
 
 /**
  * The members whose handle matches ``search``, closest first, or the
@@ -233,7 +232,7 @@ export type SearchMemberNamesQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useSearchMemberNames<
   TData = Awaited<ReturnType<typeof searchMemberNames>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: undefined | SearchMemberNamesParams,
   options: {
@@ -258,7 +257,7 @@ export function useSearchMemberNames<
  */
 export function useSearchMemberNames<
   TData = Awaited<ReturnType<typeof searchMemberNames>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: SearchMemberNamesParams,
   options?: {
@@ -283,7 +282,7 @@ export function useSearchMemberNames<
  */
 export function useSearchMemberNames<
   TData = Awaited<ReturnType<typeof searchMemberNames>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: SearchMemberNamesParams,
   options?: {
@@ -300,7 +299,7 @@ export function useSearchMemberNames<
  */
 export function useSearchMemberNames<
   TData = Awaited<ReturnType<typeof searchMemberNames>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: SearchMemberNamesParams,
   options?: {

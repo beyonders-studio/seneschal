@@ -61,7 +61,7 @@ async def test_records_export_as_csv_and_json(
     assert "unit_cost" not in line
     for kind in CATALOGUE:
         refused = await client.post(f"/api/v1/export/{kind}", params={"format": "json"})
-        assert (refused.status_code, refused.json()["detail"]) == (422, "CSV_ONLY"), kind
+        assert (refused.status_code, refused.json()["code"]) == (422, "CSV_ONLY"), kind
 
 
 async def test_an_export_downloads_only_for_the_member_who_asked(
@@ -74,4 +74,4 @@ async def test_an_export_downloads_only_for_the_member_who_asked(
 
     await sign_in(client, member_ref="another-member")
     refused = await client.get(f"/api/v1/jobs/{job_id}/result")
-    assert (refused.status_code, refused.json()["detail"]) == (403, "JOB_STARTER_ONLY")
+    assert (refused.status_code, refused.json()["code"]) == (403, "JOB_STARTER_ONLY")

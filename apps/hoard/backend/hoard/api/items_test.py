@@ -52,10 +52,10 @@ async def test_a_material_or_a_base_keeps_one_picture(
     refused = await client.put(
         picture, content=b"<svg/>", headers={"content-type": "image/svg+xml"}
     )
-    assert (refused.status_code, refused.json()) == (415, {"detail": "IMAGE_TYPE"})
+    assert (refused.status_code, refused.json()["code"]) == (415, "IMAGE_TYPE")
     large = PNG + b"\x00" * MAX_IMAGE_BYTES
     refused = await client.put(picture, content=large, headers={"content-type": "image/png"})
-    assert (refused.status_code, refused.json()) == (413, {"detail": "IMAGE_TOO_LARGE"})
+    assert (refused.status_code, refused.json()["code"]) == (413, "IMAGE_TOO_LARGE")
     variation = await client.put(
         f"/api/v1/items/{latte.id}/picture", content=PNG, headers={"content-type": "image/png"}
     )

@@ -76,10 +76,10 @@ async def test_a_listing_is_linked_by_hand(client, sign_in, db: WriteSession, st
     assert (linked.json()["item_id"], linked.json()["matched_by"]) == (chai.id, "hand")
 
     refused = await client.put(f"/api/v1/listings/{listing.id}", json={"item_id": syrup.id})
-    assert (refused.status_code, refused.json()) == (422, {"detail": "ITEM_NOT_SOLD"})
+    assert (refused.status_code, refused.json()["code"]) == (422, "ITEM_NOT_SOLD")
 
     unlinked = await client.put(f"/api/v1/listings/{listing.id}", json={"item_id": None})
     assert (unlinked.json()["item_id"], unlinked.json()["matched_by"]) == (None, None)
 
     missing = await client.put("/api/v1/listings/999999", json={"item_id": None})
-    assert (missing.status_code, missing.json()) == (404, {"detail": "NOT_FOUND"})
+    assert (missing.status_code, missing.json()["code"]) == (404, "NOT_FOUND")

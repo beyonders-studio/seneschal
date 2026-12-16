@@ -155,7 +155,7 @@ export const typeField = <R extends { type_id: number }>(): FieldDef<R> =>
 function useShapeOf<R extends HoardRecord, I extends R>(
   of: HoardKind<R, I>
 ): (typeId: number | undefined) => DetailLayoutSpec {
-  const types = useListSettingsTypes().data;
+  const types = useListSettingsTypes().data?.items;
   const { shapes, spec } = of;
   return useMemo(() => {
     const shapeOf = new Map(types?.map((type) => [type.id, type.shape]));
@@ -253,7 +253,7 @@ export function usePropertyEnv(kind: RecordKind): PropertyEnv<HoardPropertyRead>
   const { t } = useTranslation(["fields", "connection"]);
   const admin = useIsAdmin();
   const queryClient = useQueryClient();
-  const definitions = useListProperties({ kind });
+  const definitions = useListProperties({ kind }, { query: { select: (read) => read.items } });
   const files = useInitiativeFiles();
   return useMemo(() => {
     const refresh = () =>
@@ -285,12 +285,12 @@ export function usePropertyEnv(kind: RecordKind): PropertyEnv<HoardPropertyRead>
       // Hoard knows members by the references its records keep, and finds
       // them among the community's by their handle.
       searchMembers: async (_scope, query): Promise<Member<MemberId>[]> => {
-        const named =
+        const { items: named } =
           "search" in query
             ? await searchMemberNames({ search: query.search })
             : query.ids.length
               ? await listMemberNames({ member_ref: query.ids.map(String) })
-              : [];
+              : { items: [] };
         return named.map(({ member_ref, name }) => {
           const shown = name ?? t("connection:members.former");
           return { id: member_ref, name: shown, initials: initials(shown) };
@@ -482,7 +482,10 @@ export function RecordTable<R extends HoardRecord, I extends R>({
   // Made once per change, so the table keeps its columns between renders.
   const { fields, columns } = useMemo(() => {
     const definition = table?.definition ?? {};
-    const fields = withDisplays(fieldMap(of.fields, definitions.data ?? []), definition.displays);
+    const fields = withDisplays(
+      fieldMap(of.fields, definitions.data?.items ?? []),
+      definition.displays
+    );
     const shape = { card: { type: "card" }, columns: of.columns, columnFields: new Set<string>() };
     const columns = columnsOf(definition, fields, shape).filter(
       (id) => seesCosts || !of.costs?.has(id)
@@ -721,7 +724,7 @@ export function useTypeChoice<R extends HoardRecord, I extends R>(
   const kind = of.kind as CategoryKind;
   const [chosen, setChosen] = useState(item?.type_id ?? null);
   const typeId = chosen ?? names.typesOf(kind)[0]?.id ?? null;
-  const definitions = useListProperties({ kind: of.kind }).data;
+  const definitions = useListProperties({ kind: of.kind }).data?.items;
   const shapeOf = useShapeOf(of);
   const detail = useMemo(() => detailOf(of, shapeOf), [of, shapeOf]);
   const { page } = useStoredLayouts(of.kind);

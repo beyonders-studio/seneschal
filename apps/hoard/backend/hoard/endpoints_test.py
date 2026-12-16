@@ -93,7 +93,7 @@ async def test_an_unavailable_community_reads_nothing(client, initiative_stand_i
         community_status="suspended",
     )
 
-    assert (answer.status_code, answer.json()) == (403, {"detail": "COMMUNITY_UNAVAILABLE"})
+    assert (answer.status_code, answer.json()["code"]) == (403, "COMMUNITY_UNAVAILABLE")
 
 
 async def test_sheets_to_fix_say_which_view_of_their_widget_they_are(

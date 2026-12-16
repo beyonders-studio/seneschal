@@ -23,7 +23,7 @@ import type {
 import type {
   CheckImportBody,
   ImportCheckRead,
-  ImporterRead,
+  ItemListImporterRead,
   JobRead,
   StartImportBody,
 } from "../hoard.schemas";
@@ -56,7 +56,10 @@ export const listImporters = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<ImporterRead[]>({ url: `/api/v1/imports`, method: "GET", signal }, options);
+  return apiMutator<ItemListImporterRead>(
+    { url: `/api/v1/imports`, method: "GET", signal },
+    options
+  );
 };
 
 export const getListImportersQueryKey = () => {

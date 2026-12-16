@@ -112,35 +112,50 @@ class MaterialDetail(MaterialRead, items.ItemHoldings, items.ItemStamps):
     sds_missing: bool
 
 
-class MaterialWrite(BaseModel):
-    """A material as it is added, or as an edit leaves it."""
+class MaterialFields(BaseModel):
+    """What a material may hold or leave empty."""
 
-    name: items.Text
-    status: ItemStatus = ItemStatus.ACTIVE
     sku: items.OptionalText = None
-    #: Its GTIN: 8, 12, 13 or 14 digits, kept as 14. Left as it is unless sent.
+    #: Its GTIN: 8, 12, 13 or 14 digits, kept as 14.
     gtin: items.OptionalText = None
-    inventoriable: bool = True
-    tracking_unit_id: int
     purchase_unit_id: int | None = None
-    #: Taken only for units that don't convert by themselves.
-    purchase_conversion: items.Positive = Decimal(1)
     #: Kept only for a material not tracked by weight.
     unit_weight: items.Positive | None = None
     low_stock_limit: items.Amount | None = None
-    #: Left as it is unless sent; null takes its category's.
+    #: Null takes its category's.
     warn_days: WarnDays | None = None
-    #: Left as it is unless sent; null for no limit beyond a lot's expiry.
+    #: Null for no limit beyond a lot's expiry.
     open_days: items.OpenDays | None = None
-    #: Left as it is unless sent; null takes its category's.
+    #: Null takes its category's.
     needs_sds: bool | None = None
     category_id: int | None = None
     #: Its type: as it is made, its category's default type unless sent, and
-    #: its kind's default without one; left as it is unless sent.
+    #: its kind's default without one.
     type_id: int | None = None
     supplier_contact_id: int | None = None
     supplier_code: items.OptionalText = None
     notes: items.Notes | None = None
+
+
+class MaterialWrite(MaterialFields):
+    """A material as it is added, or as an edit leaves it."""
+
+    name: items.Text
+    status: ItemStatus = ItemStatus.ACTIVE
+    inventoriable: bool = True
+    tracking_unit_id: int
+    #: Taken only for units that don't convert by themselves.
+    purchase_conversion: items.Positive = Decimal(1)
+
+
+class MaterialUpdate(MaterialFields):
+    """A change to a material: only what is sent."""
+
+    name: items.Text | None = None
+    status: ItemStatus | None = None
+    inventoriable: bool | None = None
+    tracking_unit_id: int | None = None
+    purchase_conversion: items.Positive | None = None
 
 
 class MaterialCreate(MaterialWrite):
@@ -201,10 +216,7 @@ async def write_material(db: AsyncSession, material: Material, body: MaterialWri
         raise refuse(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.code) from None
     gtin = await items.gtin_written(db, body, material)
     material.sqlmodel_update(
-        body.model_dump(
-            exclude={"start", "type_id", "gtin"}
-            | ({"warn_days", "open_days", "needs_sds"} - body.model_fields_set)
-        )
+        body.model_dump(exclude={"start", "type_id", "gtin"})
         | gtin
         | {
             "type_id": await type_of(
@@ -303,12 +315,12 @@ async def add_material(db: WriteSession, body: MaterialCreate, sees_costs: bool)
     return material
 
 
-@router.put("/{material_id}", responses=_CHANGE)
+@router.patch("/{material_id}", responses=_CHANGE)
 async def update_material(
-    material_id: int, body: MaterialWrite, db: WriteSessionDep, sees_costs: SeesCostsDep
+    material_id: int, body: MaterialUpdate, db: WriteSessionDep, sees_costs: SeesCostsDep
 ) -> MaterialDetail:
     material = await found(db, Material, material_id)
-    await write_material(db, material, body)
+    await write_material(db, material, items.edited(MaterialWrite, material, body))
     db.add(material)
     await db.commit()
     return await _detail(db, material_id, sees_costs)

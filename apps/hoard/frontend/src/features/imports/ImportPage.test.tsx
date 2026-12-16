@@ -180,7 +180,7 @@ describe("Import from Stocksmith", () => {
     await openSignedIn("/settings/import/stocksmith", ADMIN, {
       "POST /api/v1/imports/stocksmith/check": {
         status: 413,
-        data: { detail: "IMPORT_FILE_TOO_LARGE" },
+        data: { code: "IMPORT_FILE_TOO_LARGE" },
       },
     });
     await screen.findByRole("heading", { level: 2, name: "Import from Stocksmith" });

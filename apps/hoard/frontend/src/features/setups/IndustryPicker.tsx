@@ -48,8 +48,8 @@ export function IndustryPicker() {
     onError: (error) => toast.error(errorMessage(error, t, "picker.error")),
   });
   if (!changes || !offered || offered.started) return null;
-  if (offered.setups.some((setup) => setup.added)) return null;
-  const setup = offered.setups.find((each) => each.key === chosen);
+  if (offered.items.some((setup) => setup.added)) return null;
+  const setup = offered.items.find((each) => each.key === chosen);
   const start = () => {
     if (setup?.questions.length) setAsking(true);
     else choosing.mutate({ setup });
@@ -69,7 +69,7 @@ export function IndustryPicker() {
             <SelectValue placeholder={t("picker.placeholder")} />
           </SelectTrigger>
           <SelectContent>
-            {offered.setups.map((setup) => (
+            {offered.items.map((setup) => (
               <SelectItem key={setup.key} value={setup.key}>
                 {t(`setups.${setup.key}.name`)}
               </SelectItem>

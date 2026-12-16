@@ -20,12 +20,7 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type {
-  FileConsentRead,
-  FileFound,
-  HTTPValidationError,
-  SearchFilesParams,
-} from "../hoard.schemas";
+import type { FileConsentRead, ItemListFileFound, SearchFilesParams } from "../hoard.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType } from "../../mutator";
@@ -57,7 +52,10 @@ export const searchFiles = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<FileFound[]>({ url: `/api/v1/files`, method: "GET", params, signal }, options);
+  return apiMutator<ItemListFileFound>(
+    { url: `/api/v1/files`, method: "GET", params, signal },
+    options
+  );
 };
 
 export const getSearchFilesQueryKey = (params?: SearchFilesParams) => {
@@ -66,7 +64,7 @@ export const getSearchFilesQueryKey = (params?: SearchFilesParams) => {
 
 export const getSearchFilesQueryOptions = <
   TData = Awaited<ReturnType<typeof searchFiles>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: SearchFilesParams,
   options?: {
@@ -89,7 +87,7 @@ export const getSearchFilesQueryOptions = <
 };
 
 export type SearchFilesQueryResult = NonNullable<Awaited<ReturnType<typeof searchFiles>>>;
-export type SearchFilesQueryError = ErrorType<void | HTTPValidationError>;
+export type SearchFilesQueryError = ErrorType<void>;
 
 /**
  * The files the member may open whose names match ``search``, most
@@ -98,7 +96,7 @@ export type SearchFilesQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useSearchFiles<
   TData = Awaited<ReturnType<typeof searchFiles>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: undefined | SearchFilesParams,
   options: {
@@ -122,7 +120,7 @@ export function useSearchFiles<
  */
 export function useSearchFiles<
   TData = Awaited<ReturnType<typeof searchFiles>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: SearchFilesParams,
   options?: {
@@ -146,7 +144,7 @@ export function useSearchFiles<
  */
 export function useSearchFiles<
   TData = Awaited<ReturnType<typeof searchFiles>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: SearchFilesParams,
   options?: {
@@ -162,7 +160,7 @@ export function useSearchFiles<
  */
 export function useSearchFiles<
   TData = Awaited<ReturnType<typeof searchFiles>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: SearchFilesParams,
   options?: {

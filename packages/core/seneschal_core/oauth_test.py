@@ -130,7 +130,7 @@ async def test_an_mcp_client_signs_in_and_calls_with_its_session(
     assert me.json()["initiative_id"] == 7
     # A place the session does not hold is refused.
     elsewhere = at_place(tokens["access_token"], place["organization_id"], 8)
-    assert (await client.get(ME, headers=elsewhere)).json() == {"detail": "PLACE_REFUSED"}
+    assert (await client.get(ME, headers=elsewhere)).json()["code"] == "PLACE_REFUSED"
     # Taken only as a Bearer token, never in the cookie.
     client.cookies.set("core_session", tokens["access_token"])
     assert (await client.get(ME)).status_code == 401

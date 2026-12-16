@@ -89,7 +89,7 @@ async def test_a_recall_reads_from_a_lot_or_an_items_lots_in_a_range(
     assert none.json() == {"traces": []}
     for refused in ("", f"?item_id={made.chai_item}&since=2026-11-05&until=2026-11-01"):
         answer = await client.get(f"/api/v1/trace/recall{refused}")
-        assert (answer.status_code, answer.json()) == (422, {"detail": "REQUEST_INVALID"})
+        assert (answer.status_code, answer.json()["code"]) == (422, "REQUEST_INVALID")
 
 
 async def test_a_recall_downloads_as_each_file(
@@ -137,4 +137,4 @@ async def test_a_recall_file_waits_for_initiative_to_name_its_parties(
 
     answer = await client.get(f"/api/v1/trace/recall/export?format=fda&lot_id={made.chai.id}")
 
-    assert (answer.status_code, answer.json()) == (503, {"detail": "INITIATIVE_UNAVAILABLE"})
+    assert (answer.status_code, answer.json()["code"]) == (503, "INITIATIVE_UNAVAILABLE")

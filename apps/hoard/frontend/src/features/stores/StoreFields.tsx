@@ -307,14 +307,14 @@ export function StoreFieldsSettings({ store, changes }: { store: StoreRead; chan
     return <p className="text-sm text-muted-foreground">{t("hoard:common.loading")}</p>;
   }
   const choices = Object.fromEntries(
-    found.data.map((field) => [fieldKey(field), choiceOf(field.mapped)])
+    found.data.items.map((field) => [fieldKey(field), choiceOf(field.mapped)])
   );
   return (
     <div className="flex flex-col gap-3">
       <FieldTable
-        found={found.data}
+        found={found.data.items}
         choices={choices}
-        properties={properties.data}
+        properties={properties.data.items}
         disabled={!changes || map.isPending || unmap.isPending}
         onChange={(field, choice) => {
           if (choice) {
@@ -380,7 +380,7 @@ export function DifferingFields({ store, changes }: { store: StoreRead; changes:
       },
     ];
   }, [t, channel]);
-  const rows = differing.data ?? [];
+  const rows = differing.data?.items ?? [];
   if (rows.length === 0 && sending === null) return null;
   return (
     <section aria-label={t("fields.differing")} className="flex min-w-0 flex-col gap-2">

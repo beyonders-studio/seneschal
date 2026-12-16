@@ -114,7 +114,7 @@ function BinForm({
   const names = useSettingsNames();
   const [at, setAt] = useState(location);
   const [value, setValue] = useState(bin ?? NO_BIN);
-  const main = useListSettingsLocations().data?.find((place) => place.main)?.id ?? null;
+  const main = useListSettingsLocations().data?.items.find((place) => place.main)?.id ?? null;
   const save = useMutation({
     mutationFn: (locationId: number) => setItemBin(itemId, locationId, trimmedBin(value)),
     onSuccess: onSaved,

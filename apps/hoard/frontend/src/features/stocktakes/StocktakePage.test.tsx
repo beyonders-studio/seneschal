@@ -42,7 +42,7 @@ describe("StocktakePage", () => {
           { confirmed_count: 1, accuracy: "0.0000", finished: true }
         ),
       },
-      "GET /api/v1/members": { status: 200, data: [] },
+      "GET /api/v1/members": { status: 200, data: { items: [] } },
     });
 
     await screen.findByText(/0 of 1 counted/);

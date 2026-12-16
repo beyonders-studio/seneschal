@@ -25,7 +25,7 @@ const linked = (fields: Partial<DocumentRead>): DocumentRead => ({
   ...fields,
 });
 
-const CONSENT_REQUIRED: Answer = { status: 403, data: { detail: "FILES_CONSENT_REQUIRED" } };
+const CONSENT_REQUIRED: Answer = { status: 403, data: { code: "FILES_CONSENT_REQUIRED" } };
 
 /** Opens lot 3's page, its documents and files answered from `answers`. */
 const openLot = (answers: Record<string, Answer>, readOnly = false) =>
@@ -39,7 +39,7 @@ describe("DocumentsSection", () => {
     const asked = await openLot({
       "GET /api/v1/documents": {
         status: 200,
-        data: [linked({}), linked({ id: 2, file_id: 66, name: null })],
+        data: { items: [linked({}), linked({ id: 2, file_id: 66, name: null })] },
       },
       "DELETE /api/v1/documents/1": { status: 204 },
     });
@@ -54,12 +54,14 @@ describe("DocumentsSection", () => {
 
   it("links a file the member finds in Initiative", async () => {
     const asked = await openLot({
-      "GET /api/v1/documents": { status: 200, data: [] },
+      "GET /api/v1/documents": { status: 200, data: { items: [] } },
       "GET /api/v1/files": {
         status: 200,
-        data: [
-          { id: 40, name: "Traceability plan", file_type: "lexical", initiative_name: "Kitchen" },
-        ],
+        data: {
+          items: [
+            { id: 40, name: "Traceability plan", file_type: "lexical", initiative_name: "Kitchen" },
+          ],
+        },
       },
       "POST /api/v1/documents": { status: 201, data: linked({ id: 3, file_id: 40 }) },
     });
@@ -89,7 +91,10 @@ describe("DocumentsSection", () => {
   });
 
   it("shows a read-only community's files without a way to change them", async () => {
-    await openLot({ "GET /api/v1/documents": { status: 200, data: [linked({})] } }, true);
+    await openLot(
+      { "GET /api/v1/documents": { status: 200, data: { items: [linked({})] } } },
+      true
+    );
 
     await screen.findByText("Complaint, 3 Nov");
     expect(screen.queryByRole("button", { name: /Unlink/ })).toBeNull();

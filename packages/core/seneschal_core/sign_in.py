@@ -89,6 +89,7 @@ from initiative_plugin_sdk.tokens import IdTokenClaims
 from initiative_plugin_sdk.web import oauth as sdk_oauth
 from initiative_plugin_sdk.web import renewals as sdk_renewals
 from initiative_plugin_sdk.web import sealing as sdk_sealing
+from initiative_plugin_sdk.web.problems import problem
 from initiative_plugin_sdk.web.sealing import Unsealable
 from pydantic import BaseModel
 from pydantic import Field as BodyField
@@ -915,11 +916,7 @@ class PlacePick(BaseModel):
 
 def _ended(plugin: Plugin, sign_in: SignIn) -> JSONResponse:
     """A refused renewal, answered rather than raised so its cookies are cleared."""
-    response = JSONResponse(
-        {"detail": ErrorCode.SIGN_IN_ENDED},
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        headers=_NO_STORE,
-    )
+    response = problem(status.HTTP_401_UNAUTHORIZED, ErrorCode.SIGN_IN_ENDED, headers=_NO_STORE)
     plugin.sessions.clear_cookie(response, framed=False)
     sign_in.clear_renewal(response)
     return response

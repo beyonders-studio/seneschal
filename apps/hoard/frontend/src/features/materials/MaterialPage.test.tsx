@@ -106,10 +106,12 @@ describe("MaterialPage", () => {
       ...opened,
       "GET /api/v1/settings/locations": {
         status: 200,
-        data: [
-          ...(SETTINGS["GET /api/v1/settings/locations"].data as object[]),
-          { id: 12, name: "Gift shop", main: false, contact_id: 4, consignee: true },
-        ],
+        data: {
+          items: [
+            ...(SETTINGS["GET /api/v1/settings/locations"].data as { items: object[] }).items,
+            { id: 12, name: "Gift shop", main: false, contact_id: 4, consignee: true },
+          ],
+        },
       },
       "GET /api/v1/materials/5": {
         status: 200,
@@ -118,7 +120,7 @@ describe("MaterialPage", () => {
           stock: [...OOLONG.stock, stockRow(12, "2.000000", { consigned: "2.000000" })],
         },
       },
-      "POST /api/v1/adjustments/transfers": { status: 201, data: [] },
+      "POST /api/v1/adjustments/transfers": { status: 201, data: { items: [] } },
     });
 
     const [stock] = await screen.findAllByRole("table");
@@ -231,9 +233,9 @@ describe("MaterialPage", () => {
     const asked = await openSignedIn("/stock/materials/5", signedIn(), {
       ...opened,
       "GET /api/v1/materials/5": { status: 200, data: { ...OOLONG, properties: [ORIGIN] } },
-      "PUT /api/v1/properties/values/material/5": {
+      "PATCH /api/v1/properties/values/material/5": {
         status: 200,
-        data: [{ ...ORIGIN, value: "Anxi" }],
+        data: { items: [{ ...ORIGIN, value: "Anxi" }] },
       },
     });
 
@@ -242,8 +244,8 @@ describe("MaterialPage", () => {
     fireEvent.change(origin, { target: { value: "Anxi" } });
     fireEvent.keyDown(origin, { key: "Enter" });
 
-    await waitFor(() => expect(asked.some((request) => request.method === "put")).toBe(true));
-    const saved = asked.find((request) => request.method === "put");
+    await waitFor(() => expect(asked.some((request) => request.method === "patch")).toBe(true));
+    const saved = asked.find((request) => request.method === "patch");
     expect(JSON.parse(saved?.data)).toEqual({ values: [{ property_id: 9, value: "Anxi" }] });
   });
 
@@ -270,7 +272,10 @@ describe("MaterialPage", () => {
         status: 200,
         data: { ...OOLONG, properties: [{ ...owner, value: "member-ref" }] },
       },
-      "GET /api/v1/members/search": { status: 200, data: [{ member_ref: "ref-bo", name: "Bo" }] },
+      "GET /api/v1/members/search": {
+        status: 200,
+        data: { items: [{ member_ref: "ref-bo", name: "Bo" }] },
+      },
     });
 
     const buyer = await screen.findByRole("group", { name: "Buyer" });
@@ -285,10 +290,12 @@ describe("MaterialPage", () => {
       ...opened,
       "GET /api/v1/settings/types": {
         status: 200,
-        data: [
-          { id: 30, kind: "material", name: null, shape: "ingredient", is_default: true },
-          { id: 33, kind: "material", name: "Tins", shape: "packaging", is_default: false },
-        ],
+        data: {
+          items: [
+            { id: 30, kind: "material", name: null, shape: "ingredient", is_default: true },
+            { id: 33, kind: "material", name: "Tins", shape: "packaging", is_default: false },
+          ],
+        },
       },
       "GET /api/v1/declarations/material/5": {
         status: 200,
@@ -311,7 +318,7 @@ describe("MaterialPage", () => {
       },
       "GET /api/v1/properties": {
         status: 200,
-        data: [{ id: 9, kind: "material", name: "Origin", type: "text", options: null }],
+        data: { items: [{ id: 9, kind: "material", name: "Origin", type: "text", options: null }] },
       },
       "GET /api/v1/layouts/material": {
         status: 200,
@@ -368,10 +375,10 @@ describe("MaterialPage", () => {
     it("asks for what its new type's page requires as it moves", async () => {
       const asked = await openSignedIn("/stock/materials/5", signedIn(), {
         ...typed,
-        "PUT /api/v1/materials/5": { status: 200, data: { ...OOLONG, type_id: 33 } },
-        "PUT /api/v1/properties/values/material/5": {
+        "PATCH /api/v1/materials/5": { status: 200, data: { ...OOLONG, type_id: 33 } },
+        "PATCH /api/v1/properties/values/material/5": {
           status: 200,
-          data: [{ ...ORIGIN, value: "Anxi" }],
+          data: { items: [{ ...ORIGIN, value: "Anxi" }] },
         },
       });
       fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
@@ -381,7 +388,7 @@ describe("MaterialPage", () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
       const asking = await screen.findByRole("dialog", { name: "What the Tins page asks for" });
-      expect(asked.some((request) => request.method === "put")).toBe(false);
+      expect(asked.some((request) => request.method === "patch")).toBe(false);
       const origin = await within(asking).findByRole("textbox");
       fireEvent.change(origin, { target: { value: "Anxi" } });
       fireEvent.click(within(asking).getByRole("button", { name: "Continue" }));
@@ -392,7 +399,7 @@ describe("MaterialPage", () => {
         ).toBe(JSON.stringify({ values: [{ property_id: 9, value: "Anxi" }] }))
       );
       const moved = asked.find(
-        (request) => request.method === "put" && request.url === "/api/v1/materials/5"
+        (request) => request.method === "patch" && request.url === "/api/v1/materials/5"
       );
       expect(JSON.parse(String(moved?.data)).type_id).toBe(33);
     });

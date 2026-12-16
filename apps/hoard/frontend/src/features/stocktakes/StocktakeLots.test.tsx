@@ -42,7 +42,7 @@ const counting = (
   ...overrides,
 });
 
-const ANSWERS = { "GET /api/v1/members": { status: 200, data: [] } };
+const ANSWERS = { "GET /api/v1/members": { status: 200, data: { items: [] } } };
 
 describe("A stocktake that counts lots", () => {
   it("names each row's lot, and finishes a full count once asked", async () => {

@@ -19,7 +19,7 @@ describe("OrdersPage", () => {
   it("lists hand orders by customer and store orders by number", async () => {
     await openSignedIn("/orders", undefined, {
       "GET /api/v1/settings": { status: 200, data: { currency: "USD" } },
-      "GET /api/v1/contacts": { status: 200, data: CONTACTS },
+      "GET /api/v1/contacts": { status: 200, data: { items: CONTACTS } },
       "GET /api/v1/orders": {
         status: 200,
         data: {
@@ -48,7 +48,7 @@ describe("OrdersPage", () => {
   it("lists a store customer's orders by their number", async () => {
     const asked = await openSignedIn("/orders", undefined, {
       "GET /api/v1/settings": { status: 200, data: { currency: "USD" } },
-      "GET /api/v1/contacts": { status: 200, data: CONTACTS },
+      "GET /api/v1/contacts": { status: 200, data: { items: CONTACTS } },
       "GET /api/v1/orders": { status: 200, data: { items: [orderRead()], total: 1 } },
     });
 
@@ -68,8 +68,8 @@ describe("OrdersPage", () => {
   it("adds an order for a customer among the community's contacts", async () => {
     const asked = await openSignedIn("/orders", undefined, {
       "GET /api/v1/settings": { status: 200, data: { currency: "USD" } },
-      "GET /api/v1/members": { status: 200, data: [] },
-      "GET /api/v1/contacts": { status: 200, data: CONTACTS },
+      "GET /api/v1/members": { status: 200, data: { items: [] } },
+      "GET /api/v1/contacts": { status: 200, data: { items: CONTACTS } },
       "GET /api/v1/orders": { status: 200, data: { items: [], total: 0 } },
       "POST /api/v1/orders": { status: 201, data: orderRead({ lines: [] }) },
       "GET /api/v1/orders/5": { status: 200, data: orderRead({ lines: [] }) },

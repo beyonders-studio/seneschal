@@ -37,7 +37,7 @@ def _email(subject: str, text: str) -> EmailMessage:
 
 
 def _contacts(stand_in: InitiativeStandIn, *items: dict) -> None:
-    stand_in.routes[("GET", "/contacts/")] = lambda _request: httpx2.Response(
+    stand_in.routes[("GET", "/contacts")] = lambda _request: httpx2.Response(
         200, json={"items": list(items), "has_next": False}
     )
 
@@ -78,7 +78,7 @@ async def test_an_email_naming_one_open_purchases_code_is_kept_with_it(
     whole = await client.get(f"/api/v1/emails/{email['id']}/message")
     assert whole.content == message.as_bytes()
     missing = await client.get(f"/api/v1/emails/{email['id']}/attachments/1")
-    assert (missing.status_code, missing.json()) == (404, {"detail": "NOT_FOUND"})
+    assert (missing.status_code, missing.json()["code"]) == (404, "NOT_FOUND")
 
 
 def _inline(sender_line: str) -> EmailMessage:
@@ -141,7 +141,7 @@ async def test_an_email_hoard_cannot_match_waits_for_someone_to_pick_its_purchas
     assert picked.json()["purchase_id"] == two.id
     assert (await client.get("/api/v1/emails")).json() == {"items": [], "total": 0}
     unknown = await client.patch(f"/api/v1/emails/{waiting['id']}", json={"purchase_id": 0})
-    assert (unknown.status_code, unknown.json()) == (404, {"detail": "NOT_FOUND"})
+    assert (unknown.status_code, unknown.json()["code"]) == (404, "NOT_FOUND")
 
     # Deleting its purchase leaves it waiting again; deleting it is for good.
     assert (await client.delete(f"/api/v1/purchases/{two.id}")).status_code == 204
@@ -155,4 +155,4 @@ async def test_only_a_member_who_sees_costs_reads_the_emails(client, sign_in):
 
     refused = await client.get("/api/v1/emails")
 
-    assert (refused.status_code, refused.json()) == (403, {"detail": "COSTS_HIDDEN"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "COSTS_HIDDEN")

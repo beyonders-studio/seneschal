@@ -70,7 +70,7 @@ function AdjustmentForm({
   const { t } = useTranslation("movements");
   const queries = useQueryClient();
   const seesCosts = useSeesCosts();
-  const reasons = useListSettingsReasons().data ?? [];
+  const reasons = useListSettingsReasons().data?.items ?? [];
   const reasonName = useReasonName();
   const [item, setItem] = useState(adjustment?.item.id ?? null);
   const [location, setLocation] = useState(adjustment?.location_id ?? null);

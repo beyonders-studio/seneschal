@@ -21,14 +21,14 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   HoardOptionCreate,
   HoardPropertyCreate,
   HoardPropertyOption,
   HoardPropertyRead,
-  HoardPropertySummary,
   HoardPropertyUpdate,
   HoardPropertyValuesSet,
+  ItemListHoardPropertyRead,
+  ItemListHoardPropertySummary,
   ListPropertiesParams,
   RecordKind,
 } from "../hoard.schemas";
@@ -62,7 +62,7 @@ export const listProperties = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<HoardPropertyRead[]>(
+  return apiMutator<ItemListHoardPropertyRead>(
     { url: `/api/v1/properties`, method: "GET", params, signal },
     options
   );
@@ -74,7 +74,7 @@ export const getListPropertiesQueryKey = (params?: ListPropertiesParams) => {
 
 export const getListPropertiesQueryOptions = <
   TData = Awaited<ReturnType<typeof listProperties>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ListPropertiesParams,
   options?: {
@@ -97,7 +97,7 @@ export const getListPropertiesQueryOptions = <
 };
 
 export type ListPropertiesQueryResult = NonNullable<Awaited<ReturnType<typeof listProperties>>>;
-export type ListPropertiesQueryError = ErrorType<void | HTTPValidationError>;
+export type ListPropertiesQueryError = ErrorType<void>;
 
 /**
  * A kind's properties, in the order they were added.
@@ -105,7 +105,7 @@ export type ListPropertiesQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useListProperties<
   TData = Awaited<ReturnType<typeof listProperties>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ListPropertiesParams,
   options: {
@@ -128,7 +128,7 @@ export function useListProperties<
  */
 export function useListProperties<
   TData = Awaited<ReturnType<typeof listProperties>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ListPropertiesParams,
   options?: {
@@ -151,7 +151,7 @@ export function useListProperties<
  */
 export function useListProperties<
   TData = Awaited<ReturnType<typeof listProperties>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ListPropertiesParams,
   options?: {
@@ -166,7 +166,7 @@ export function useListProperties<
  */
 export function useListProperties<
   TData = Awaited<ReturnType<typeof listProperties>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: ListPropertiesParams,
   options?: {
@@ -543,10 +543,10 @@ export const setPropertyValues = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<HoardPropertySummary[]>(
+  return apiMutator<ItemListHoardPropertySummary>(
     {
       url: `/api/v1/properties/values/${kind}/${recordId}`,
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       data: hoardPropertyValuesSet,
       signal,

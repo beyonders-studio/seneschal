@@ -18,7 +18,7 @@ from pydantic import BaseModel, StringConstraints
 
 from hoard.api.adjustments import Responses
 from hoard.api.deps import HoardError
-from seneschal_core.api import OrganizationDep, Plugin, PluginDep, WriteSessionDep, refuse
+from seneschal_core.api import ItemList, OrganizationDep, Plugin, PluginDep, WriteSessionDep, refuse
 from seneschal_core.initiative_api import InitiativeRefused, InitiativeUnavailable
 
 router = APIRouter(prefix="/contacts", tags=["contacts"])
@@ -27,11 +27,8 @@ logger = logging.getLogger(__name__)
 #: The most contacts one page of Initiative's list holds.
 CONTACTS_PER_PAGE = 500
 UNAVAILABLE: Responses = {503: {"description": "INITIATIVE_UNAVAILABLE"}}
-#: Initiative's refusals when the community has no Community contacts plug-in:
-#: the code it gives every kind of record, and the one it gave contacts before.
-COMMUNITY_PLUGIN_REQUIRED = frozenset(
-    {"COMMUNITY_PLUGIN_REQUIRED", "CONTACT_COMMUNITY_PLUGIN_REQUIRED"}
-)
+#: Initiative's refusal when the community has no Community contacts plug-in.
+COMMUNITY_PLUGIN_REQUIRED = "COMMUNITY_PLUGIN_REQUIRED"
 
 
 class ContactError(StrEnum):
@@ -67,9 +64,9 @@ def _unavailable() -> Exception:
 
 
 @router.get("", responses=UNAVAILABLE)
-async def list_contacts(organization: OrganizationDep, plugin: PluginDep) -> list[ContactRead]:
+async def list_contacts(organization: OrganizationDep, plugin: PluginDep) -> ItemList[ContactRead]:
     """Every one of the community's own contacts, by name."""
-    return await community_contacts(plugin, organization.community_ref)
+    return ItemList(items=await community_contacts(plugin, organization.community_ref))
 
 
 async def community_contacts(plugin: Plugin, community_ref: str) -> list[ContactRead]:
@@ -89,7 +86,7 @@ async def community_items(plugin: Plugin, community_ref: str) -> list[dict[str, 
             answer = await plugin.api.call(
                 community_ref,
                 "GET",
-                "/contacts/",
+                "/contacts",
                 params={"scope": "community", "page": page, "page_size": CONTACTS_PER_PAGE},
             )
         except (InitiativeUnavailable, InitiativeRefused):
@@ -131,13 +128,13 @@ async def add_contact(plugin: Plugin, community_ref: str, body: ContactCreate) -
         answer = await plugin.api.call(
             community_ref,
             "POST",
-            "/contacts/",
+            "/contacts",
             body={"name": body.name, "is_organization": body.is_organization},
         )
     except InitiativeUnavailable:
         raise _unavailable() from None
     except InitiativeRefused as refused:
-        if refused.detail in COMMUNITY_PLUGIN_REQUIRED:
+        if refused.code == COMMUNITY_PLUGIN_REQUIRED:
             raise refuse(
                 status.HTTP_403_FORBIDDEN, ContactError.COMMUNITY_CONTACTS_NOT_INSTALLED
             ) from None

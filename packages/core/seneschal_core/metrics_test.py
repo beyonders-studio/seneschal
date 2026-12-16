@@ -261,7 +261,7 @@ async def test_the_route_is_not_there_until_a_token_is_set(measured: Metrics):
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             answer = await client.get(METRICS, headers={"Authorization": "Bearer anything"})
 
-        assert (answer.status_code, answer.content) == (404, b""), token
+        assert answer.status_code == 404, token
 
 
 async def test_a_scrape_without_the_token_is_refused(client):
@@ -272,7 +272,6 @@ async def test_a_scrape_without_the_token_is_refused(client):
 
         assert answer.status_code == 401, authorization
         assert answer.headers["www-authenticate"] == "Bearer"
-        assert answer.content == b""
 
 
 async def test_a_scrape_presenting_the_token_reads_every_series(client):

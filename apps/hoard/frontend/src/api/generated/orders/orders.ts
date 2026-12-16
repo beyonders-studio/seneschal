@@ -21,7 +21,6 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   ListOrdersParams,
   OrderCreate,
   OrderLineCreate,
@@ -74,7 +73,7 @@ export const getListOrdersQueryKey = (params?: ListOrdersParams) => {
 
 export const getListOrdersQueryOptions = <
   TData = Awaited<ReturnType<typeof listOrders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListOrdersParams,
   options?: {
@@ -97,7 +96,7 @@ export const getListOrdersQueryOptions = <
 };
 
 export type ListOrdersQueryResult = NonNullable<Awaited<ReturnType<typeof listOrders>>>;
-export type ListOrdersQueryError = ErrorType<HTTPValidationError>;
+export type ListOrdersQueryError = ErrorType<void>;
 
 /**
  * Orders, the latest first: all, or those of one status, of a store's
@@ -107,7 +106,7 @@ export type ListOrdersQueryError = ErrorType<HTTPValidationError>;
  */
 export function useListOrders<
   TData = Awaited<ReturnType<typeof listOrders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: undefined | ListOrdersParams,
   options: {
@@ -132,7 +131,7 @@ export function useListOrders<
  */
 export function useListOrders<
   TData = Awaited<ReturnType<typeof listOrders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListOrdersParams,
   options?: {
@@ -157,7 +156,7 @@ export function useListOrders<
  */
 export function useListOrders<
   TData = Awaited<ReturnType<typeof listOrders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListOrdersParams,
   options?: {
@@ -174,7 +173,7 @@ export function useListOrders<
  */
 export function useListOrders<
   TData = Awaited<ReturnType<typeof listOrders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListOrdersParams,
   options?: {
@@ -302,7 +301,7 @@ export const getReadOrderQueryKey = (orderId: number) => {
 
 export const getReadOrderQueryOptions = <
   TData = Awaited<ReturnType<typeof readOrder>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   orderId: number,
   options?: {
@@ -328,7 +327,7 @@ export const getReadOrderQueryOptions = <
 };
 
 export type ReadOrderQueryResult = NonNullable<Awaited<ReturnType<typeof readOrder>>>;
-export type ReadOrderQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadOrderQueryError = ErrorType<void>;
 
 /**
  * An order, its lines, and its shipments with their lots and returns.
@@ -336,7 +335,7 @@ export type ReadOrderQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useReadOrder<
   TData = Awaited<ReturnType<typeof readOrder>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   orderId: number,
   options: {
@@ -359,7 +358,7 @@ export function useReadOrder<
  */
 export function useReadOrder<
   TData = Awaited<ReturnType<typeof readOrder>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   orderId: number,
   options?: {
@@ -382,7 +381,7 @@ export function useReadOrder<
  */
 export function useReadOrder<
   TData = Awaited<ReturnType<typeof readOrder>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   orderId: number,
   options?: {
@@ -397,7 +396,7 @@ export function useReadOrder<
  */
 export function useReadOrder<
   TData = Awaited<ReturnType<typeof readOrder>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   orderId: number,
   options?: {
@@ -440,7 +439,7 @@ export const updateOrder = (
 export const getUpdateOrderMutationKey = () => ["updateOrder"] as const;
 
 export const getUpdateOrderMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -477,14 +476,14 @@ export const getUpdateOrderMutationOptions = <
 
 export type UpdateOrderMutationResult = NonNullable<Awaited<ReturnType<typeof updateOrder>>>;
 export type UpdateOrderMutationBody = BodyType<OrderUpdate>;
-export type UpdateOrderMutationError = ErrorType<void | HTTPValidationError>;
+export type UpdateOrderMutationError = ErrorType<void>;
 export type UpdateOrderMutationVariables = { orderId: number; data: BodyType<OrderUpdate> };
 
 /**
  * Change an order.
  * @summary Update Order
  */
-export const useUpdateOrder = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const useUpdateOrder = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateOrder>>,

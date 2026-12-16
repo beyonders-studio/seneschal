@@ -18,13 +18,13 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  ItemListReportBalanceRow,
+  ItemListReportDrawnAgainstCounted,
+  ItemListReportReorderRow,
   ReadCostOfGoodsReportParams,
   ReadDrawnAgainstCountedReportParams,
   ReadMassBalanceReportParams,
-  ReportBalanceRow,
   ReportCostOfGoods,
-  ReportDrawnAgainstCounted,
-  ReportReorderRow,
   ReportValuation,
 } from "../hoard.schemas";
 
@@ -56,7 +56,7 @@ export const readReorderReport = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<ReportReorderRow[]>(
+  return apiMutator<ItemListReportReorderRow>(
     { url: `/api/v1/reports/reorder`, method: "GET", signal },
     options
   );
@@ -475,7 +475,7 @@ export const readMassBalanceReport = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<ReportBalanceRow[]>(
+  return apiMutator<ItemListReportBalanceRow>(
     { url: `/api/v1/reports/mass-balance`, method: "GET", params, signal },
     options
   );
@@ -628,7 +628,7 @@ export const readDrawnAgainstCountedReport = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<ReportDrawnAgainstCounted[]>(
+  return apiMutator<ItemListReportDrawnAgainstCounted>(
     { url: `/api/v1/reports/drawn-against-counted`, method: "GET", params, signal },
     options
   );

@@ -21,7 +21,6 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   ListListingsParams,
   ListingLink,
   ListingRead,
@@ -70,7 +69,7 @@ export const getListListingsQueryKey = (params?: ListListingsParams) => {
 
 export const getListListingsQueryOptions = <
   TData = Awaited<ReturnType<typeof listListings>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListListingsParams,
   options?: {
@@ -93,7 +92,7 @@ export const getListListingsQueryOptions = <
 };
 
 export type ListListingsQueryResult = NonNullable<Awaited<ReturnType<typeof listListings>>>;
-export type ListListingsQueryError = ErrorType<void | HTTPValidationError>;
+export type ListListingsQueryError = ErrorType<void>;
 
 /**
  * The stores' listings, by title: those whose title or SKU holds ``q``,
@@ -102,7 +101,7 @@ export type ListListingsQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useListListings<
   TData = Awaited<ReturnType<typeof listListings>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: undefined | ListListingsParams,
   options: {
@@ -126,7 +125,7 @@ export function useListListings<
  */
 export function useListListings<
   TData = Awaited<ReturnType<typeof listListings>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListListingsParams,
   options?: {
@@ -150,7 +149,7 @@ export function useListListings<
  */
 export function useListListings<
   TData = Awaited<ReturnType<typeof listListings>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListListingsParams,
   options?: {
@@ -166,7 +165,7 @@ export function useListListings<
  */
 export function useListListings<
   TData = Awaited<ReturnType<typeof listListings>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListListingsParams,
   options?: {

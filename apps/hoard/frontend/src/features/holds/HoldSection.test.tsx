@@ -31,15 +31,17 @@ const ANSWERS: Record<string, Answer> = {
   ...SETTINGS,
   "GET /api/v1/holds/reasons": {
     status: 200,
-    data: [
-      { id: 1, key: "curing", name: null },
-      { id: 2, key: "suspect", name: null },
-      { id: 3, key: null, name: "Mould" },
-    ],
+    data: {
+      items: [
+        { id: 1, key: "curing", name: null },
+        { id: 2, key: "suspect", name: null },
+        { id: 3, key: null, name: "Mould" },
+      ],
+    },
   },
   "GET /api/v1/settings/reasons": {
     status: 200,
-    data: [{ id: 8, key: "expired", name: null }],
+    data: { items: [{ id: 8, key: "expired", name: null }] },
   },
 };
 
@@ -57,7 +59,7 @@ describe("HoldSection", () => {
     const asked = await openSignedIn("/stock/lots/3", undefined, {
       ...ANSWERS,
       "GET /api/v1/lots/3": { status: 200, data: lotRead() },
-      "POST /api/v1/holds": { status: 201, data: [{ id: 6 }, { id: 7 }] },
+      "POST /api/v1/holds": { status: 201, data: { items: [{ id: 6 }, { id: 7 }] } },
     });
 
     await screen.findByText("Available.");
@@ -112,7 +114,7 @@ describe("HoldSection", () => {
     await openSignedIn("/stock/lots/3", undefined, {
       ...ANSWERS,
       "GET /api/v1/lots/3": { status: 200, data: lotRead({ on_hold: true, hold: HOLD }) },
-      "POST /api/v1/holds/6/release": { status: 409, data: { detail: "HOLD_NOT_READY" } },
+      "POST /api/v1/holds/6/release": { status: 409, data: { code: "HOLD_NOT_READY" } },
     });
 
     fireEvent.click(await screen.findByRole("button", { name: "Release" }));
