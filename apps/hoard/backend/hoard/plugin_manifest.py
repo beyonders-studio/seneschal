@@ -1089,6 +1089,9 @@ def definition() -> dict[str, Any]:
         # The oldest plug-in API contract whose routes Hoard calls: a
         # deployment serving an older one does not install it.
         "min_plugin_api": MIN_PLUGIN_API,
+        # In beta: a deployment's owner picks the communities that may use it,
+        # or opens it to every one.
+        "availability": "beta",
         "features": ["actions", "dashboards", "endpoints", "fields", "pages", "parts", "widgets"],
         "permissions": PERMISSIONS,
         "connections": CONNECTIONS,
