@@ -34,7 +34,6 @@ function nativeConfig(app) {
       // started within appReadyTimeout rolls back. Nothing goes to Capgo.
       CapacitorUpdater: {
         autoUpdate: false,
-        directUpdate: false,
         resetWhenUpdate: true,
         appReadyTimeout: 10000,
         responseTimeout: 20,

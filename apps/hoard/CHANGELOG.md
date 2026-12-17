@@ -9,6 +9,7 @@ All notable changes to Hoard are recorded here. The format follows
 ### Changed
 
 - **Hoard's API follows the same standard as Initiative's.** A list answers its records under `items`. A refused request answers a standard error (RFC 9457) that names its reason in `code`. Settings, materials, bases, products, variations, property values and store products are changed with `PATCH`, which keeps whatever you don't send; `PUT` replaces the whole of what it names. An AI assistant's `update_` tools work the same way.
+- **The phone app needs Android 8 or later.** It was Android 7. This release comes with a new version of the app to install.
 
 ### Deploying
 

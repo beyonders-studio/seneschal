@@ -7,6 +7,10 @@
 //   major*10000 + minor*100 + patch, so every release is higher than the last;
 // - the dev build, from Gradle properties: seneschalAppIdSuffix (".dev") and
 //   seneschalAppLabel ("Hoard Dev"), so it installs beside the release;
+// - the Android version it targets: 36, as an app that targets 37 needs a
+//   permission of its own to reach a server on the local network, and without
+//   one its requests time out (developer.android.com/privacy-and-security/
+//   local-network-permission);
 // - release signing from the four seneschalSigning* properties, all or none:
 //   none builds an unsigned release, some is refused;
 // - unencrypted HTTP in debug builds alone, for a server on the local network.
@@ -29,6 +33,7 @@ def property = { String name -> project.findProperty(name)?.toString()?.trim() ?
 
 android {
     defaultConfig {
+        targetSdk = 36
         applicationId nativeApp.appId + (property("seneschalAppIdSuffix") ?: "")
         versionCode major * 10000 + minor * 100 + patch
         versionName version

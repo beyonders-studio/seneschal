@@ -3,14 +3,14 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@capacitor-mlkit/barcode-scanning": "^8.2.2",
-    "@capacitor/app": "^8.1.2",
-    "@capacitor/browser": "^8.0.5",
-    "@capacitor/core": "^8.6.3",
-    "@capacitor/filesystem": "^8.0.0",
-    "@capacitor/preferences": "^8.0.1",
-    "@capacitor/share": "^8.0.0",
-    "@capgo/capacitor-updater": "^8.54.2"
+    "@capacitor-mlkit/barcode-scanning": "^9.0.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/preferences": "^9.0.2",
+    "@capacitor/share": "^9.0.2",
+    "@capgo/capacitor-updater": "^9.0.6"
   },
   "peerDependencies": {
     "axios": "^1.21.0",

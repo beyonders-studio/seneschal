@@ -40,7 +40,7 @@ describe("the session", () => {
 
     // The reader's language, appearance and clock, from the handoff.
     const root = document.documentElement;
-    expect(i18n.resolvedLanguage).toBe("de");
+    await waitFor(() => expect(i18n.resolvedLanguage).toBe("de"));
     expect(root.classList.contains("dark")).toBe(true);
     expect(root.style.getPropertyValue("--primary")).toBe("oklch(0.6 0.2 250)");
     expect(root.style.getPropertyValue("--radius")).toBe("");

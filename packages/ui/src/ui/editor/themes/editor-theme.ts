@@ -30,9 +30,9 @@ export const editorTheme: EditorThemeClasses = {
     checklist: "relative",
     listitem: "mx-8",
     listitemChecked:
-      'relative mx-2 px-6 list-none outline-none before:content-[""] before:w-4 before:h-4 before:top-0.5 before:left-0 before:cursor-pointer before:block before:bg-cover before:absolute before:border before:border-primary before:rounded before:bg-primary before:bg-no-repeat after:content-[""] after:cursor-pointer after:border-white after:border-solid after:absolute after:block after:top-[6px] after:w-[3px] after:left-[7px] after:right-[7px] after:h-[6px] after:rotate-45 after:border-r-2 after:border-b-2 after:border-l-0 after:border-t-0',
+      'relative mx-2 px-6 list-none outline-none before:content-[""] before:w-4 before:h-4 before:top-[calc(0.125rem_+_var(--first-line-shift,0px))] before:left-0 before:cursor-pointer before:block before:bg-cover before:absolute before:border before:border-primary before:rounded before:bg-primary before:bg-no-repeat after:content-[""] after:cursor-pointer after:border-white after:border-solid after:absolute after:block after:top-[calc(6px_+_var(--first-line-shift,0px))] after:w-[3px] after:left-[7px] after:right-[7px] after:h-[6px] after:rotate-45 after:border-r-2 after:border-b-2 after:border-l-0 after:border-t-0',
     listitemUnchecked:
-      'relative mx-2 px-6 list-none outline-none before:content-[""] before:w-4 before:h-4 before:top-0.5 before:left-0 before:cursor-pointer before:block before:bg-cover before:absolute before:border before:border-primary before:rounded',
+      'relative mx-2 px-6 list-none outline-none before:content-[""] before:w-4 before:h-4 before:top-[calc(0.125rem_+_var(--first-line-shift,0px))] before:left-0 before:cursor-pointer before:block before:bg-cover before:absolute before:border before:border-primary before:rounded',
     nested: {
       listitem: "list-none before:hidden after:hidden",
     },
@@ -66,6 +66,7 @@ export const editorTheme: EditorThemeClasses = {
   image: "relative inline-block user-select-none cursor-default editor-image",
   inlineImage: "relative inline-block user-select-none cursor-default inline-editor-image",
   keyword: "text-purple-900 font-bold",
+  shape: "inline-block align-middle",
   code: "EditorTheme__code",
   codeHighlight: {
     atrule: "EditorTheme__tokenAttr",
@@ -101,16 +102,17 @@ export const editorTheme: EditorThemeClasses = {
   },
   characterLimit: "!bg-destructive/50",
   table: "EditorTheme__table w-full overflow-scroll border-collapse",
-  // A cell's text keeps its spacing at whatever size the cell sets.
+  // A cell's text keeps its spacing at whatever size the cell sets, and sits
+  // at its top unless the cell says otherwise, as Word and every export have it.
   tableCell:
-    "EditorTheme__tableCell min-w-24 relative border px-4 py-2 text-left [&[align=center]]:text-center [&[align=right]]:text-right [&>p]:leading-[1.75]",
+    "EditorTheme__tableCell min-w-24 relative border px-4 py-2 text-left align-top [&[align=center]]:text-center [&[align=right]]:text-right [&>p]:leading-[1.75]",
   tableCellActionButton:
     "EditorTheme__tableCellActionButton bg-background block border-0 rounded-2xl w-5 h-5 text-foreground cursor-pointer",
   tableCellActionButtonContainer:
     "EditorTheme__tableCellActionButtonContainer block right-1 top-1.5 absolute z-10 w-5 h-5",
   tableCellEditing: "EditorTheme__tableCellEditing rounded-sm shadow-sm",
   tableCellHeader:
-    "EditorTheme__tableCellHeader bg-muted border px-4 py-2 text-left font-bold [&[align=center]]:text-center [&[align=right]]:text-right [&>p]:leading-[1.75]",
+    "EditorTheme__tableCellHeader bg-muted border px-4 py-2 text-left align-top font-bold [&[align=center]]:text-center [&[align=right]]:text-right [&>p]:leading-[1.75]",
   tableCellPrimarySelected:
     "EditorTheme__tableCellPrimarySelected border border-primary border-solid block h-[calc(100%-2px)] w-[calc(100%-2px)] absolute -left-[1px] -top-[1px] z-10 ",
   tableCellResizer:
@@ -127,7 +129,7 @@ export const editorTheme: EditorThemeClasses = {
   layoutItem: "border border-dashed px-4 py-2",
   layoutContainer: "grid gap-2.5 my-2.5 mx-0",
   autocomplete: "text-muted-foreground",
-  blockCursor: "",
+  blockCursor: "EditorTheme__blockCursor",
   embedBlock: {
     base: "user-select-none",
     focus: "ring-2 ring-primary ring-offset-2",
