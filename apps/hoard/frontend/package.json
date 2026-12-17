@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@capacitor-mlkit/barcode-scanning": "^8.2.2",
-    "@capacitor/android": "^8.6.0",
+    "@capacitor/android": "^8.7.1",
     "@capacitor/app": "^8.1.2",
     "@capacitor/browser": "^8.0.5",
     "@capacitor/core": "^8.6.3",
@@ -36,7 +36,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.4",
     "@capacitor/assets": "^4.0.0",
-    "@capacitor/cli": "^8.6.0",
+    "@capacitor/cli": "^8.7.1",
     "@seneschal/native": "workspace:*",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/router-plugin": "^1.168.48",
