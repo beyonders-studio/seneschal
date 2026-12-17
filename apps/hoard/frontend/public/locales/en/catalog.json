@@ -442,6 +442,7 @@
       "none": "No {{recipe}} uses it yet."
     },
     "consigned": "Consigned",
+    "adjust": "Adjust stock",
     "move": {
       "title": "Move stock",
       "from": "From",

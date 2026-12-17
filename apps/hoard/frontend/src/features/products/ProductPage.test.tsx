@@ -91,6 +91,28 @@ describe("ProductPage", () => {
     expect(screen.queryByText("$15")).toBeNull();
   });
 
+  it("adjusts the stock of a variation picked on a product's page", async () => {
+    const asked = await openSignedIn("/stock/products/7", signedIn(), {
+      ...opened,
+      "POST /api/v1/adjustments": { status: 201, data: {} },
+    });
+
+    await screen.findByRole("heading", { name: "Chai" });
+    fireEvent.click(await screen.findByRole("button", { name: "Adjust stock" }));
+    const dialog = await screen.findByRole("dialog", { name: "Adjust stock" });
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Variation" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Large" }));
+    fireEvent.change(within(dialog).getByLabelText(/Change/), { target: { value: "3" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      const added = asked.find(
+        (request) => request.method === "post" && request.url === "/api/v1/adjustments"
+      );
+      expect(JSON.parse(added?.data ?? "{}")).toMatchObject({ item_id: 21, change: "3" });
+    });
+  });
+
   it("shows the store's pictures of a product it sells, and takes none of Hoard's own", async () => {
     await openSignedIn("/stock/products/7", signedIn(), {
       ...opened,
