@@ -15,7 +15,7 @@ export function LocationField({
   onChange: (value: number) => void;
 }) {
   const { t } = useTranslation("movements");
-  const locations = useListSettingsLocations().data ?? [];
+  const locations = useListSettingsLocations().data?.items ?? [];
   const locationName = useLocationName();
   const chosen = value ?? locations.find((place) => place.main)?.id;
   return (

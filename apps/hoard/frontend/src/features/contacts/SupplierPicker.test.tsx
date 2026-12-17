@@ -28,14 +28,14 @@ async function openNewPurchase(contacts: Answer, added: Answer = { status: 404 }
 
 describe("SupplierPicker", () => {
   it("says when the community has no contacts to pick from", async () => {
-    const dialog = await openNewPurchase({ status: 200, data: [] });
+    const dialog = await openNewPurchase({ status: 200, data: { items: [] } });
     await within(dialog).findByText(NOTICE);
   });
 
   it("says nothing of it when there are contacts", async () => {
     const dialog = await openNewPurchase({
       status: 200,
-      data: [{ id: 4, name: "Mill & Co", is_organization: true }],
+      data: { items: [{ id: 4, name: "Mill & Co", is_organization: true }] },
     });
     await within(dialog).findByText("Choose a supplier");
     expect(within(dialog).queryByText(NOTICE)).toBeNull();
@@ -44,7 +44,7 @@ describe("SupplierPicker", () => {
   it("says when Initiative can't be reached", async () => {
     const dialog = await openNewPurchase({
       status: 503,
-      data: { detail: "INITIATIVE_UNAVAILABLE" },
+      data: { code: "INITIATIVE_UNAVAILABLE" },
     });
     await within(dialog).findByText(/Initiative can't be reached right now/);
   });
@@ -52,7 +52,7 @@ describe("SupplierPicker", () => {
   it("clears the supplier picked", async () => {
     const dialog = await openNewPurchase({
       status: 200,
-      data: [{ id: 4, name: "Mill & Co", is_organization: true }],
+      data: { items: [{ id: 4, name: "Mill & Co", is_organization: true }] },
     });
     const picker = await within(dialog).findByRole("combobox", { name: "Supplier" });
 
@@ -68,8 +68,8 @@ describe("SupplierPicker", () => {
 
   it("says when Community contacts isn't installed to add a supplier to", async () => {
     const dialog = await openNewPurchase(
-      { status: 200, data: [] },
-      { status: 403, data: { detail: "COMMUNITY_CONTACTS_NOT_INSTALLED" } }
+      { status: 200, data: { items: [] } },
+      { status: 403, data: { code: "COMMUNITY_CONTACTS_NOT_INSTALLED" } }
     );
     fireEvent.click(await within(dialog).findByRole("combobox", { name: "Supplier" }));
     fireEvent.change(await screen.findByPlaceholderText("Search contacts"), {

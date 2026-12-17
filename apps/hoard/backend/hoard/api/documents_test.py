@@ -20,7 +20,7 @@ def _files(initiative_stand_in: InitiativeStandIn, names: dict[int, str]) -> lis
         assert request.url.params["include_content"] == "false"
         file_id = int(request.url.path.rsplit("/", 1)[1])
         if file_id not in names:
-            return httpx2.Response(404, json={"detail": "FILE_NOT_FOUND"})
+            return httpx2.Response(404, json={"code": "FILE_NOT_FOUND"})
         return httpx2.Response(
             200, json={"id": file_id, "name": names[file_id], "file_type": "lexical"}
         )
@@ -43,7 +43,7 @@ async def test_a_lot_lists_its_files_by_the_names_the_member_may_see(
     initiative_stand_in.consents.add((community_ref, "member-ref"))
     await sign_in(client)
 
-    listed = (await client.get("/api/v1/documents", params={"lot_id": sack.id})).json()
+    listed = (await client.get("/api/v1/documents", params={"lot_id": sack.id})).json()["items"]
     neither = await client.get("/api/v1/documents")
     both = await client.get("/api/v1/documents", params={"lot_id": sack.id, "base_id": 1})
 
@@ -54,7 +54,7 @@ async def test_a_lot_lists_its_files_by_the_names_the_member_may_see(
     assert listed[0]["created_by"] == "member-ref"
     assert set(readers) == {"member-ref"}
     for refused in (neither, both):
-        assert (refused.status_code, refused.json()) == (422, {"detail": "ONE_RECORD_REQUIRED"})
+        assert (refused.status_code, refused.json()["code"]) == (422, "ONE_RECORD_REQUIRED")
 
 
 async def test_a_member_links_a_file_they_may_open_and_unlinks_it(
@@ -78,22 +78,26 @@ async def test_a_member_links_a_file_they_may_open_and_unlinks_it(
 
     assert linked.status_code == 201
     assert (linked.json()["name"], again.json()["id"]) == ("Traceability plan", linked.json()["id"])
-    assert (hidden.status_code, hidden.json()) == (404, {"detail": "FILE_NOT_FOUND"})
-    assert (nowhere.status_code, nowhere.json()) == (404, {"detail": "NOT_FOUND"})
-    assert (unnamed.status_code, unnamed.json()) == (422, {"detail": "ONE_RECORD_REQUIRED"})
+    assert (hidden.status_code, hidden.json()["code"]) == (404, "FILE_NOT_FOUND")
+    assert (nowhere.status_code, nowhere.json()["code"]) == (404, "NOT_FOUND")
+    assert (unnamed.status_code, unnamed.json()["code"]) == (422, "ONE_RECORD_REQUIRED")
     # A production run takes files as the other records do.
     to_run = await client.post("/api/v1/documents", json={"file_id": 40, "run_id": run.id})
     assert to_run.status_code == 201
     assert [
         each["name"]
-        for each in (await client.get("/api/v1/documents", params={"run_id": run.id})).json()
+        for each in (await client.get("/api/v1/documents", params={"run_id": run.id})).json()[
+            "items"
+        ]
     ] == ["Traceability plan"]
 
     unlinked = await client.delete(f"/api/v1/documents/{linked.json()['id']}")
     gone = await client.delete(f"/api/v1/documents/{linked.json()['id']}")
 
     assert (unlinked.status_code, gone.status_code) == (204, 404)
-    assert (await client.get("/api/v1/documents", params={"base_id": batter.id})).json() == []
+    assert (await client.get("/api/v1/documents", params={"base_id": batter.id})).json()[
+        "items"
+    ] == []
 
 
 async def test_documents_wait_for_the_member_to_consent(
@@ -110,7 +114,7 @@ async def test_documents_wait_for_the_member_to_consent(
     linked = await client.post("/api/v1/documents", json={"file_id": 31, "lot_id": sack.id})
 
     for refused in (listed, linked):
-        assert (refused.status_code, refused.json()) == (403, {"detail": "FILES_CONSENT_REQUIRED"})
+        assert (refused.status_code, refused.json()["code"]) == (403, "FILES_CONSENT_REQUIRED")
 
 
 async def test_the_backup_period_is_the_longest_the_ticked_rules_ask(
@@ -158,7 +162,7 @@ async def test_a_material_links_its_safety_data_sheet_with_the_date_it_was_revis
 
     assert sheet.status_code == 201
     assert (sheet.json()["role"], sheet.json()["revised_on"]) == ("sds", "2025-04-01")
-    assert (on_lot.status_code, on_lot.json()) == (422, {"detail": "SDS_MATERIAL_ONLY"})
+    assert (on_lot.status_code, on_lot.json()["code"]) == (422, "SDS_MATERIAL_ONLY")
     assert (plain["role"], plain["revised_on"]) == (None, None)
 
     path = f"/api/v1/documents/{sheet.json()['id']}"

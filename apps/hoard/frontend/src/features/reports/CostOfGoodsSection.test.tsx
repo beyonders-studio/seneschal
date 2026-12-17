@@ -54,14 +54,14 @@ const fairTrade: HoardPropertyRead = {
 
 const answers = (balance: ReportBalanceRow[]) => ({
   "GET /api/v1/settings": { status: 200, data: { currency: "EUR" } },
-  "GET /api/v1/reports/reorder": { status: 200, data: [] },
+  "GET /api/v1/reports/reorder": { status: 200, data: { items: [] } },
   "GET /api/v1/reports/valuation": {
     status: 200,
     data: { currency: "EUR", items: [], total: "0" },
   },
   "GET /api/v1/reports/cost-of-goods": { status: 200, data: costOfGoods },
-  "GET /api/v1/reports/mass-balance": { status: 200, data: balance },
-  "GET /api/v1/properties": { status: 200, data: [fairTrade] },
+  "GET /api/v1/reports/mass-balance": { status: 200, data: { items: balance } },
+  "GET /api/v1/properties": { status: 200, data: { items: [fairTrade] } },
 });
 
 // jsdom has no layout, and the select scrolls its chosen option into view.

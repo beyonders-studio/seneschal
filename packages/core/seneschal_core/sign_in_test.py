@@ -116,7 +116,7 @@ async def test_a_renewal_still_being_renewed_elsewhere_is_kept_to_try_again(
     monkeypatch.setattr(CHAINS, "renew", in_flight)
     answer = await client.post(REFRESH)
 
-    assert (answer.status_code, answer.json()) == (503, {"detail": "INITIATIVE_UNAVAILABLE"})
+    assert (answer.status_code, answer.json()["code"]) == (503, "INITIATIVE_UNAVAILABLE")
     assert _renewal(client) == held
     assert "core_session" in client.cookies
 
@@ -132,7 +132,7 @@ async def test_a_renewal_presented_again_ends_the_whole_sign_in(
     _present(client, stolen)
     replayed = await client.post(REFRESH)
 
-    assert (replayed.status_code, replayed.json()) == (401, {"detail": "SIGN_IN_ENDED"})
+    assert (replayed.status_code, replayed.json()["code"]) == (401, "SIGN_IN_ENDED")
     cleared = replayed.headers.get_list("set-cookie")
     assert any(cookie.startswith('core_renew=""') for cookie in cleared)
     # The person's own renewal ended with the thief's.
@@ -148,7 +148,7 @@ async def test_signing_out_of_initiative_ends_the_sign_in_at_its_next_renewal(
     initiative_stand_in.end_sign_in()
     refused = await client.post(REFRESH)
 
-    assert (refused.status_code, refused.json()) == (401, {"detail": "SIGN_IN_ENDED"})
+    assert (refused.status_code, refused.json()["code"]) == (401, "SIGN_IN_ENDED")
 
 
 async def test_signing_out_ends_the_sign_in_and_clears_its_cookies(
@@ -169,7 +169,7 @@ async def test_a_renewal_the_app_did_not_seal_is_refused(client):
 
     refused = await client.post(REFRESH)
 
-    assert (refused.status_code, refused.json()) == (401, {"detail": "SIGN_IN_ENDED"})
+    assert (refused.status_code, refused.json()["code"]) == (401, "SIGN_IN_ENDED")
 
 
 async def test_a_return_without_its_pending_sign_in_is_turned_away(client):

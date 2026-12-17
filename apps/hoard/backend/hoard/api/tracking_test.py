@@ -47,7 +47,7 @@ async def test_an_administrator_sends_the_waiting_events_now(
         "failing": 0,
         "retry_at": None,
     }
-    assert (refused.status_code, refused.json()) == (403, {"detail": "ADMIN_ONLY"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "ADMIN_ONLY")
     assert (failed.json()["waiting"], failed.json()["failing"]) == (1, 1)
     assert failed.json()["retry_at"] is not None
     assert (sent.json()["waiting"], sent.json()["failing"]) == (0, 0)

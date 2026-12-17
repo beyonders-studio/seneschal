@@ -39,7 +39,7 @@ import time
 from collections.abc import Iterator, Mapping
 from typing import Any
 
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     CollectorRegistry,
@@ -262,11 +262,11 @@ def router(metrics: Metrics, token: str | None) -> APIRouter:
     @routes.get(PATH, include_in_schema=False)
     async def read_metrics(request: Request) -> Response:
         if not expected:
-            return Response(status_code=status.HTTP_404_NOT_FOUND)
+            raise HTTPException(status.HTTP_404_NOT_FOUND)
         presented = _bearer(request.headers.get("authorization"))
         if presented is None or not secrets.compare_digest(presented.strip().encode(), expected):
-            return Response(
-                status_code=status.HTTP_401_UNAUTHORIZED, headers={"WWW-Authenticate": "Bearer"}
+            raise HTTPException(
+                status.HTTP_401_UNAUTHORIZED, headers={"WWW-Authenticate": "Bearer"}
             )
         return Response(metrics.exposition(), media_type=CONTENT_TYPE_LATEST)
 

@@ -73,7 +73,7 @@ describe("A community's words", () => {
     fireEvent.click(await within(form).findByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(
-        asked.find((request) => request.method === "put" && request.url === "/api/v1/settings")
+        asked.find((request) => request.method === "patch" && request.url === "/api/v1/settings")
           ?.data
       ).toBe(JSON.stringify({ base_word: "blend", recipe_word: null }))
     );

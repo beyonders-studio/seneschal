@@ -61,16 +61,18 @@ const opened = {
   "GET /api/v1/products/7": { status: 200, data: CHAI },
   "GET /api/v1/products/7/images": {
     status: 200,
-    data: [
-      {
-        id: 30,
-        position: 0,
-        content_type: "image/png",
-        size: 10,
-        created_at: "2026-11-01T10:00:00Z",
-        created_by: "member-ref",
-      },
-    ],
+    data: {
+      items: [
+        {
+          id: 30,
+          position: 0,
+          content_type: "image/png",
+          size: 10,
+          created_at: "2026-11-01T10:00:00Z",
+          created_by: "member-ref",
+        },
+      ],
+    },
   },
 };
 
@@ -117,7 +119,7 @@ describe("ProductPage", () => {
     await openSignedIn("/stock/products/7", signedIn(), {
       ...opened,
       "GET /api/v1/products/7": { status: 200, data: LISTED },
-      "GET /api/v1/products/7/images": { status: 200, data: [] },
+      "GET /api/v1/products/7/images": { status: 200, data: { items: [] } },
       "GET /api/v1/stores/3/products/p1": { status: 200, data: IN_STORE },
     });
 
@@ -142,7 +144,7 @@ describe("ProductPage", () => {
     const asked = await openSignedIn("/stock/products/7", signedIn(), {
       ...opened,
       "GET /api/v1/products/7": { status: 200, data: LISTED },
-      "PUT /api/v1/products/7": { status: 409, data: { detail: "STORE_PRODUCT_CHANGED" } },
+      "PATCH /api/v1/products/7": { status: 409, data: { code: "STORE_PRODUCT_CHANGED" } },
     });
 
     await screen.findByRole("heading", { name: "Chai" });
@@ -154,7 +156,7 @@ describe("ProductPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await within(dialog).findByText(/This product changed in Shopify since you opened it/);
-    const sent = asked.find((request) => request.method === "put");
+    const sent = asked.find((request) => request.method === "patch");
     expect(JSON.parse(String(sent?.data))).toMatchObject({
       name: "Masala chai",
       store_versions: [{ store_id: 3, product_id: "p1", updated_at: "2026-11-14T09:00:00Z" }],
@@ -167,7 +169,7 @@ describe("ProductPage", () => {
     const asked = await openSignedIn("/stock/products/7", signedIn(), {
       ...opened,
       "GET /api/v1/products/7": { status: 200, data: LISTED },
-      "PUT /api/v1/products/7": { status: 200, data: { ...LISTED, status: "archived" } },
+      "PATCH /api/v1/products/7": { status: 200, data: { ...LISTED, status: "archived" } },
     });
 
     await screen.findByRole("heading", { name: "Chai" });
@@ -177,8 +179,11 @@ describe("ProductPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
 
     await waitFor(() => {
-      const sent = asked.find((request) => request.method === "put");
-      expect(JSON.parse(String(sent?.data))).toMatchObject({ name: "Chai", status: "archived" });
+      const sent = asked.find((request) => request.method === "patch");
+      expect(JSON.parse(String(sent?.data))).toEqual({
+        status: "archived",
+        store_versions: [{ store_id: 3, product_id: "p1", updated_at: "2026-11-14T09:00:00Z" }],
+      });
     });
     expect(asked.some((request) => request.method === "delete")).toBe(false);
   });
@@ -188,13 +193,15 @@ describe("ProductPage", () => {
       ...opened,
       "GET /api/v1/settings/units": {
         status: 200,
-        data: [
-          { id: 1, name: "g", standard: "gram", measure: "mass", aliases: [] },
-          { id: 2, name: "dozen", standard: "dozen", measure: "count", aliases: [] },
-        ],
+        data: {
+          items: [
+            { id: 1, name: "g", standard: "gram", measure: "mass", aliases: [] },
+            { id: 2, name: "dozen", standard: "dozen", measure: "count", aliases: [] },
+          ],
+        },
       },
       "GET /api/v1/settings/units/conversion": { status: 200, data: { factor: "12.000000" } },
-      "GET /api/v1/contacts": { status: 200, data: [] },
+      "GET /api/v1/contacts": { status: 200, data: { items: [] } },
       "POST /api/v1/products/7/variations": { status: 201, data: CHAI },
     });
 
@@ -384,10 +391,12 @@ describe("ProductPage", () => {
       ...opened,
       "GET /api/v1/settings/types": {
         status: 200,
-        data: [
-          { id: 32, kind: "product", name: null, shape: "made", is_default: true },
-          { id: 34, kind: "product", name: "Bought", shape: "bought", is_default: false },
-        ],
+        data: {
+          items: [
+            { id: 32, kind: "product", name: null, shape: "made", is_default: true },
+            { id: 34, kind: "product", name: "Bought", shape: "bought", is_default: false },
+          ],
+        },
       },
       "GET /api/v1/declarations/product/7": {
         status: 200,

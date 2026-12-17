@@ -21,7 +21,6 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   ListRecipesParams,
   PageRecipeRead,
   ReadRecipeParams,
@@ -74,7 +73,7 @@ export const getListRecipesQueryKey = (params?: ListRecipesParams) => {
 
 export const getListRecipesQueryOptions = <
   TData = Awaited<ReturnType<typeof listRecipes>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListRecipesParams,
   options?: {
@@ -97,7 +96,7 @@ export const getListRecipesQueryOptions = <
 };
 
 export type ListRecipesQueryResult = NonNullable<Awaited<ReturnType<typeof listRecipes>>>;
-export type ListRecipesQueryError = ErrorType<void | HTTPValidationError>;
+export type ListRecipesQueryError = ErrorType<void>;
 
 /**
  * Recipes by the name of what they make: those of one product (its
@@ -107,7 +106,7 @@ export type ListRecipesQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useListRecipes<
   TData = Awaited<ReturnType<typeof listRecipes>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: undefined | ListRecipesParams,
   options: {
@@ -132,7 +131,7 @@ export function useListRecipes<
  */
 export function useListRecipes<
   TData = Awaited<ReturnType<typeof listRecipes>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListRecipesParams,
   options?: {
@@ -157,7 +156,7 @@ export function useListRecipes<
  */
 export function useListRecipes<
   TData = Awaited<ReturnType<typeof listRecipes>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListRecipesParams,
   options?: {
@@ -174,7 +173,7 @@ export function useListRecipes<
  */
 export function useListRecipes<
   TData = Awaited<ReturnType<typeof listRecipes>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListRecipesParams,
   options?: {

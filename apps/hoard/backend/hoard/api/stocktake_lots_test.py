@@ -138,7 +138,7 @@ async def test_a_lot_is_added_only_to_a_stocktake_counting_lots_at_its_location(
     refused = await client.post(f"{STOCKTAKES}/{by_item['id']}/rows", json={"lot_id": here.id})
     mismatch = await client.post(f"{STOCKTAKES}/{by_lot['id']}/rows", json={"lot_id": elsewhere.id})
 
-    assert (refused.status_code, refused.json()) == (409, {"detail": "STOCKTAKE_NOT_BY_LOT"})
-    assert (mismatch.status_code, mismatch.json()) == (422, {"detail": "STOCKTAKE_LOT_MISMATCH"})
+    assert (refused.status_code, refused.json()["code"]) == (409, "STOCKTAKE_NOT_BY_LOT")
+    assert (mismatch.status_code, mismatch.json()["code"]) == (422, "STOCKTAKE_LOT_MISMATCH")
     assert by_item["lot_count"] is None
     assert [row["lot"] for row in by_item["rows"]] == [None]

@@ -67,8 +67,8 @@ async function openReceive(scan: ScanRead) {
   const asked = await openSignedIn("/stock/purchases/5", signedIn(), {
     ...SETTINGS,
     "GET /api/v1/purchases/5": { status: 200, data: purchase },
-    "GET /api/v1/contacts": { status: 200, data: [] },
-    "GET /api/v1/members": { status: 200, data: [] },
+    "GET /api/v1/contacts": { status: 200, data: { items: [] } },
+    "GET /api/v1/members": { status: 200, data: { items: [] } },
     "POST /api/v1/scans": { status: 200, data: scan },
     "PUT /api/v1/items/3/gtin": { status: 200, data: { gtin: "09506000134352" } },
   });

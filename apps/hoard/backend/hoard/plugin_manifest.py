@@ -1072,9 +1072,9 @@ WEBHOOKS: dict[str, Any] = {
     "route": {"header": "X-Shopify-Shop-Domain", "connection": SHOPIFY, "field": "shop_domain"},
 }
 
-#: The oldest plug-in API contract whose routes Hoard calls: a connection
-#: borrowed from another plug-in is 11.6's.
-MIN_PLUGIN_API = "11.6"
+#: The oldest plug-in API contract whose routes Hoard calls: contacts and files
+#: without an ending slash, and an error's ``code``, are 11.8's.
+MIN_PLUGIN_API = "11.8"
 
 #: What Initiative runs for each community: each store reconciled, and its
 #: subscriptions kept.

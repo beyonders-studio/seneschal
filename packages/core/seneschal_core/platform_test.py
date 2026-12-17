@@ -141,7 +141,7 @@ async def test_a_status_call_without_a_status_is_refused(
 ):
     answer = await _call(client, initiative_stand_in, hook, community_ref, {"status": status})
 
-    assert (answer.status_code, answer.json()) == (400, {"detail": "REQUEST_INVALID"})
+    assert (answer.status_code, answer.json()["code"]) == (400, "REQUEST_INVALID")
 
 
 async def test_entitlement_keeps_billings_newest_statement(
@@ -202,7 +202,7 @@ async def test_a_statement_billing_did_not_sign_applies_nothing(
         client, initiative_stand_in, "entitlement", community_ref, {"statement": statement}
     )
 
-    assert (answer.status_code, answer.json()) == (422, {"detail": "STATEMENT_REFUSED"})
+    assert (answer.status_code, answer.json()["code"]) == (422, "STATEMENT_REFUSED")
     assert await _registered(serving_database, community_ref) is None
 
 
@@ -218,7 +218,7 @@ async def test_a_statement_for_another_community_applies_nothing(
         client, initiative_stand_in, "entitlement", community_ref, {"statement": statement}
     )
 
-    assert (answer.status_code, answer.json()) == (422, {"detail": "STATEMENT_REFUSED"})
+    assert (answer.status_code, answer.json()["code"]) == (422, "STATEMENT_REFUSED")
     assert await _registered(serving_database, community_ref) is None
 
 
@@ -227,7 +227,7 @@ async def test_a_hook_the_app_does_not_handle_is_not_found(
 ):
     answer = await _call(client, initiative_stand_in, "schedule", community_ref)
 
-    assert (answer.status_code, answer.json()) == (404, {"detail": "HOOK_UNKNOWN"})
+    assert (answer.status_code, answer.json()["code"]) == (404, "HOOK_UNKNOWN")
 
 
 async def test_a_hook_needs_its_own_token(client, initiative_stand_in, community_ref):
@@ -240,7 +240,7 @@ async def test_a_hook_needs_its_own_token(client, initiative_stand_in, community
         {"Authorization": f"Bearer {handoff}"},
     ):
         answer = await client.post("/v1/hooks/erase", json={}, headers=headers)
-        assert (answer.status_code, answer.json()) == (401, {"detail": "INVALID_TOKEN"})
+        assert (answer.status_code, answer.json()["code"]) == (401, "INVALID_TOKEN")
 
 
 async def test_an_endpoint_call_names_the_endpoint_its_token_was_minted_for(
@@ -258,8 +258,8 @@ async def test_an_endpoint_call_names_the_endpoint_its_token_was_minted_for(
         "/v1/endpoints", json={"endpoint": "plugin.core-test.stock"}, headers=headers()
     )
 
-    assert (mismatched.status_code, mismatched.json()) == (400, {"detail": "REQUEST_INVALID"})
-    assert (unknown.status_code, unknown.json()) == (400, {"detail": "ENDPOINT_UNKNOWN"})
+    assert (mismatched.status_code, mismatched.json()["code"]) == (400, "REQUEST_INVALID")
+    assert (unknown.status_code, unknown.json()["code"]) == (400, "ENDPOINT_UNKNOWN")
 
 
 async def test_a_body_is_read_only_once_its_token_is_taken(
@@ -273,8 +273,8 @@ async def test_a_body_is_read_only_once_its_token_is_taken(
         "/v1/hooks/installed", content=body, headers={"Authorization": f"Bearer {token}"}
     )
 
-    assert (without.status_code, without.json()) == (401, {"detail": "INVALID_TOKEN"})
-    assert (taken.status_code, taken.json()) == (413, {"detail": "REQUEST_TOO_LARGE"})
+    assert (without.status_code, without.json()["code"]) == (401, "INVALID_TOKEN")
+    assert (taken.status_code, taken.json()["code"]) == (413, "REQUEST_TOO_LARGE")
 
 
 async def test_each_token_is_taken_once(client, initiative_stand_in, community_ref):
@@ -285,7 +285,7 @@ async def test_each_token_is_taken_once(client, initiative_stand_in, community_r
     again = await client.post("/v1/hooks/installed", json={}, headers=headers)
 
     assert first.status_code == 204
-    assert (again.status_code, again.json()) == (401, {"detail": "INVALID_TOKEN"})
+    assert (again.status_code, again.json()["code"]) == (401, "INVALID_TOKEN")
 
 
 async def test_a_hook_may_answer_with_an_object(client, initiative_stand_in, community_ref):
@@ -343,7 +343,7 @@ async def test_a_setup_call_that_is_not_one_is_refused(
 ):
     answer = await _call(client, initiative_stand_in, "setup", community_ref, body)
 
-    assert (answer.status_code, answer.json()) == (400, {"detail": "REQUEST_INVALID"})
+    assert (answer.status_code, answer.json()["code"]) == (400, "REQUEST_INVALID")
 
 
 async def test_a_setup_initiative_would_not_take_is_not_sent(
@@ -353,7 +353,7 @@ async def test_a_setup_initiative_would_not_take_is_not_sent(
         client, initiative_stand_in, "setup", community_ref, {"connection": "shop", "broken": True}
     )
 
-    assert (answer.status_code, answer.json()) == (500, {"detail": "HOOK_ANSWER_INVALID"})
+    assert (answer.status_code, answer.json()["code"]) == (500, "HOOK_ANSWER_INVALID")
 
 
 async def test_a_webhook_carries_a_stores_delivery_of_up_to_a_mebibyte(
@@ -370,7 +370,7 @@ async def test_a_webhook_carries_a_stores_delivery_of_up_to_a_mebibyte(
 
     assert taken.status_code == 204
     assert escaped_taken.status_code == 204
-    assert (refused.status_code, refused.json()) == (413, {"detail": "REQUEST_TOO_LARGE"})
+    assert (refused.status_code, refused.json()["code"]) == (413, "REQUEST_TOO_LARGE")
 
 
 async def test_an_email_is_decoded_and_written_for_the_member_who_sent_it(
@@ -393,7 +393,7 @@ async def test_an_email_is_decoded_and_written_for_the_member_who_sent_it(
         {"member": "uref_alice", "actor": "uref_alice", "size": len(message)},
     )
     for refused in (unnamed, not_base64):
-        assert (refused.status_code, refused.json()) == (400, {"detail": "REQUEST_INVALID"})
+        assert (refused.status_code, refused.json()["code"]) == (400, "REQUEST_INVALID")
 
 
 #: The core's own endpoints (``conftest.py``): one only Initiative calls, and
@@ -450,7 +450,7 @@ async def test_another_plug_in_calls_only_a_public_endpoint_and_is_recorded(
         actor="installation",
     )
 
-    assert (refused.status_code, refused.json()) == (401, {"detail": "INVALID_TOKEN"})
+    assert (refused.status_code, refused.json()["code"]) == (401, "INVALID_TOKEN")
     assert as_member.json()["result"] == {
         "caller": "beyonders-studio.automations",
         "actor": "member-9",
@@ -468,4 +468,4 @@ async def test_a_community_that_may_not_change_is_refused_a_write(
         client, initiative_stand_in, WHO, community_ref, community_status="read_only"
     )
 
-    assert (answer.status_code, answer.json()) == (403, {"detail": "READ_ONLY"})
+    assert (answer.status_code, answer.json()["code"]) == (403, "READ_ONLY")

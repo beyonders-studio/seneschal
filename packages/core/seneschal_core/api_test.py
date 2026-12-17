@@ -88,7 +88,7 @@ async def test_a_read_only_organization_reads_but_changes_nothing(
 
     refused = await client.post("/widgets")
 
-    assert (refused.status_code, refused.json()) == (403, {"detail": "READ_ONLY"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "READ_ONLY")
     assert (await client.get("/widgets")).status_code == 200
     assert (await client.get("/api/v1/auth/me")).json()["read_only"] is True
 
@@ -114,7 +114,7 @@ async def test_a_suspended_community_reaches_nothing(client, initiative_stand_in
     )
 
     for answer in (await client.get("/widgets"), await client.get("/api/v1/auth/me")):
-        assert (answer.status_code, answer.json()) == (403, {"detail": "COMMUNITY_UNAVAILABLE"})
+        assert (answer.status_code, answer.json()["code"]) == (403, "COMMUNITY_UNAVAILABLE")
 
 
 async def test_an_endpoint_answers_in_initiatives_envelope(

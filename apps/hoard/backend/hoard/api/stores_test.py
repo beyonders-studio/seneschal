@@ -144,7 +144,7 @@ async def test_the_stores_are_listed_with_how_their_listings_and_pushes_stand(
     await db.commit()
     await sign_in(client)
 
-    [read] = (await client.get("/api/v1/stores")).json()
+    [read] = (await client.get("/api/v1/stores")).json()["items"]
 
     assert {
         key: read[key]
@@ -181,7 +181,7 @@ async def test_an_admin_reads_the_store_again_and_maps_its_locations(
     shop.shop_locations = {"loc-1": "Shop", "loc-2": "Warehouse"}
     await sign_in(client)
     refused = await client.post(f"/api/v1/stores/{store.id}/refresh")
-    assert (refused.status_code, refused.json()) == (403, {"detail": "ADMIN_ONLY"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "ADMIN_ONLY")
 
     await sign_in(client, admin=True)
     read = (await client.post(f"/api/v1/stores/{store.id}/refresh")).json()
@@ -199,7 +199,7 @@ async def test_an_admin_reads_the_store_again_and_maps_its_locations(
     unknown = await client.put(
         f"/api/v1/stores/{store.id}/locations/{warehouse['id']}", json={"location_id": 999999}
     )
-    assert (unknown.status_code, unknown.json()) == (422, {"detail": "LOCATION_UNKNOWN"})
+    assert (unknown.status_code, unknown.json()["code"]) == (422, "LOCATION_UNKNOWN")
     sold = (await db.exec(select(Listing.item_id).where(Listing.variant_id == "v1"))).one()
     assert sold == large.id
 
@@ -222,12 +222,12 @@ async def test_a_consignees_location_is_never_mapped_to_a_stores(
         f"/api/v1/stores/{store.id}/locations/{store_location.id}",
         json={"location_id": consignee.id},
     )
-    assert (refused.status_code, refused.json()) == (422, {"detail": "LOCATION_CONSIGNEE"})
+    assert (refused.status_code, refused.json()["code"]) == (422, "LOCATION_CONSIGNEE")
     chosen = await client.post(
         f"/api/v1/stores/{pending.id}/sync",
         json={"locations": [{"external_id": "loc-1", "location_id": consignee.id}]},
     )
-    assert (chosen.status_code, chosen.json()) == (422, {"detail": "LOCATION_CONSIGNEE"})
+    assert (chosen.status_code, chosen.json()["code"]) == (422, "LOCATION_CONSIGNEE")
 
     mapped = await client.put(
         f"/api/v1/stores/{store.id}/locations/{store_location.id}",
@@ -237,7 +237,7 @@ async def test_a_consignees_location_is_never_mapped_to_a_stores(
     marked = await client.patch(
         f"/api/v1/settings/locations/{corner.id}", json={"name": "Corner", "consignee": True}
     )
-    assert (marked.status_code, marked.json()) == (409, {"detail": "CONSIGNEE_MAPPED"})
+    assert (marked.status_code, marked.json()["code"]) == (409, "CONSIGNEE_MAPPED")
 
 
 async def test_mapping_a_location_queues_what_is_available_there(
@@ -286,12 +286,12 @@ async def test_a_pending_store_is_neither_read_again_nor_written_to(
 
     for refused in (
         await client.post(f"/api/v1/stores/{pending.id}/refresh"),
-        await client.put(
+        await client.patch(
             f"/api/v1/stores/{pending.id}/products/p1", json={"title": "Chai", "updated_at": None}
         ),
         await client.post(f"/api/v1/stores/{pending.id}/products", json={"product_id": product.id}),
     ):
-        assert (refused.status_code, refused.json()) == (409, {"detail": "STORE_NOT_SYNCED"})
+        assert (refused.status_code, refused.json()["code"]) == (409, "STORE_NOT_SYNCED")
     assert shop.shop_products["p1"].title == "Chai"
 
 
@@ -322,7 +322,7 @@ async def test_a_store_product_is_read_from_its_copy_with_prices_only_for_costs(
     assert [v["price"] for v in priced["variants"]] == ["12.500000", "8.000000"]
 
     missing = await client.get(f"/api/v1/stores/{store.id}/products/nope")
-    assert (missing.status_code, missing.json()) == (404, {"detail": "NOT_FOUND"})
+    assert (missing.status_code, missing.json()["code"]) == (404, "NOT_FOUND")
 
 
 async def test_a_store_product_is_edited_live_and_its_answer_kept(
@@ -340,7 +340,7 @@ async def test_a_store_product_is_edited_live_and_its_answer_kept(
         "published_on": [],
     }
 
-    saved = (await client.put(f"/api/v1/stores/{store.id}/products/p1", json=body)).json()
+    saved = (await client.patch(f"/api/v1/stores/{store.id}/products/p1", json=body)).json()
 
     held = shop.shop_products["p1"]
     assert (held.title, held.description, held.status, held.published_on) == (
@@ -362,10 +362,14 @@ async def test_a_store_product_is_edited_live_and_its_answer_kept(
     assert read["updated_at"] == saved["updated_at"] is not None
 
     await sign_in(client, COSTS)
-    await client.put(
-        f"/api/v1/stores/{store.id}/products/p1", json={**body, "updated_at": read["updated_at"]}
+    await client.patch(
+        f"/api/v1/stores/{store.id}/products/p1",
+        json={"updated_at": read["updated_at"], "variants": [{"id": "v1", "price": "99"}]},
     )
-    assert shop.shop_products["p1"].variants[0].price == Decimal("99")
+    # What an edit leaves out stays as the store has it.
+    kept = shop.shop_products["p1"]
+    assert (kept.title, kept.status, kept.images) == (held.title, held.status, held.images)
+    assert (kept.variants[0].sku, kept.variants[0].price) == ("CHAI-L", Decimal("99"))
 
 
 async def test_a_store_product_changed_in_the_store_is_not_written_over(
@@ -380,12 +384,12 @@ async def test_a_store_product_changed_in_the_store_is_not_written_over(
         shop.shop_products["p1"], title="Chai, renamed in the store", updated_at=changed
     )
 
-    refused = await client.put(
+    refused = await client.patch(
         f"/api/v1/stores/{store.id}/products/p1",
         json={"updated_at": opened["updated_at"], "title": "Masala chai"},
     )
 
-    assert (refused.status_code, refused.json()) == (409, {"detail": "STORE_PRODUCT_CHANGED"})
+    assert (refused.status_code, refused.json()["code"]) == (409, "STORE_PRODUCT_CHANGED")
     assert shop.shop_products["p1"].title == "Chai, renamed in the store"
     # Hoard's copy now holds the store's version, for the page to show.
     read = (await client.get(f"/api/v1/stores/{store.id}/products/p1")).json()
@@ -423,16 +427,16 @@ async def test_a_store_that_is_not_connected_or_refuses_is_refused(
     shop.refuse = ConnectError.STORE_UNREACHABLE
     edit = {"title": "Chai", "updated_at": None}
 
-    refused = await client.put(f"/api/v1/stores/{store.id}/products/p1", json=edit)
-    assert (refused.status_code, refused.json()) == (502, {"detail": "STORE_UNREACHABLE"})
+    refused = await client.patch(f"/api/v1/stores/{store.id}/products/p1", json=edit)
+    assert (refused.status_code, refused.json()["code"]) == (502, "STORE_UNREACHABLE")
     locations = await client.get(f"/api/v1/stores/{store.id}/store-locations")
-    assert (locations.status_code, locations.json()) == (502, {"detail": "STORE_UNREACHABLE"})
+    assert (locations.status_code, locations.json()["code"]) == (502, "STORE_UNREACHABLE")
 
     store.connected = False
     db.add(store)
     await db.commit()
-    cleared = await client.put(f"/api/v1/stores/{store.id}/products/p1", json=edit)
-    assert (cleared.status_code, cleared.json()) == (409, {"detail": "STORE_NOT_CONNECTED"})
+    cleared = await client.patch(f"/api/v1/stores/{store.id}/products/p1", json=edit)
+    assert (cleared.status_code, cleared.json()["code"]) == (409, "STORE_NOT_CONNECTED")
 
 
 async def test_the_push_log_is_newest_first(client, sign_in, db: WriteSession, store: Store):
@@ -471,21 +475,21 @@ async def test_an_admin_queues_a_pending_stores_sync_with_its_location_choices(
     }
     await sign_in(client)
     refused = await client.post(f"/api/v1/stores/{pending.id}/sync", json=choices)
-    assert (refused.status_code, refused.json()) == (403, {"detail": "ADMIN_ONLY"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "ADMIN_ONLY")
 
     await sign_in(client, admin=True)
-    found = (await client.get(f"/api/v1/stores/{pending.id}/store-locations")).json()
+    found = (await client.get(f"/api/v1/stores/{pending.id}/store-locations")).json()["items"]
     assert found == [
         {"external_id": "loc-1", "name": "Shop"},
         {"external_id": "loc-2", "name": "Warehouse"},
     ]
-    [read] = (await client.get("/api/v1/stores")).json()
+    [read] = (await client.get("/api/v1/stores")).json()["items"]
     assert (read["state"], read["sync_job_id"]) == ("pending", None)
     unknown = await client.post(
         f"/api/v1/stores/{pending.id}/sync",
         json={"locations": [{"external_id": "loc-1", "location_id": 999999}]},
     )
-    assert (unknown.status_code, unknown.json()) == (422, {"detail": "LOCATION_UNKNOWN"})
+    assert (unknown.status_code, unknown.json()["code"]) == (422, "LOCATION_UNKNOWN")
 
     queued = await client.post(f"/api/v1/stores/{pending.id}/sync", json=choices)
 
@@ -499,10 +503,10 @@ async def test_an_admin_queues_a_pending_stores_sync_with_its_location_choices(
     ]
     again = await client.post(f"/api/v1/stores/{pending.id}/sync", json=choices)
     assert again.json()["id"] == job["id"]
-    [read] = (await client.get("/api/v1/stores")).json()
+    [read] = (await client.get("/api/v1/stores")).json()["items"]
     assert (read["state"], read["sync_job_id"]) == ("syncing", job["id"])
     busy = await client.post(f"/api/v1/stores/{pending.id}/unsync")
-    assert (busy.status_code, busy.json()) == (409, {"detail": "STORE_SYNCING"})
+    assert (busy.status_code, busy.json()["code"]) == (409, "STORE_SYNCING")
 
 
 async def test_a_synced_or_disconnected_store_is_not_synced_again(
@@ -510,13 +514,13 @@ async def test_a_synced_or_disconnected_store_is_not_synced_again(
 ):
     await sign_in(client, admin=True)
     synced = await client.post(f"/api/v1/stores/{store.id}/sync", json={})
-    assert (synced.status_code, synced.json()) == (409, {"detail": "STORE_SYNCED"})
+    assert (synced.status_code, synced.json()["code"]) == (409, "STORE_SYNCED")
 
     store.connected, store.imported_at = False, None
     db.add(store)
     await db.commit()
     cleared = await client.post(f"/api/v1/stores/{store.id}/sync", json={})
-    assert (cleared.status_code, cleared.json()) == (409, {"detail": "STORE_NOT_CONNECTED"})
+    assert (cleared.status_code, cleared.json()["code"]) == (409, "STORE_NOT_CONNECTED")
 
 
 async def test_a_sync_is_refused_while_hoard_is_read_only(
@@ -533,7 +537,7 @@ async def test_a_sync_is_refused_while_hoard_is_read_only(
 
     refused = await client.post(f"/api/v1/stores/{pending.id}/sync", json={})
 
-    assert (refused.status_code, refused.json()) == (403, {"detail": "READ_ONLY"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "READ_ONLY")
 
 
 async def test_removing_the_sync_keeps_what_it_brought_in(
@@ -564,7 +568,7 @@ async def test_removing_the_sync_keeps_what_it_brought_in(
     shop.subscriptions.add(ADDRESS)
     await sign_in(client)
     refused = await client.post(f"/api/v1/stores/{store.id}/unsync")
-    assert (refused.status_code, refused.json()) == (403, {"detail": "ADMIN_ONLY"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "ADMIN_ONLY")
 
     await sign_in(client, admin=True)
     read = (await client.post(f"/api/v1/stores/{store.id}/unsync")).json()

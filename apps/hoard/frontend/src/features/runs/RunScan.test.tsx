@@ -85,8 +85,8 @@ async function scanInto(scan: ScanRead) {
   cameraReads("L-1");
   const asked = await openSignedIn("/production/runs/5", signedIn(), {
     ...SETTINGS,
-    "GET /api/v1/members": { status: 200, data: [] },
-    "GET /api/v1/documents": { status: 200, data: [] },
+    "GET /api/v1/members": { status: 200, data: { items: [] } },
+    "GET /api/v1/documents": { status: 200, data: { items: [] } },
     "GET /api/v1/runs/5": { status: 200, data: run },
     "POST /api/v1/scans": { status: 200, data: scan },
     "PATCH /api/v1/runs/5/lines/9": {

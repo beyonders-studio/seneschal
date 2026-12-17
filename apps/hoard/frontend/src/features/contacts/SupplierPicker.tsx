@@ -7,7 +7,7 @@ import {
   useCreateContact,
   useListContacts,
 } from "@/api/generated/contacts/contacts";
-import type { ContactRead } from "@/api/generated/hoard.schemas";
+import type { ItemListContactRead } from "@/api/generated/hoard.schemas";
 import { toast } from "@/components/Toaster";
 import { errorMessage } from "@/lib/errors";
 import { Combobox } from "@/ui/combobox";
@@ -22,7 +22,7 @@ const useContacts = () => useListContacts({ query: { staleTime: CONTACTS_FRESH_M
  *  while they load or for a contact Hoard can no longer see. */
 export function useSupplierNames(): (contactId: number | null | undefined) => string {
   const { data } = useContacts();
-  return (contactId) => data?.find((contact) => contact.id === contactId)?.name ?? "";
+  return (contactId) => data?.items.find((contact) => contact.id === contactId)?.name ?? "";
 }
 
 /**
@@ -48,10 +48,9 @@ export function SupplierPicker({
   const addSupplier = async (name: string) => {
     try {
       const made = await add.mutateAsync({ data: { name } });
-      queries.setQueryData<ContactRead[]>(getListContactsQueryKey(), (known) => [
-        ...(known ?? []),
-        made,
-      ]);
+      queries.setQueryData<ItemListContactRead>(getListContactsQueryKey(), (known) => ({
+        items: [...(known?.items ?? []), made],
+      }));
       onChange(made.id);
     } catch (error) {
       toast.error(errorMessage(error, t, "suppliers.addFailed"));
@@ -62,7 +61,7 @@ export function SupplierPicker({
   return (
     <Field
       label={label ?? t("suppliers.label")}
-      hint={contacts.data?.length === 0 ? t("suppliers.noContacts") : undefined}
+      hint={contacts.data?.items.length === 0 ? t("suppliers.noContacts") : undefined}
       error={contacts.isError ? errorMessage(contacts.error, t, "suppliers.loadFailed") : undefined}
     >
       <Combobox
@@ -70,7 +69,7 @@ export function SupplierPicker({
           // Clearing is listed first while there is something to clear: "" is
           // no contact's id.
           ...(value !== null ? [{ value: "", label: t("ui:clear"), icon: X }] : []),
-          ...(contacts.data ?? []).map((contact) => ({
+          ...(contacts.data?.items ?? []).map((contact) => ({
             value: String(contact.id),
             label: contact.name,
           })),

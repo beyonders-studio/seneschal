@@ -45,7 +45,7 @@ const LISTINGS = 200;
  *  It is added only to a synced store. */
 export function StoreSection({ product }: { product: ProductDetail }) {
   const { t } = useTranslation("stores");
-  const stores = useListStores().data ?? [];
+  const stores = useListStores().data?.items ?? [];
   const listings = useListListings({ product_id: product.id, limit: LISTINGS }).data?.items;
   if (!listings) return <p className="text-muted-foreground">{t("hoard:common.loading")}</p>;
 

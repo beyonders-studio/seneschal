@@ -62,8 +62,8 @@ const fact = (label: string) => screen.getByText(label).parentElement as HTMLEle
 
 const ANSWERS = {
   ...SETTINGS,
-  "GET /api/v1/members": { status: 200, data: [] },
-  "GET /api/v1/documents": { status: 200, data: [] },
+  "GET /api/v1/members": { status: 200, data: { items: [] } },
+  "GET /api/v1/documents": { status: 200, data: { items: [] } },
 };
 
 describe("RunPage", () => {

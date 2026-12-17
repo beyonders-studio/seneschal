@@ -79,7 +79,7 @@ export function SdsSection({ material }: { material: MaterialDetail }) {
       <p className="text-sm text-muted-foreground">{errorMessage(error, t, "section.failed")}</p>
     );
   if (!documents) return null;
-  const sheets = documents.filter((document) => document.role === "sds");
+  const sheets = documents.items.filter((document) => document.role === "sds");
   return (
     <div className="flex flex-col gap-2">
       {material.sds_missing && (

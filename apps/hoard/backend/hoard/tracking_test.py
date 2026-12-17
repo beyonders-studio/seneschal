@@ -159,9 +159,9 @@ async def test_linking_refuses_another_initiatives_record_and_a_task_tracking_an
     taken = await link("purchase", purchase.id, 41, 12)
     unknown = await link("lot", 1, 42, 12)
 
-    assert (elsewhere.status_code, elsewhere.json()) == (404, {"detail": "NOT_FOUND"})
-    assert (taken.status_code, taken.json()) == (409, {"detail": "TASK_TRACKS_ANOTHER"})
-    assert (unknown.status_code, unknown.json()) == (400, {"detail": "REQUEST_INVALID"})
+    assert (elsewhere.status_code, elsewhere.json()["code"]) == (404, "NOT_FOUND")
+    assert (taken.status_code, taken.json()["code"]) == (409, "TASK_TRACKS_ANOTHER")
+    assert (unknown.status_code, unknown.json()["code"]) == (400, "REQUEST_INVALID")
 
 
 async def test_a_read_only_community_links_and_completes_nothing(
@@ -191,7 +191,7 @@ async def test_a_read_only_community_links_and_completes_nothing(
     )
 
     for refused in (linked, completed):
-        assert (refused.status_code, refused.json()) == (403, {"detail": "READ_ONLY"})
+        assert (refused.status_code, refused.json()["code"]) == (403, "READ_ONLY")
     assert initiative_stand_in.metadata == {}
 
 
@@ -233,7 +233,7 @@ async def test_a_tasks_button_completes_its_run_at_the_actual_quantity(
     assert answer.status_code == 200, answer.text
     assert answer.json()["result"] == {"run_id": run.id, "code": "R-0001", "status": "completed"}
     assert asked == [(Decimal("12.5"), date.today(), "viewer-1")]
-    assert (again.status_code, again.json()) == (409, {"detail": "RUN_COMPLETED"})
+    assert (again.status_code, again.json()["code"]) == (409, "RUN_COMPLETED")
 
 
 async def test_a_tasks_button_receives_its_purchase_in_full(
@@ -386,7 +386,7 @@ async def test_an_event_initiative_refuses_is_dropped(
     app: FastAPI, initiative_stand_in, community_ref, serving_database: Database, db
 ):
     initiative_stand_in.routes[EMIT] = lambda _request: httpx2.Response(
-        422, json={"detail": "UNKNOWN_EVENT_TYPE"}
+        422, json={"code": "UNKNOWN_EVENT_TYPE"}
     )
     await events.record(db, Event(EventName.STOCK_LOW, {"kind": "material", "id": 1}))
     await db.commit()

@@ -6,7 +6,7 @@ import { SETTINGS } from "@/features/items/testing";
 import { openSignedIn, signedIn } from "@/testing";
 
 const offered = (added: boolean, started = false): SetupsRead => ({
-  setups: [
+  items: [
     { key: "bakery_food", added: false, words: ["units.case"], questions: [] },
     { key: "cosmetics_soap", added: false, words: ["hold_reasons.curing"], questions: [] },
     {
@@ -36,10 +36,10 @@ const answers = (setups: SetupsRead) => ({
   ...SETTINGS,
   "GET /api/v1/materials": { status: 200, data: { items: [], total: 0 } },
   "GET /api/v1/setups": { status: 200, data: setups },
-  "POST /api/v1/setups/drinks/add": { status: 200, data: offered(true).setups[3] },
-  "POST /api/v1/setups/crafts_assembly/add": { status: 200, data: offered(false).setups[2] },
+  "POST /api/v1/setups/drinks/add": { status: 200, data: offered(true).items[3] },
+  "POST /api/v1/setups/crafts_assembly/add": { status: 200, data: offered(false).items[2] },
   "POST /api/v1/setups/blank": { status: 200, data: offered(false, true) },
-  "POST /api/v1/setups/esthetics_skin_care/add": { status: 200, data: offered(true).setups[5] },
+  "POST /api/v1/setups/esthetics_skin_care/add": { status: 200, data: offered(true).items[5] },
 });
 
 // The list scrolls the option it marks into view, which jsdom can't.

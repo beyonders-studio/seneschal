@@ -29,7 +29,7 @@ describe("BackupSection", () => {
       signedIn({ page: "settings", admin: true }),
       {
         "GET /api/v1/settings": settings(["eu_food"]),
-        "PUT /api/v1/settings": settings(["eu_food", "canada_food"]),
+        "PATCH /api/v1/settings": settings(["eu_food", "canada_food"]),
         "GET /api/v1/documents/backup-period": { status: 200, data: { months: 6 } },
       }
     );
@@ -38,8 +38,8 @@ describe("BackupSection", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Canada: food traceability" }));
 
     await waitFor(() => {
-      const put = asked.find((each) => each.method === "put");
-      expect(JSON.parse(String(put?.data))).toEqual({ regimes: ["eu_food", "canada_food"] });
+      const patch = asked.find((each) => each.method === "patch");
+      expect(JSON.parse(String(patch?.data))).toEqual({ regimes: ["eu_food", "canada_food"] });
     });
     await waitFor(() =>
       expect(asked.filter((each) => each.url === "/api/v1/documents/backup-period")).toHaveLength(2)

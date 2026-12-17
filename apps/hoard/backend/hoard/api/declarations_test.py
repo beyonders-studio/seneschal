@@ -105,7 +105,7 @@ async def test_only_a_bought_lot_records_allergens_of_its_own(
 
     assert (bought.status_code, bought.json()["recorded_allergens"]) == (200, [])
     assert bought.json()["recorded_fragrance"] == {"citral": "1.5"}
-    assert (made.status_code, made.json()) == (422, {"detail": "NOT_BOUGHT"})
+    assert (made.status_code, made.json()["code"]) == (422, "NOT_BOUGHT")
 
 
 async def test_a_product_records_what_it_declares_without_a_recipe(

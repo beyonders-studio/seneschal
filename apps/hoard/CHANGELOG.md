@@ -10,6 +10,14 @@ All notable changes to Hoard are recorded here. The format follows
 
 - **Adjust stock from an item's page.** A material's, base's or product's stock table has an **Adjust stock** button beside **Move stock**, which adds a change by hand to that item, or to a variation picked on a product's page, without searching for it.
 
+### Changed
+
+- **Hoard's API follows the same standard as Initiative's.** A list answers its records under `items`. A refused request answers a standard error (RFC 9457) that names its reason in `code`. Settings, materials, bases, products, variations, property values and store products are changed with `PATCH`, which keeps whatever you don't send; `PUT` replaces the whole of what it names. An AI assistant's `update_` tools work the same way.
+
+### Deploying
+
+- **Update Hoard and Initiative together.** This Hoard needs the Initiative release that moves its API to the same standard, and earlier versions of Hoard can't reach contacts and files in that release.
+
 ## [0.11.1] - 2026-12-16
 
 ### Changed

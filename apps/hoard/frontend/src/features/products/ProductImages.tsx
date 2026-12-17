@@ -31,7 +31,7 @@ export function ProductImages({ product }: { product: ProductDetail }) {
   const queryClient = useQueryClient();
   const productId = product.id;
   const sold = product.store_products.length > 0;
-  const images = useListProductImages(productId).data ?? [];
+  const images = useListProductImages(productId).data?.items ?? [];
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: getListProductImagesQueryKey(productId) });
   const add = useMutation({

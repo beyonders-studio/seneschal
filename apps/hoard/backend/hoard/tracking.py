@@ -183,7 +183,7 @@ async def _write_fields(
             "Initiative refused Hoard's fields on task %s (%s, %s)",
             task_id,
             refused.status_code,
-            refused.detail,
+            refused.code,
         )
 
 
@@ -348,7 +348,7 @@ async def _send_next(plugin: Plugin, organization: organizations.Organization) -
                 "Initiative refused Hoard's %s event (%s, %s); it is dropped",
                 row.name,
                 refused.status_code,
-                refused.detail,
+                refused.code,
             )
         except InitiativeUnavailable:
             return await _later(db, row, now)

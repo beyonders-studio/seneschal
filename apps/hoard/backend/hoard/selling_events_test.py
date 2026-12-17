@@ -150,12 +150,12 @@ async def test_details_that_do_not_hold_together_are_refused(
         client, initiative_stand_in, community_ref, {}, subject={"type": "task", "id": 77}
     )
     initiative_stand_in.routes[("GET", "/calendar-events/77")] = lambda _request: httpx2.Response(
-        404, json={"detail": "CALENDAR_EVENT_NOT_FOUND"}
+        404, json={"code": "CALENDAR_EVENT_NOT_FOUND"}
     )
     unseen = await _details(client, initiative_stand_in, community_ref, {"tables": "1"})
 
     assert [
-        (refused.status_code, refused.json()["detail"])
+        (refused.status_code, refused.json()["code"])
         for refused in (backwards, nowhere, negative, on_a_task, unseen)
     ] == [
         (400, "ATTENDANCE_RANGE"),
@@ -233,10 +233,10 @@ async def test_each_reconcile_keeps_the_events_not_over_in_step_and_a_deleted_on
     # is over; Hoard may no longer read Members' night.
     moved = _answer(77, "Fall con 2027", now + 5 * week, now + 5 * week + timedelta(days=2))
     routes[("GET", "/calendar-events/77")] = answering(moved)
-    deleted = httpx2.Response(404, json={"detail": "CALENDAR_EVENT_NOT_FOUND"})
+    deleted = httpx2.Response(404, json={"code": "CALENDAR_EVENT_NOT_FOUND"})
     routes[("GET", "/calendar-events/78")] = answering(deleted)
     routes[("GET", "/calendar-events/79")] = answering(_answer(79, "Renamed", now, now))
-    refused = httpx2.Response(403, json={"detail": "FORBIDDEN"})
+    refused = httpx2.Response(403, json={"code": "FORBIDDEN"})
     routes[("GET", "/calendar-events/80")] = answering(refused)
 
     async def reconcile() -> dict[int, SellingEvent]:

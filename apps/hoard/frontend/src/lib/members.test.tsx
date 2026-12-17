@@ -19,10 +19,12 @@ describe("useMemberNames", () => {
     const asked = answerApi({
       "GET /api/v1/members": {
         status: 200,
-        data: [
-          { member_ref: "ref-ada", name: "Ada" },
-          { member_ref: "ref-gone", name: null },
-        ],
+        data: {
+          items: [
+            { member_ref: "ref-ada", name: "Ada" },
+            { member_ref: "ref-gone", name: null },
+          ],
+        },
       },
     });
 
@@ -41,7 +43,7 @@ describe("useMemberNames", () => {
 
   it("says only that it was a member when Initiative can't be asked", async () => {
     answerApi({
-      "GET /api/v1/members": { status: 503, data: { detail: "INITIATIVE_UNAVAILABLE" } },
+      "GET /api/v1/members": { status: 503, data: { code: "INITIATIVE_UNAVAILABLE" } },
     });
 
     const { result } = renderHook(() => useMemberNames(["ref-ada"]), { wrapper });
@@ -51,7 +53,10 @@ describe("useMemberNames", () => {
 
   it("answers the same function from one render to the next", async () => {
     answerApi({
-      "GET /api/v1/members": { status: 200, data: [{ member_ref: "ref-ada", name: "Ada" }] },
+      "GET /api/v1/members": {
+        status: 200,
+        data: { items: [{ member_ref: "ref-ada", name: "Ada" }] },
+      },
     });
 
     const { result, rerender } = renderHook(() => useMemberNames(["ref-ada"]), { wrapper });

@@ -11,7 +11,7 @@ async def test_a_change_with_the_apps_cookie_from_another_site_is_refused(client
 
     refused = await client.post(REFRESH, headers={"Origin": "https://elsewhere.example"})
 
-    assert (refused.status_code, refused.json()) == (403, {"detail": "CROSS_SITE_REQUEST"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "CROSS_SITE_REQUEST")
 
 
 async def test_a_change_with_the_apps_cookie_and_no_origin_is_refused(client):
@@ -27,7 +27,7 @@ async def test_the_browser_saying_same_origin_is_taken(client):
 
     answered = await client.post(REFRESH, headers={"Sec-Fetch-Site": "same-origin"})
 
-    assert answered.json() == {"detail": "SIGN_IN_ENDED"}
+    assert answered.json()["code"] == "SIGN_IN_ENDED"
 
 
 async def test_a_request_without_the_apps_cookies_is_left_alone(client):
@@ -39,7 +39,7 @@ async def test_a_request_without_the_apps_cookies_is_left_alone(client):
         headers={"Origin": "https://elsewhere.example"},
     )
 
-    assert answered.json() == {"detail": "INVALID_HANDOFF_TOKEN"}
+    assert answered.json()["code"] == "INVALID_HANDOFF_TOKEN"
 
 
 async def test_reading_is_never_refused(client):
@@ -47,7 +47,7 @@ async def test_reading_is_never_refused(client):
 
     answered = await client.get("/api/v1/auth/me", headers={"Origin": "https://elsewhere.example"})
 
-    assert answered.json() == {"detail": "NOT_AUTHENTICATED"}
+    assert answered.json()["code"] == "NOT_AUTHENTICATED"
 
 
 async def test_the_apps_cookie_is_found_beside_any_other(client):
@@ -58,4 +58,4 @@ async def test_the_apps_cookie_is_found_beside_any_other(client):
         headers={"Origin": "https://elsewhere.example", "Cookie": 'x="a"b; core_session=anything'},
     )
 
-    assert (refused.status_code, refused.json()) == (403, {"detail": "CROSS_SITE_REQUEST"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "CROSS_SITE_REQUEST")

@@ -968,6 +968,7 @@ class RunLineSplit(BaseModel):
 
 @router.post(
     "/{run_id}/lines/{line_id}/split",
+    status_code=status.HTTP_201_CREATED,
     response_model_exclude_unset=True,
     responses={
         **NOT_FOUND,

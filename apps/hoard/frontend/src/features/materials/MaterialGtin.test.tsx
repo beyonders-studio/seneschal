@@ -14,7 +14,7 @@ const opened = (gtin: string | null, layouts: unknown[] = []) => {
   return {
     ...SETTINGS,
     "GET /api/v1/materials/5": { status: 200, data: material },
-    "PUT /api/v1/materials/5": { status: 200, data: material },
+    "PATCH /api/v1/materials/5": { status: 200, data: material },
     "GET /api/v1/layouts/material": { status: 200, data: { layouts } },
   };
 };
@@ -34,12 +34,12 @@ const editDialog = async () => {
 
 const saved = async (asked: { method?: string; url?: string; data?: string }[]) => {
   await waitFor(() =>
-    expect(asked.some((each) => each.method === "put" && each.url === "/api/v1/materials/5")).toBe(
-      true
-    )
+    expect(
+      asked.some((each) => each.method === "patch" && each.url === "/api/v1/materials/5")
+    ).toBe(true)
   );
-  const put = asked.find((each) => each.method === "put" && each.url === "/api/v1/materials/5");
-  return JSON.parse(put?.data ?? "{}");
+  const patch = asked.find((each) => each.method === "patch" && each.url === "/api/v1/materials/5");
+  return JSON.parse(patch?.data ?? "{}");
 };
 
 describe("A material's GTIN", () => {

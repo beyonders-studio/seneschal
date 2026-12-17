@@ -72,8 +72,7 @@ async def test_a_tool_calls_the_route_as_the_person_who_signed_the_client_in(
         assert result.get("isError") is not True, result
         return json.loads(result["content"][0]["text"])
 
-    # A list comes back under ``result``, as MCP carries one.
-    [place] = (await call("list_places"))["result"]
+    [place] = (await call("list_places"))["items"]
     me = await call("read_me", organization_id=place["organization_id"], initiative_id=1)
 
     assert (me["community_ref"], me["member_ref"]) == (community_ref, "member-ref")
@@ -107,4 +106,4 @@ async def test_an_mcp_clients_session_reaches_only_the_apps_tools(
     other = await client.get("/api/v1/jobs", headers=there)
 
     assert tool.status_code == 200
-    assert (other.status_code, other.json()) == (401, {"detail": "NOT_AUTHENTICATED"})
+    assert (other.status_code, other.json()["code"]) == (401, "NOT_AUTHENTICATED")

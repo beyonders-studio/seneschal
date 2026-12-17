@@ -34,7 +34,7 @@ const valuation: ReportValuation = {
 
 const answers = {
   "GET /api/v1/settings": { status: 200, data: { currency: "EUR" } },
-  "GET /api/v1/reports/reorder": { status: 200, data: reorder },
+  "GET /api/v1/reports/reorder": { status: 200, data: { items: reorder } },
   "GET /api/v1/reports/valuation": { status: 200, data: valuation },
   "POST /api/v1/export/purchase_lines": { status: 202, data: buildJob() },
   "GET /api/v1/jobs/5": {

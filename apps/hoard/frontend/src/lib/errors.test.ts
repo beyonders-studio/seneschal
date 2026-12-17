@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import i18n from "@/i18n";
 import { errorMessage } from "@/lib/errors";
 
-const refused = (detail: unknown) => {
+const refused = (code: unknown) => {
   const config = { headers: {} } as InternalAxiosRequestConfig;
-  const response = { status: 403, data: { detail }, config } as AxiosResponse;
+  const response = { status: 403, data: { code }, config } as AxiosResponse;
   return new AxiosError("refused", undefined, config, null, response);
 };
 

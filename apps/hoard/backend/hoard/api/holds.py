@@ -33,6 +33,7 @@ from hoard.records import (
     Order,
 )
 from seneschal_core.api import (
+    ItemList,
     OrganizationDep,
     OrganizationSessionDep,
     PluginDep,
@@ -153,7 +154,7 @@ def _refused(refused: HoldRefused) -> Exception:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, responses=_CHANGE)
-async def place_hold(body: HoldCreate, db: WriteSessionDep) -> list[HoldRead]:
+async def place_hold(body: HoldCreate, db: WriteSessionDep) -> ItemList[HoldRead]:
     """Put a lot on hold for a reason, and, when asked, every lot still
     holding stock that was made from it. Answers the holds placed, the lot's
     own first."""
@@ -166,13 +167,13 @@ async def place_hold(body: HoldCreate, db: WriteSessionDep) -> list[HoldRead]:
     except HoldRefused as refused:
         raise _refused(refused) from None
     placed = [hold, *(await holds.place_made_from(db, hold) if body.made_from else [])]
-    return await _committed(db, placed)
+    return ItemList(items=await _committed(db, placed))
 
 
 @router.post("/orders/{order_id}", status_code=status.HTTP_201_CREATED, responses=_CHANGE)
 async def place_order_holds(
     order_id: int, body: HoldOrderCreate, db: WriteSessionDep
-) -> list[HoldRead]:
+) -> ItemList[HoldRead]:
     """Put every lot an order's shipments drew on hold, recorded or assumed,
     when a problem with the order is reported, and, when asked, everything
     made from each. Lots already on hold stay as they are. Answers the holds
@@ -185,7 +186,7 @@ async def place_order_holds(
     placed = await holds.place_from_order(
         db, order, reason_id, notes=body.notes or None, made_from=body.made_from
     )
-    return await _committed(db, placed)
+    return ItemList(items=await _committed(db, placed))
 
 
 @router.post("/{hold_id}/release", responses=_CHANGE)
@@ -226,14 +227,14 @@ async def _hold_reasons(db: AsyncSession) -> list[HoldReasonRead]:
 @router.get("/reasons", responses=_READ)
 async def list_hold_reasons(
     db: OrganizationSessionDep, organization: OrganizationDep, plugin: PluginDep
-) -> list[HoldReasonRead]:
+) -> ItemList[HoldReasonRead]:
     """Why lots are put on hold: those named, by name, then the default
     reasons nobody has named. An organization that has none yet starts with
     the default reasons."""
     reasons = await _hold_reasons(db)
     if not reasons and await _made_by_hoard(organization, plugin, stock.add_default_hold_reasons):
         reasons = await _hold_reasons(db)
-    return reasons
+    return ItemList(items=reasons)
 
 
 async def _save_reason(db: WriteSession, reason: HoldReason) -> HoldReasonRead:

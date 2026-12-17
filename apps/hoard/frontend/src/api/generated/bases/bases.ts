@@ -23,8 +23,7 @@ import type {
 import type {
   BaseCreate,
   BaseDetail,
-  BaseWrite,
-  HTTPValidationError,
+  BaseUpdate,
   ListBasesParams,
   PageBaseRead,
 } from "../hoard.schemas";
@@ -69,7 +68,7 @@ export const getListBasesQueryKey = (params?: ListBasesParams) => {
 
 export const getListBasesQueryOptions = <
   TData = Awaited<ReturnType<typeof listBases>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListBasesParams,
   options?: {
@@ -92,7 +91,7 @@ export const getListBasesQueryOptions = <
 };
 
 export type ListBasesQueryResult = NonNullable<Awaited<ReturnType<typeof listBases>>>;
-export type ListBasesQueryError = ErrorType<void | HTTPValidationError>;
+export type ListBasesQueryError = ErrorType<void>;
 
 /**
  * Bases by name: those whose name or SKU holds ``q``, when it is given,
@@ -102,7 +101,7 @@ export type ListBasesQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useListBases<
   TData = Awaited<ReturnType<typeof listBases>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: undefined | ListBasesParams,
   options: {
@@ -127,7 +126,7 @@ export function useListBases<
  */
 export function useListBases<
   TData = Awaited<ReturnType<typeof listBases>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListBasesParams,
   options?: {
@@ -152,7 +151,7 @@ export function useListBases<
  */
 export function useListBases<
   TData = Awaited<ReturnType<typeof listBases>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListBasesParams,
   options?: {
@@ -169,7 +168,7 @@ export function useListBases<
  */
 export function useListBases<
   TData = Awaited<ReturnType<typeof listBases>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListBasesParams,
   options?: {
@@ -292,7 +291,7 @@ export const getReadBaseQueryKey = (baseId: number) => {
 
 export const getReadBaseQueryOptions = <
   TData = Awaited<ReturnType<typeof readBase>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   baseId: number,
   options?: {
@@ -318,16 +317,13 @@ export const getReadBaseQueryOptions = <
 };
 
 export type ReadBaseQueryResult = NonNullable<Awaited<ReturnType<typeof readBase>>>;
-export type ReadBaseQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadBaseQueryError = ErrorType<void>;
 
 /**
  * A base, with its stock and lots at each location.
  * @summary Read Base
  */
-export function useReadBase<
-  TData = Awaited<ReturnType<typeof readBase>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadBase<TData = Awaited<ReturnType<typeof readBase>>, TError = ErrorType<void>>(
   baseId: number,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readBase>>, TError, TData>> &
@@ -347,10 +343,7 @@ export function useReadBase<
  * A base, with its stock and lots at each location.
  * @summary Read Base
  */
-export function useReadBase<
-  TData = Awaited<ReturnType<typeof readBase>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadBase<TData = Awaited<ReturnType<typeof readBase>>, TError = ErrorType<void>>(
   baseId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readBase>>, TError, TData>> &
@@ -370,10 +363,7 @@ export function useReadBase<
  * A base, with its stock and lots at each location.
  * @summary Read Base
  */
-export function useReadBase<
-  TData = Awaited<ReturnType<typeof readBase>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadBase<TData = Awaited<ReturnType<typeof readBase>>, TError = ErrorType<void>>(
   baseId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readBase>>, TError, TData>>;
@@ -385,10 +375,7 @@ export function useReadBase<
  * A base, with its stock and lots at each location.
  * @summary Read Base
  */
-export function useReadBase<
-  TData = Awaited<ReturnType<typeof readBase>>,
-  TError = ErrorType<void | HTTPValidationError>,
->(
+export function useReadBase<TData = Awaited<ReturnType<typeof readBase>>, TError = ErrorType<void>>(
   baseId: number,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readBase>>, TError, TData>>;
@@ -410,16 +397,16 @@ export function useReadBase<
  */
 export const updateBase = (
   baseId: number,
-  baseWrite: BodyType<BaseWrite>,
+  baseUpdate: BodyType<BaseUpdate>,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
   return apiMutator<BaseDetail>(
     {
       url: `/api/v1/bases/${baseId}`,
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      data: baseWrite,
+      data: baseUpdate,
       signal,
     },
     options
@@ -465,9 +452,9 @@ export const getUpdateBaseMutationOptions = <
 };
 
 export type UpdateBaseMutationResult = NonNullable<Awaited<ReturnType<typeof updateBase>>>;
-export type UpdateBaseMutationBody = BodyType<BaseWrite>;
+export type UpdateBaseMutationBody = BodyType<BaseUpdate>;
 export type UpdateBaseMutationError = ErrorType<void>;
-export type UpdateBaseMutationVariables = { baseId: number; data: BodyType<BaseWrite> };
+export type UpdateBaseMutationVariables = { baseId: number; data: BodyType<BaseUpdate> };
 
 /** @summary Update Base */
 export const useUpdateBase = <TError = ErrorType<void>, TContext = unknown>(

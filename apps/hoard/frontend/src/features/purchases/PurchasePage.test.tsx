@@ -48,10 +48,12 @@ const WITH_POUNDS = {
   ...SETTINGS,
   "GET /api/v1/settings/units": {
     status: 200,
-    data: [
-      { id: 1, name: "g", standard: "gram", measure: "mass", aliases: ["g", "grams"] },
-      { id: 4, name: "lb", standard: "pound", measure: "mass", aliases: ["lb"] },
-    ],
+    data: {
+      items: [
+        { id: 1, name: "g", standard: "gram", measure: "mass", aliases: ["g", "grams"] },
+        { id: 4, name: "lb", standard: "pound", measure: "mass", aliases: ["lb"] },
+      ],
+    },
   },
 };
 
@@ -76,8 +78,8 @@ describe("PurchasePage", () => {
           ]),
         },
         ...WITH_POUNDS,
-        "GET /api/v1/contacts": { status: 200, data: [] },
-        "GET /api/v1/members": { status: 200, data: [] },
+        "GET /api/v1/contacts": { status: 200, data: { items: [] } },
+        "GET /api/v1/members": { status: 200, data: { items: [] } },
       }
     );
 
@@ -137,8 +139,8 @@ describe("PurchasePage", () => {
         },
         "POST /api/v1/purchases/5/lines": { status: 201, data: purchase([]) },
         ...SETTINGS,
-        "GET /api/v1/contacts": { status: 200, data: [] },
-        "GET /api/v1/members": { status: 200, data: [] },
+        "GET /api/v1/contacts": { status: 200, data: { items: [] } },
+        "GET /api/v1/members": { status: 200, data: { items: [] } },
       }
     );
 
@@ -182,8 +184,8 @@ describe("PurchasePage", () => {
         "GET /api/v1/products": { status: 200, data: { items: [], total: 0 } },
         "POST /api/v1/purchases/5/lines": { status: 201, data: purchase([]) },
         ...SETTINGS,
-        "GET /api/v1/contacts": { status: 200, data: [] },
-        "GET /api/v1/members": { status: 200, data: [] },
+        "GET /api/v1/contacts": { status: 200, data: { items: [] } },
+        "GET /api/v1/members": { status: 200, data: { items: [] } },
       }
     );
 
@@ -227,8 +229,8 @@ describe("PurchasePage", () => {
         },
         "POST /api/v1/purchases/5/lines": { status: 201, data: purchase([]) },
         ...SETTINGS,
-        "GET /api/v1/contacts": { status: 200, data: [] },
-        "GET /api/v1/members": { status: 200, data: [] },
+        "GET /api/v1/contacts": { status: 200, data: { items: [] } },
+        "GET /api/v1/members": { status: 200, data: { items: [] } },
       }
     );
 
@@ -269,8 +271,8 @@ describe("PurchasePage", () => {
         "POST /api/v1/materials": { status: 201, data: rooibos },
         "POST /api/v1/purchases/5/lines": { status: 201, data: purchase([]) },
         ...SETTINGS,
-        "GET /api/v1/contacts": { status: 200, data: [] },
-        "GET /api/v1/members": { status: 200, data: [] },
+        "GET /api/v1/contacts": { status: 200, data: { items: [] } },
+        "GET /api/v1/members": { status: 200, data: { items: [] } },
       }
     );
 
@@ -319,8 +321,8 @@ describe("PurchasePage", () => {
         "PATCH /api/v1/purchases/5/lines/9": { status: 200, data: purchase([received]) },
         "PATCH /api/v1/purchases/5": { status: 200, data: purchase([received]) },
         ...SETTINGS,
-        "GET /api/v1/contacts": { status: 200, data: [] },
-        "GET /api/v1/members": { status: 200, data: [] },
+        "GET /api/v1/contacts": { status: 200, data: { items: [] } },
+        "GET /api/v1/members": { status: 200, data: { items: [] } },
       }
     );
 

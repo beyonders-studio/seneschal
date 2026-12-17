@@ -85,8 +85,8 @@ def suppliers(initiative_stand_in: InitiativeStandIn) -> dict[str, int]:
         held[name] = 100 + len(held)
         return httpx2.Response(201, json={"id": held[name], "name": name})
 
-    initiative_stand_in.routes[("GET", "/contacts/")] = listed
-    initiative_stand_in.routes[("POST", "/contacts/")] = added
+    initiative_stand_in.routes[("GET", "/contacts")] = listed
+    initiative_stand_in.routes[("POST", "/contacts")] = added
     return held
 
 

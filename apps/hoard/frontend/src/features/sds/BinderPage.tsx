@@ -31,8 +31,8 @@ export function BinderPage() {
   if (error)
     return <StatusMessage title={errorMessage(error, t, "binder.failed")} onRetry={retry} />;
   if (!binder) return <p className="text-sm text-muted-foreground">{t("hoard:common.loading")}</p>;
-  const active = binder.entries.filter((entry) => entry.status === "active");
-  const archived = binder.entries.filter((entry) => entry.status !== "active");
+  const active = binder.items.filter((entry) => entry.status === "active");
+  const archived = binder.items.filter((entry) => entry.status !== "active");
   const missing = active.filter((entry) => entry.missing).length;
   return (
     <div className="flex flex-col gap-4">

@@ -13,7 +13,7 @@ const TOLD_MS = 5_000;
 /** Whether Hoard refused a call until the member lets it read Initiative's
  *  files for them. */
 export const needsConsent = (error: unknown): boolean =>
-  axios.isAxiosError(error) && error.response?.data?.detail === "FILES_CONSENT_REQUIRED";
+  axios.isAxiosError(error) && error.response?.data?.code === "FILES_CONSENT_REQUIRED";
 
 const choice = (file: FileFound): FileChoice => ({
   id: file.id,
@@ -30,7 +30,8 @@ export function useInitiativeFiles(): FileFieldFiles {
   const { t } = useTranslation("documents");
   const toldAt = useRef(0);
   return useMemo(() => {
-    const search = async (query: string) => (await searchFiles({ search: query })).map(choice);
+    const search = async (query: string) =>
+      (await searchFiles({ search: query })).items.map(choice);
     return {
       find: async (query) => {
         try {

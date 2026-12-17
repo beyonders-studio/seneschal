@@ -166,15 +166,8 @@ export interface ItemStart {
  * A base as it is added, with where it starts.
  */
 export interface BaseCreate {
-  /**
-   * @minLength 1
-   * @maxLength 200
-   */
-  name: string;
-  status?: ItemStatus;
   sku?: string | null;
   gtin?: string | null;
-  tracking_unit_id: number;
   low_stock_limit?: number | string | null;
   warn_days?: number | null;
   open_days?: number | null;
@@ -183,6 +176,13 @@ export interface BaseCreate {
   cure_days?: number | null;
   auto_manufacture?: AutoManufacture | null;
   notes?: string | null;
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
+  name: string;
+  status?: ItemStatus;
+  tracking_unit_id: number;
   start?: ItemStart | null;
 }
 
@@ -594,18 +594,11 @@ export interface BaseRead {
 }
 
 /**
- * A base as it is added, or as an edit leaves it.
+ * A change to a base: only what is sent.
  */
-export interface BaseWrite {
-  /**
-   * @minLength 1
-   * @maxLength 200
-   */
-  name: string;
-  status?: ItemStatus;
+export interface BaseUpdate {
   sku?: string | null;
   gtin?: string | null;
-  tracking_unit_id: number;
   low_stock_limit?: number | string | null;
   warn_days?: number | null;
   open_days?: number | null;
@@ -614,6 +607,9 @@ export interface BaseWrite {
   cure_days?: number | null;
   auto_manufacture?: AutoManufacture | null;
   notes?: string | null;
+  name?: string | null;
+  status?: ItemStatus | null;
+  tracking_unit_id?: number | null;
 }
 
 /**
@@ -1048,20 +1044,6 @@ export interface FileFound {
   name: string;
   file_type: string | null;
   initiative_name: string | null;
-}
-
-export type ValidationErrorCtx = { [key: string]: unknown };
-
-export interface ValidationError {
-  loc: (string | number)[];
-  msg: string;
-  type: string;
-  input?: unknown;
-  ctx?: ValidationErrorCtx;
-}
-
-export interface HTTPValidationError {
-  detail?: ValidationError[];
 }
 
 export type HandoffExchangeTheme =
@@ -1612,35 +1594,48 @@ export interface ImporterRead {
  * An item's GTIN: 8, 12, 13 or 14 digits, kept as 14; null clears it.
  */
 export interface ItemGtin {
-  gtin?: string | null;
+  gtin: string | null;
 }
 
 export interface ItemGtinRead {
   gtin: string | null;
 }
 
-export interface ItemPictureRead {
-  id: number;
-  content_type: string;
-  size: number;
-  created_at: string;
-  created_by: string | null;
+export interface ItemListAdjustmentRead {
+  items: AdjustmentRead[];
 }
 
-/**
- * What the order lines charging for an item earned, and what what they
- * shipped cost, in the organization's currency (``hoard.summary``).
- */
-export interface ItemProfit {
-  revenue: string;
-  cost: string;
-  profit: string;
-  share: string | null;
-  uncosted: number;
-  left_out: number;
+export interface ItemListContactRead {
+  items: ContactRead[];
 }
 
-export type JobReadArgs = { [key: string]: unknown };
+export interface ItemListDocumentRead {
+  items: DocumentRead[];
+}
+
+export interface ItemListFileFound {
+  items: FileFound[];
+}
+
+export interface ItemListHoardPropertyRead {
+  items: HoardPropertyRead[];
+}
+
+export interface ItemListHoardPropertySummary {
+  items: HoardPropertySummary[];
+}
+
+export interface ItemListHoldRead {
+  items: HoldRead[];
+}
+
+export interface ItemListHoldReasonRead {
+  items: HoldReasonRead[];
+}
+
+export interface ItemListImporterRead {
+  items: ImporterRead[];
+}
 
 export type JobState = (typeof JobState)[keyof typeof JobState];
 
@@ -1650,6 +1645,8 @@ export const JobState = {
   done: "done",
   failed: "failed",
 } as const;
+
+export type JobReadArgs = { [key: string]: unknown };
 
 /**
  * A job as pages read it: its progress, and what it answered. A job
@@ -1670,6 +1667,10 @@ export interface JobRead {
   file_name: string | null;
   created_at: string;
   finished_at: string | null;
+}
+
+export interface ItemListJobRead {
+  items: JobRead[];
 }
 
 /**
@@ -1710,6 +1711,343 @@ export interface KitRead {
   status: ItemStatus;
   lines: RecipeLineRead[];
   cost: RecipeCost | null;
+}
+
+export interface ItemListKitRead {
+  items: KitRead[];
+}
+
+export interface MemberName {
+  member_ref: string;
+  name: string | null;
+}
+
+export interface ItemListMemberName {
+  items: MemberName[];
+}
+
+export interface ItemListPlace {
+  items: Place[];
+}
+
+export interface ProductImageRead {
+  id: number;
+  position: number;
+  content_type: string;
+  size: number;
+  created_at: string;
+  created_by: string | null;
+}
+
+export interface ItemListProductImageRead {
+  items: ProductImageRead[];
+}
+
+export type ReportBalanceRowAttributes = { [key: string]: string };
+
+/**
+ * One item's quantities over a period, under one option of the property
+ * the balance is split by: opening + received + made − used − sold − lost =
+ * closing.
+ */
+export interface ReportBalanceRow {
+  item_id: number;
+  kind: ItemKind;
+  name: string;
+  attributes: ReportBalanceRowAttributes;
+  unit: string | null;
+  option: string | null;
+  opening: string;
+  received: string;
+  made: string;
+  used: string;
+  sold: string;
+  lost: string;
+  closing: string;
+}
+
+export interface ItemListReportBalanceRow {
+  items: ReportBalanceRow[];
+}
+
+/**
+ * One item's use over a period, in its tracking unit: what uses drew,
+ * against what stocktakes found missing. What is missing is what was used
+ * beyond what uses recorded, wasted unrecorded, or lost.
+ */
+export interface ReportDrawnAgainstCounted {
+  item: AdjustmentItem;
+  tracking_unit_id: number | null;
+  drawn: string;
+  missing: string;
+  discarded: string;
+}
+
+export interface ItemListReportDrawnAgainstCounted {
+  items: ReportDrawnAgainstCounted[];
+}
+
+/**
+ * A material, base or product at or below its low-stock limit.
+ */
+export interface ReportReorderRow {
+  kind: CategoryKind;
+  id: number;
+  name: string;
+  unit: string | null;
+  on_hand: string;
+  low_stock_limit: string;
+}
+
+export interface ItemListReportReorderRow {
+  items: ReportReorderRow[];
+}
+
+/**
+ * Which lot of a category's items goes first: the lot pickers are steered
+ * to, and the lot a draw nobody recorded is assumed to take.
+ */
+export type Picking = (typeof Picking)[keyof typeof Picking];
+
+export const Picking = {
+  earliest_expiry: "earliest_expiry",
+  first_in: "first_in",
+  last_in: "last_in",
+  recorded: "recorded",
+} as const;
+
+/**
+ * How a category's items' shipment lines choose their lots, which an
+ * admin sets: by hand, as Hoard has always let them; with a warning for a
+ * lot chosen by hand; or only by scanning its label, an admin alone
+ * choosing one by hand.
+ */
+export type LotScan = (typeof LotScan)[keyof typeof LotScan];
+
+export const LotScan = {
+  by_hand: "by_hand",
+  warn: "warn",
+  required: "required",
+} as const;
+
+export interface SettingsCategoryRead {
+  id: number;
+  kind: CategoryKind;
+  name: string;
+  picking: Picking;
+  lot_scan: LotScan;
+  default_type_id: number | null;
+  warn_days: number | null;
+  needs_sds: boolean;
+}
+
+export interface ItemListSettingsCategoryRead {
+  items: SettingsCategoryRead[];
+}
+
+export interface SettingsLocationRead {
+  id: number;
+  name: string | null;
+  main: boolean;
+  contact_id: number | null;
+  consignee: boolean;
+}
+
+export interface ItemListSettingsLocationRead {
+  items: SettingsLocationRead[];
+}
+
+export interface SettingsReasonRead {
+  id: number;
+  key: DefaultReason | null;
+  name: string | null;
+}
+
+export interface ItemListSettingsReasonRead {
+  items: SettingsReasonRead[];
+}
+
+/**
+ * What a type's page is drawn as until its layout is changed: a shape
+ * Hoard ships for the kind of record it shapes (:data:`SHAPES`).
+ */
+export type TypeShape = (typeof TypeShape)[keyof typeof TypeShape];
+
+export const TypeShape = {
+  ingredient: "ingredient",
+  packaging: "packaging",
+  base: "base",
+  made: "made",
+  bought: "bought",
+  bundle: "bundle",
+  chemical: "chemical",
+} as const;
+
+export interface SettingsTypeRead {
+  id: number;
+  kind: CategoryKind;
+  name: string | null;
+  shape: TypeShape;
+  is_default: boolean;
+}
+
+export interface ItemListSettingsTypeRead {
+  items: SettingsTypeRead[];
+}
+
+/**
+ * What a standard unit measures.
+ */
+export type Measure = (typeof Measure)[keyof typeof Measure];
+
+export const Measure = {
+  mass: "mass",
+  volume: "volume",
+  length: "length",
+  count: "count",
+} as const;
+
+export interface SettingsUnitRead {
+  id: number;
+  name: string;
+  standard: string | null;
+  measure: Measure | null;
+  aliases: string[];
+}
+
+export interface ItemListSettingsUnitRead {
+  items: SettingsUnitRead[];
+}
+
+/**
+ * A product whose value of a field Hoard works out differs from the store's.
+ */
+export interface StoreFieldDifferenceRead {
+  mapping_id: number;
+  field: string;
+  target: FieldTarget;
+  owner_id: string;
+  product_id: number | null;
+  product_name: string | null;
+  hoard: string[];
+  store: string[];
+}
+
+export interface ItemListStoreFieldDifferenceRead {
+  items: StoreFieldDifferenceRead[];
+}
+
+/**
+ * An entry a field picks from: the value the store keeps, and its name.
+ */
+export interface StoreFieldEntry {
+  value: string;
+  name: string;
+}
+
+export type StoreFieldTargetReadPairs = { [key: string]: Allergen | null };
+
+/**
+ * What a field fills, or Hoard suggests it fill.
+ */
+export interface StoreFieldTargetRead {
+  target: FieldTarget;
+  property_id: number | null;
+  pairs: StoreFieldTargetReadPairs;
+}
+
+/**
+ * One of the fields the store defines, as it has them now.
+ */
+export interface StoreFieldRead {
+  owner: FieldOwner;
+  handle: string;
+  name: string;
+  type: string;
+  count: number;
+  entries: StoreFieldEntry[];
+  property_type: PropertyType | null;
+  allergens: boolean;
+  ingredients: boolean;
+  suggested: StoreFieldTargetRead | null;
+  mapping_id: number | null;
+  mapped: StoreFieldTargetRead | null;
+}
+
+export interface ItemListStoreFieldRead {
+  items: StoreFieldRead[];
+}
+
+/**
+ * One of the store's locations, as the store has it now.
+ */
+export interface StoreLocationFound {
+  external_id: string;
+  name: string;
+}
+
+export interface ItemListStoreLocationFound {
+  items: StoreLocationFound[];
+}
+
+/**
+ * Where a store's sync stands.
+ */
+export type StoreState = (typeof StoreState)[keyof typeof StoreState];
+
+export const StoreState = {
+  pending: "pending",
+  syncing: "syncing",
+  synced: "synced",
+} as const;
+
+export interface StoreLocationRead {
+  id: number;
+  external_id: string;
+  name: string | null;
+  location_id: number | null;
+}
+
+export interface StoreRead {
+  id: number;
+  channel: Channel;
+  shop_domain: string | null;
+  account_label: string | null;
+  connected: boolean;
+  last_check_error: string | null;
+  state: StoreState;
+  imported_at: string | null;
+  sync_job_id: number | null;
+  locations: StoreLocationRead[];
+  listings: number;
+  linked: number;
+  pushes_queued: number;
+  pushes_failed: number;
+}
+
+export interface ItemListStoreRead {
+  items: StoreRead[];
+}
+
+export interface ItemPictureRead {
+  id: number;
+  content_type: string;
+  size: number;
+  created_at: string;
+  created_by: string | null;
+}
+
+/**
+ * What the order lines charging for an item earned, and what what they
+ * shipped cost, in the organization's currency (``hoard.summary``).
+ */
+export interface ItemProfit {
+  revenue: string;
+  cost: string;
+  profit: string;
+  share: string | null;
+  uncosted: number;
+  left_out: number;
 }
 
 export interface RecipeLineWriteInput {
@@ -1843,20 +2181,6 @@ export interface LotRead {
 }
 
 /**
- * How a category's items' shipment lines choose their lots, which an
- * admin sets: by hand, as Hoard has always let them; with a warning for a
- * lot chosen by hand; or only by scanning its label, an admin alone
- * choosing one by hand.
- */
-export type LotScan = (typeof LotScan)[keyof typeof LotScan];
-
-export const LotScan = {
-  by_hand: "by_hand",
-  warn: "warn",
-  required: "required",
-} as const;
-
-/**
  * How a shipment line's lot was chosen; none where Hoard assumes it.
  */
 export type LotSource = (typeof LotSource)[keyof typeof LotSource];
@@ -1871,18 +2195,9 @@ export const LotSource = {
  * A material as it is added, with where it starts.
  */
 export interface MaterialCreate {
-  /**
-   * @minLength 1
-   * @maxLength 200
-   */
-  name: string;
-  status?: ItemStatus;
   sku?: string | null;
   gtin?: string | null;
-  inventoriable?: boolean;
-  tracking_unit_id: number;
   purchase_unit_id?: number | null;
-  purchase_conversion?: number | string;
   unit_weight?: number | string | null;
   low_stock_limit?: number | string | null;
   warn_days?: number | null;
@@ -1893,6 +2208,15 @@ export interface MaterialCreate {
   supplier_contact_id?: number | null;
   supplier_code?: string | null;
   notes?: string | null;
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
+  name: string;
+  status?: ItemStatus;
+  inventoriable?: boolean;
+  tracking_unit_id: number;
+  purchase_conversion?: number | string;
   start?: ItemStart | null;
 }
 
@@ -1970,21 +2294,12 @@ export interface MaterialRead {
 }
 
 /**
- * A material as it is added, or as an edit leaves it.
+ * A change to a material: only what is sent.
  */
-export interface MaterialWrite {
-  /**
-   * @minLength 1
-   * @maxLength 200
-   */
-  name: string;
-  status?: ItemStatus;
+export interface MaterialUpdate {
   sku?: string | null;
   gtin?: string | null;
-  inventoriable?: boolean;
-  tracking_unit_id: number;
   purchase_unit_id?: number | null;
-  purchase_conversion?: number | string;
   unit_weight?: number | string | null;
   low_stock_limit?: number | string | null;
   warn_days?: number | null;
@@ -1995,23 +2310,11 @@ export interface MaterialWrite {
   supplier_contact_id?: number | null;
   supplier_code?: string | null;
   notes?: string | null;
-}
-
-/**
- * What a standard unit measures.
- */
-export type Measure = (typeof Measure)[keyof typeof Measure];
-
-export const Measure = {
-  mass: "mass",
-  volume: "volume",
-  length: "length",
-  count: "count",
-} as const;
-
-export interface MemberName {
-  member_ref: string;
-  name: string | null;
+  name?: string | null;
+  status?: ItemStatus | null;
+  inventoriable?: boolean | null;
+  tracking_unit_id?: number | null;
+  purchase_conversion?: number | string | null;
 }
 
 export interface OrderLineCreate {
@@ -2415,19 +2718,6 @@ export interface PageUseSummary {
 }
 
 /**
- * Which lot of a category's items goes first: the lot pickers are steered
- * to, and the lot a draw nobody recorded is assumed to take.
- */
-export type Picking = (typeof Picking)[keyof typeof Picking];
-
-export const Picking = {
-  earliest_expiry: "earliest_expiry",
-  first_in: "first_in",
-  last_in: "last_in",
-  recorded: "recorded",
-} as const;
-
-/**
  * A place to open the app in: its organization, and its initiative, or
  * null for the community as a whole.
  */
@@ -2565,17 +2855,6 @@ export interface ProductDetail {
   store_products: ProductStoreProduct[];
 }
 
-export interface ProductImageRead {
-  id: number;
-  position: number;
-  content_type: string;
-  size: number;
-  created_at: string;
-  created_by: string | null;
-}
-
-export type ProductVariationWriteAttributes = { [key: string]: string };
-
 /**
  * A version of a synced store's product: when the store last changed
  * it, as Hoard's copy held it.
@@ -2591,34 +2870,9 @@ export interface StoreVersion {
 }
 
 /**
- * A variation as it is added, or as an edit leaves it. Its price is taken
- * only from a member who sees costs.
+ * A change to a product: only what is sent.
  */
-export interface ProductVariationWrite {
-  attributes?: ProductVariationWriteAttributes;
-  sku?: string | null;
-  gtin?: string | null;
-  price?: number | string | null;
-  auto_manufacture?: AutoManufacture | null;
-  supplier_contact_id?: number | null;
-  supplier_code?: string | null;
-  purchase_unit_id?: number | null;
-  purchase_conversion?: number | string;
-  /** @maxItems 100 */
-  store_versions?: StoreVersion[];
-}
-
-/**
- * A product as it is added, or as an edit leaves it. Its default price is
- * taken only from a member who sees costs.
- */
-export interface ProductWrite {
-  /**
-   * @minLength 1
-   * @maxLength 200
-   */
-  name: string;
-  status?: ItemStatus;
+export interface ProductUpdate {
   category_id?: number | null;
   type_id?: number | null;
   low_stock_limit?: number | string | null;
@@ -2627,10 +2881,74 @@ export interface ProductWrite {
   default_price?: number | string | null;
   auto_manufacture?: AutoManufacture | null;
   cure_days?: number | null;
-  traceability_list?: boolean;
-  rinse_off?: boolean;
   /** @maxItems 100 */
   store_versions?: StoreVersion[];
+  name?: string | null;
+  status?: ItemStatus | null;
+  traceability_list?: boolean | null;
+  rinse_off?: boolean | null;
+}
+
+export type ProductVariationUpdateAttributes = { [key: string]: string } | null;
+
+/**
+ * A change to a variation: only what is sent.
+ */
+export interface ProductVariationUpdate {
+  sku?: string | null;
+  gtin?: string | null;
+  price?: number | string | null;
+  auto_manufacture?: AutoManufacture | null;
+  supplier_contact_id?: number | null;
+  supplier_code?: string | null;
+  purchase_unit_id?: number | null;
+  /** @maxItems 100 */
+  store_versions?: StoreVersion[];
+  attributes?: ProductVariationUpdateAttributes;
+  purchase_conversion?: number | string | null;
+}
+
+export type ProductVariationWriteAttributes = { [key: string]: string };
+
+/**
+ * A variation as it is added, or as an edit leaves it.
+ */
+export interface ProductVariationWrite {
+  sku?: string | null;
+  gtin?: string | null;
+  price?: number | string | null;
+  auto_manufacture?: AutoManufacture | null;
+  supplier_contact_id?: number | null;
+  supplier_code?: string | null;
+  purchase_unit_id?: number | null;
+  /** @maxItems 100 */
+  store_versions?: StoreVersion[];
+  attributes?: ProductVariationWriteAttributes;
+  purchase_conversion?: number | string;
+}
+
+/**
+ * A product as it is added, or as an edit leaves it.
+ */
+export interface ProductWrite {
+  category_id?: number | null;
+  type_id?: number | null;
+  low_stock_limit?: number | string | null;
+  warn_days?: number | null;
+  open_days?: number | null;
+  default_price?: number | string | null;
+  auto_manufacture?: AutoManufacture | null;
+  cure_days?: number | null;
+  /** @maxItems 100 */
+  store_versions?: StoreVersion[];
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
+  name: string;
+  status?: ItemStatus;
+  traceability_list?: boolean;
+  rinse_off?: boolean;
 }
 
 export interface PurchaseLineCreate {
@@ -2832,29 +3150,6 @@ export const Regime = {
   canada_food: "canada_food",
 } as const;
 
-export type ReportBalanceRowAttributes = { [key: string]: string };
-
-/**
- * One item's quantities over a period, under one option of the property
- * the balance is split by: opening + received + made − used − sold − lost =
- * closing.
- */
-export interface ReportBalanceRow {
-  item_id: number;
-  kind: ItemKind;
-  name: string;
-  attributes: ReportBalanceRowAttributes;
-  unit: string | null;
-  option: string | null;
-  opening: string;
-  received: string;
-  made: string;
-  used: string;
-  sold: string;
-  lost: string;
-  closing: string;
-}
-
 /**
  * What the goods cost over a period, in the organization's currency:
  * opening + starting + purchases − personal use − supplies used − closing.
@@ -2870,31 +3165,6 @@ export interface ReportCostOfGoods {
   cost_of_goods: string;
   shipped: string;
   uncosted_runs: number;
-}
-
-/**
- * One item's use over a period, in its tracking unit: what uses drew,
- * against what stocktakes found missing. What is missing is what was used
- * beyond what uses recorded, wasted unrecorded, or lost.
- */
-export interface ReportDrawnAgainstCounted {
-  item: AdjustmentItem;
-  tracking_unit_id: number | null;
-  drawn: string;
-  missing: string;
-  discarded: string;
-}
-
-/**
- * A material, base or product at or below its low-stock limit.
- */
-export interface ReportReorderRow {
-  kind: CategoryKind;
-  id: number;
-  name: string;
-  unit: string | null;
-  on_hand: string;
-  low_stock_limit: string;
 }
 
 export type ReportValuationRowAttributes = { [key: string]: string };
@@ -3224,9 +3494,9 @@ export interface SdsEntryRead {
  * Every material that needs a sheet or has one, active ones first.
  */
 export interface SdsBinderRead {
+  items: SdsEntryRead[];
   review_years: number | null;
   named: boolean;
-  entries: SdsEntryRead[];
 }
 
 /**
@@ -3283,17 +3553,6 @@ export interface SettingsCategoryCreate {
   needs_sds?: boolean;
 }
 
-export interface SettingsCategoryRead {
-  id: number;
-  kind: CategoryKind;
-  name: string;
-  picking: Picking;
-  lot_scan: LotScan;
-  default_type_id: number | null;
-  warn_days: number | null;
-  needs_sds: boolean;
-}
-
 /**
  * The category's name, picking rule, default type, warning days and
  * whether its materials need a safety data sheet: each left as it is unless
@@ -3319,14 +3578,6 @@ export interface SettingsLocationCreate {
   consignee?: boolean;
 }
 
-export interface SettingsLocationRead {
-  id: number;
-  name: string | null;
-  main: boolean;
-  contact_id: number | null;
-  consignee: boolean;
-}
-
 export interface SettingsLocationUpdate {
   name: string | null;
   contact_id?: number | null;
@@ -3350,12 +3601,6 @@ export interface SettingsRead {
   sds_review_years: number | null;
 }
 
-export interface SettingsReasonRead {
-  id: number;
-  key: DefaultReason | null;
-  name: string | null;
-}
-
 export interface SettingsReasonWrite {
   /**
    * @minLength 1
@@ -3363,22 +3608,6 @@ export interface SettingsReasonWrite {
    */
   name: string;
 }
-
-/**
- * What a type's page is drawn as until its layout is changed: a shape
- * Hoard ships for the kind of record it shapes (:data:`SHAPES`).
- */
-export type TypeShape = (typeof TypeShape)[keyof typeof TypeShape];
-
-export const TypeShape = {
-  ingredient: "ingredient",
-  packaging: "packaging",
-  base: "base",
-  made: "made",
-  bought: "bought",
-  bundle: "bundle",
-  chemical: "chemical",
-} as const;
 
 export interface SettingsTypeCreate {
   kind: CategoryKind;
@@ -3390,14 +3619,6 @@ export interface SettingsTypeCreate {
   shape?: TypeShape | null;
 }
 
-export interface SettingsTypeRead {
-  id: number;
-  kind: CategoryKind;
-  name: string | null;
-  shape: TypeShape;
-  is_default: boolean;
-}
-
 /**
  * The type's name and shape: each left as it is unless sent. A new shape
  * changes its page only while its layout is unchanged.
@@ -3405,14 +3626,6 @@ export interface SettingsTypeRead {
 export interface SettingsTypeUpdate {
   name?: string | null;
   shape?: TypeShape | null;
-}
-
-export interface SettingsUnitRead {
-  id: number;
-  name: string;
-  standard: string | null;
-  measure: Measure | null;
-  aliases: string[];
 }
 
 export interface SettingsUnitWrite {
@@ -3472,7 +3685,7 @@ export interface SetupRead {
 }
 
 export interface SetupsRead {
-  setups: SetupRead[];
+  items: SetupRead[];
   started: boolean;
 }
 
@@ -3654,57 +3867,6 @@ export interface StoreFieldChoiceWrite {
   pairs?: StoreFieldChoiceWritePairs;
 }
 
-/**
- * A product whose value of a field Hoard works out differs from the store's.
- */
-export interface StoreFieldDifferenceRead {
-  mapping_id: number;
-  field: string;
-  target: FieldTarget;
-  owner_id: string;
-  product_id: number | null;
-  product_name: string | null;
-  hoard: string[];
-  store: string[];
-}
-
-/**
- * An entry a field picks from: the value the store keeps, and its name.
- */
-export interface StoreFieldEntry {
-  value: string;
-  name: string;
-}
-
-export type StoreFieldTargetReadPairs = { [key: string]: Allergen | null };
-
-/**
- * What a field fills, or Hoard suggests it fill.
- */
-export interface StoreFieldTargetRead {
-  target: FieldTarget;
-  property_id: number | null;
-  pairs: StoreFieldTargetReadPairs;
-}
-
-/**
- * One of the fields the store defines, as it has them now.
- */
-export interface StoreFieldRead {
-  owner: FieldOwner;
-  handle: string;
-  name: string;
-  type: string;
-  count: number;
-  entries: StoreFieldEntry[];
-  property_type: PropertyType | null;
-  allergens: boolean;
-  ingredients: boolean;
-  suggested: StoreFieldTargetRead | null;
-  mapping_id: number | null;
-  mapped: StoreFieldTargetRead | null;
-}
-
 export interface StoreImageRead {
   id: string | null;
   url: string;
@@ -3737,21 +3899,6 @@ export interface StoreLocationChoice {
   external_id: string;
   location_id?: number | null;
   new?: boolean;
-}
-
-/**
- * One of the store's locations, as the store has it now.
- */
-export interface StoreLocationFound {
-  external_id: string;
-  name: string;
-}
-
-export interface StoreLocationRead {
-  id: number;
-  external_id: string;
-  name: string | null;
-  location_id: number | null;
 }
 
 /**
@@ -3813,49 +3960,17 @@ export interface StoreVariantWrite {
 }
 
 /**
- * A store product as an edit leaves it. Variants it does not name stay
- * as they are; its images are the ones it lists, in order.
+ * A change to a store product: only what is sent. Variants it does not
+ * name stay as they are; the images it lists, in order, are all it has.
  */
 export interface StoreProductWrite {
   updated_at: string | null;
-  /**
-   * @minLength 1
-   * @maxLength 200
-   */
-  title: string;
+  title?: string | null;
   description?: string | null;
   status?: string | null;
   variants?: StoreVariantWrite[];
   images?: StoreImageWrite[];
   published_on?: string[];
-}
-
-/**
- * Where a store's sync stands.
- */
-export type StoreState = (typeof StoreState)[keyof typeof StoreState];
-
-export const StoreState = {
-  pending: "pending",
-  syncing: "syncing",
-  synced: "synced",
-} as const;
-
-export interface StoreRead {
-  id: number;
-  channel: Channel;
-  shop_domain: string | null;
-  account_label: string | null;
-  connected: boolean;
-  last_check_error: string | null;
-  state: StoreState;
-  imported_at: string | null;
-  sync_job_id: number | null;
-  locations: StoreLocationRead[];
-  listings: number;
-  linked: number;
-  pushes_queued: number;
-  pushes_failed: number;
 }
 
 /**
@@ -4022,14 +4137,14 @@ export interface UseLotWrite {
 }
 
 export interface UsePlan {
-  dated_on?: string | null;
-  location_id?: number | null;
   /** @maxItems 200 */
   kits?: UseKitWrite[];
   /** @maxItems 200 */
   extras?: UseExtraWrite[];
   /** @maxItems 200 */
   lots?: UseLotWrite[];
+  dated_on?: string | null;
+  location_id?: number | null;
 }
 
 export interface UsePreviewLine {
@@ -4064,17 +4179,33 @@ export interface UseRead {
 /**
  * A whole use: a change replaces every field, and draws it again.
  */
-export interface UseWrite {
-  dated_on?: string | null;
-  location_id?: number | null;
+export interface UseReplace {
+  member_ref?: string | null;
+  notes?: string | null;
   /** @maxItems 200 */
   kits?: UseKitWrite[];
   /** @maxItems 200 */
   extras?: UseExtraWrite[];
   /** @maxItems 200 */
   lots?: UseLotWrite[];
+  dated_on: string;
+  location_id: number;
+}
+
+/**
+ * A use to record.
+ */
+export interface UseWrite {
   member_ref?: string | null;
   notes?: string | null;
+  /** @maxItems 200 */
+  kits?: UseKitWrite[];
+  /** @maxItems 200 */
+  extras?: UseExtraWrite[];
+  /** @maxItems 200 */
+  lots?: UseLotWrite[];
+  dated_on?: string | null;
+  location_id?: number | null;
 }
 
 export type Healthz200 = { [key: string]: string };

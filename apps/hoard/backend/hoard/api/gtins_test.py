@@ -37,7 +37,7 @@ async def test_a_number_that_isnt_a_gtin_is_refused(client, sign_in, db: WriteSe
             "/api/v1/materials",
             json={"name": "Sencha", "tracking_unit_id": unit.id, "gtin": wrong},
         )
-        assert (refused.status_code, refused.json()) == (422, {"detail": "GTIN_INVALID"}), wrong
+        assert (refused.status_code, refused.json()["code"]) == (422, "GTIN_INVALID"), wrong
 
 
 async def test_a_gtin_belongs_to_one_material_base_or_variation(
@@ -52,16 +52,16 @@ async def test_a_gtin_belongs_to_one_material_base_or_variation(
     as_base = await client.post(
         "/api/v1/bases", json={"name": "Blend", "tracking_unit_id": unit.id, "gtin": UPC}
     )
-    as_variation = await client.put(
+    as_variation = await client.patch(
         f"/api/v1/products/{variation.product_id}/variations/{variation.id}", json={"gtin": UPC}
     )
-    again = await client.put(
+    again = await client.patch(
         f"/api/v1/materials/{held.id}",
         json={"name": "Sencha", "tracking_unit_id": unit.id, "gtin": GTIN},
     )
 
-    assert (as_base.status_code, as_base.json()) == (409, {"detail": "GTIN_TAKEN"})
-    assert (as_variation.status_code, as_variation.json()) == (409, {"detail": "GTIN_TAKEN"})
+    assert (as_base.status_code, as_base.json()["code"]) == (409, "GTIN_TAKEN")
+    assert (as_variation.status_code, as_variation.json()["code"]) == (409, "GTIN_TAKEN")
     assert (again.status_code, again.json()["gtin"]) == (200, GTIN)
 
 
@@ -73,13 +73,13 @@ async def test_a_write_that_doesnt_send_a_gtin_leaves_it_and_one_that_sends_null
     await db.commit()
     await sign_in(client)
     path = f"/api/v1/products/{variation.product_id}/variations/{variation.id}"
-    await client.put(path, json={"gtin": OTHER})
+    await client.patch(path, json={"gtin": OTHER})
 
-    kept = await client.put(
+    kept = await client.patch(
         f"/api/v1/materials/{held.id}", json={"name": "Green", "tracking_unit_id": unit.id}
     )
-    renamed = await client.put(path, json={"sku": "TIN-1"})
-    cleared = await client.put(
+    renamed = await client.patch(path, json={"sku": "TIN-1"})
+    cleared = await client.patch(
         f"/api/v1/materials/{held.id}",
         json={"name": "Green", "tracking_unit_id": unit.id, "gtin": None},
     )
@@ -100,7 +100,7 @@ async def test_a_base_and_a_variation_keep_and_show_their_gtins(
     made = await client.post(
         "/api/v1/bases", json={"name": "Blend", "tracking_unit_id": unit.id, "gtin": OTHER}
     )
-    page = await client.put(
+    page = await client.patch(
         f"/api/v1/products/{variation.product_id}/variations/{variation.id}", json={"gtin": UPC}
     )
 
@@ -128,8 +128,8 @@ async def test_an_items_gtin_is_set_alone_as_a_receipt_learns_it(
     nothing = await client.put("/api/v1/items/999999/gtin", json={"gtin": OTHER})
 
     assert (learned.status_code, learned.json()) == (200, {"gtin": GTIN})
-    assert (taken.status_code, taken.json()) == (409, {"detail": "GTIN_TAKEN"})
-    assert (wrong.status_code, wrong.json()) == (422, {"detail": "GTIN_INVALID"})
+    assert (taken.status_code, taken.json()["code"]) == (409, "GTIN_TAKEN")
+    assert (wrong.status_code, wrong.json()["code"]) == (422, "GTIN_INVALID")
     assert nothing.status_code == 404
     page = (await client.get(f"/api/v1/materials/{sencha.id}")).json()
     assert page["gtin"] == GTIN

@@ -2,7 +2,7 @@ import { useQueries } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { MemberName } from "@/api/generated/hoard.schemas";
+import type { ItemListMemberName, MemberName } from "@/api/generated/hoard.schemas";
 import {
   getListMemberNamesQueryOptions,
   listMemberNames,
@@ -30,10 +30,10 @@ export function useMemberNames(
   // Combined by the query itself, so the answer stays the same function until
   // a lookup or the language changes, and a table naming members keeps its cells.
   const combine = useCallback(
-    (lookups: { data?: MemberName[]; isError: boolean }[]) => {
+    (lookups: { data?: ItemListMemberName; isError: boolean }[]) => {
       const named = new Map<string, MemberName>();
       for (const lookup of lookups)
-        for (const member of lookup.data ?? []) named.set(member.member_ref, member);
+        for (const member of lookup.data?.items ?? []) named.set(member.member_ref, member);
       const failed = lookups.some((lookup) => lookup.isError);
       return (ref: string | null | undefined) => {
         if (!ref) return t("members.hoard");
@@ -60,12 +60,12 @@ export function useSearchMembers(): SearchMembers<string, string> {
   const { t } = useTranslation("connection");
   return useCallback<SearchMembers<string, string>>(
     async (_scope, query) => {
-      const named =
+      const { items: named } =
         "search" in query
           ? await searchMemberNames({ search: query.search })
           : query.ids.length
             ? await listMemberNames({ member_ref: query.ids })
-            : [];
+            : { items: [] };
       return named.map(({ member_ref, name }): Member<string> => {
         const shown = name ?? t("members.former");
         return { id: member_ref, name: shown, initials: shown.slice(0, 2).toUpperCase() };

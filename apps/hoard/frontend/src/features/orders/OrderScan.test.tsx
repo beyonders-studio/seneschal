@@ -15,8 +15,8 @@ Element.prototype.scrollIntoView ??= () => {};
 
 const ANSWERS = {
   "GET /api/v1/settings": { status: 200, data: { currency: "USD" } },
-  "GET /api/v1/members": { status: 200, data: [] },
-  "GET /api/v1/contacts": { status: 200, data: [] },
+  "GET /api/v1/members": { status: 200, data: { items: [] } },
+  "GET /api/v1/contacts": { status: 200, data: { items: [] } },
 };
 
 const LABEL = "(01)09506000134352(10)C-1";

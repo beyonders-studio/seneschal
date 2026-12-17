@@ -22,10 +22,10 @@ Element.prototype.scrollIntoView ??= () => {};
 
 const ANSWERS = {
   "GET /api/v1/settings": { status: 200, data: { currency: "USD" } },
-  "GET /api/v1/members": { status: 200, data: [] },
+  "GET /api/v1/members": { status: 200, data: { items: [] } },
   "GET /api/v1/contacts": {
     status: 200,
-    data: [{ id: 4, name: "Corner Cafe", is_organization: true }],
+    data: { items: [{ id: 4, name: "Corner Cafe", is_organization: true }] },
   },
 };
 
@@ -91,10 +91,12 @@ describe("OrderPage", () => {
       ...ANSWERS,
       "GET /api/v1/contacts": {
         status: 200,
-        data: [
-          { id: 4, name: "Corner Cafe", is_organization: true },
-          { id: 8, name: "Swift Freight", is_organization: true },
-        ],
+        data: {
+          items: [
+            { id: 4, name: "Corner Cafe", is_organization: true },
+            { id: 8, name: "Swift Freight", is_organization: true },
+          ],
+        },
       },
       "GET /api/v1/orders/5": { status: 200, data: orderRead({ shipments: [orderShipment()] }) },
       "PATCH /api/v1/shipments/12": {

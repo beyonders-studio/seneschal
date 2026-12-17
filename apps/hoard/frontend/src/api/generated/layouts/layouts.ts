@@ -21,7 +21,6 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   HoardDetailLayoutWrite,
   HoardLayoutSet,
   HoardListLayoutWrite,
@@ -70,7 +69,7 @@ export const getReadLayoutsQueryKey = (kind: RecordKind) => {
 
 export const getReadLayoutsQueryOptions = <
   TData = Awaited<ReturnType<typeof readLayouts>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   kind: RecordKind,
   options?: {
@@ -96,7 +95,7 @@ export const getReadLayoutsQueryOptions = <
 };
 
 export type ReadLayoutsQueryResult = NonNullable<Awaited<ReturnType<typeof readLayouts>>>;
-export type ReadLayoutsQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadLayoutsQueryError = ErrorType<void>;
 
 /**
  * A kind's layouts, each as shipped until it is changed.
@@ -104,7 +103,7 @@ export type ReadLayoutsQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useReadLayouts<
   TData = Awaited<ReturnType<typeof readLayouts>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   kind: RecordKind,
   options: {
@@ -127,7 +126,7 @@ export function useReadLayouts<
  */
 export function useReadLayouts<
   TData = Awaited<ReturnType<typeof readLayouts>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   kind: RecordKind,
   options?: {
@@ -150,7 +149,7 @@ export function useReadLayouts<
  */
 export function useReadLayouts<
   TData = Awaited<ReturnType<typeof readLayouts>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   kind: RecordKind,
   options?: {
@@ -165,7 +164,7 @@ export function useReadLayouts<
  */
 export function useReadLayouts<
   TData = Awaited<ReturnType<typeof readLayouts>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   kind: RecordKind,
   options?: {

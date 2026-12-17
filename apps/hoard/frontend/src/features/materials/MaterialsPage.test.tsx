@@ -12,11 +12,13 @@ Element.prototype.scrollIntoView ??= () => {};
 const UNITS = {
   "GET /api/v1/settings/units": {
     status: 200,
-    data: [
-      { id: 1, name: "g", standard: "gram", measure: "mass", aliases: ["g", "grams", "gramme"] },
-      { id: 2, name: "kg", standard: "kilogram", measure: "mass", aliases: ["kg", "kilo"] },
-      { id: 3, name: "Jar", standard: null, measure: null, aliases: [] },
-    ],
+    data: {
+      items: [
+        { id: 1, name: "g", standard: "gram", measure: "mass", aliases: ["g", "grams", "gramme"] },
+        { id: 2, name: "kg", standard: "kilogram", measure: "mass", aliases: ["kg", "kilo"] },
+        { id: 3, name: "Jar", standard: null, measure: null, aliases: [] },
+      ],
+    },
   },
 };
 
@@ -24,14 +26,18 @@ const UNITS = {
 const TYPED = {
   "GET /api/v1/settings/types": {
     status: 200,
-    data: [
-      { id: 30, kind: "material", name: null, shape: "ingredient", is_default: true },
-      { id: 33, kind: "material", name: "Tins", shape: "packaging", is_default: false },
-    ],
+    data: {
+      items: [
+        { id: 30, kind: "material", name: null, shape: "ingredient", is_default: true },
+        { id: 33, kind: "material", name: "Tins", shape: "packaging", is_default: false },
+      ],
+    },
   },
   "GET /api/v1/settings/categories": {
     status: 200,
-    data: [{ id: 2, kind: "material", name: "Tea", picking: "first_in", default_type_id: 33 }],
+    data: {
+      items: [{ id: 2, kind: "material", name: "Tea", picking: "first_in", default_type_id: 33 }],
+    },
   },
 };
 

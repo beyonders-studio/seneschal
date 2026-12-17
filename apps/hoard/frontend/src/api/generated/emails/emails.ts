@@ -20,13 +20,7 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type {
-  EmailRead,
-  EmailUpdate,
-  HTTPValidationError,
-  ListEmailsParams,
-  PageEmailRead,
-} from "../hoard.schemas";
+import type { EmailRead, EmailUpdate, ListEmailsParams, PageEmailRead } from "../hoard.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType, BodyType } from "../../mutator";
@@ -70,7 +64,7 @@ export const getListEmailsQueryKey = (params?: ListEmailsParams) => {
 
 export const getListEmailsQueryOptions = <
   TData = Awaited<ReturnType<typeof listEmails>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListEmailsParams,
   options?: {
@@ -93,7 +87,7 @@ export const getListEmailsQueryOptions = <
 };
 
 export type ListEmailsQueryResult = NonNullable<Awaited<ReturnType<typeof listEmails>>>;
-export type ListEmailsQueryError = ErrorType<HTTPValidationError>;
+export type ListEmailsQueryError = ErrorType<void>;
 
 /**
  * A purchase's emails, or with no ``purchase_id`` those waiting for
@@ -102,7 +96,7 @@ export type ListEmailsQueryError = ErrorType<HTTPValidationError>;
  */
 export function useListEmails<
   TData = Awaited<ReturnType<typeof listEmails>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: undefined | ListEmailsParams,
   options: {
@@ -126,7 +120,7 @@ export function useListEmails<
  */
 export function useListEmails<
   TData = Awaited<ReturnType<typeof listEmails>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListEmailsParams,
   options?: {
@@ -150,7 +144,7 @@ export function useListEmails<
  */
 export function useListEmails<
   TData = Awaited<ReturnType<typeof listEmails>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListEmailsParams,
   options?: {
@@ -166,7 +160,7 @@ export function useListEmails<
  */
 export function useListEmails<
   TData = Awaited<ReturnType<typeof listEmails>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListEmailsParams,
   options?: {
@@ -209,7 +203,7 @@ export const updateEmail = (
 export const getUpdateEmailMutationKey = () => ["updateEmail"] as const;
 
 export const getUpdateEmailMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -246,14 +240,14 @@ export const getUpdateEmailMutationOptions = <
 
 export type UpdateEmailMutationResult = NonNullable<Awaited<ReturnType<typeof updateEmail>>>;
 export type UpdateEmailMutationBody = BodyType<EmailUpdate>;
-export type UpdateEmailMutationError = ErrorType<void | HTTPValidationError>;
+export type UpdateEmailMutationError = ErrorType<void>;
 export type UpdateEmailMutationVariables = { emailId: number; data: BodyType<EmailUpdate> };
 
 /**
  * Pick the purchase an email is about, or leave it waiting for one.
  * @summary Update Email
  */
-export const useUpdateEmail = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const useUpdateEmail = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateEmail>>,
@@ -287,7 +281,7 @@ export const deleteEmail = (
 export const getDeleteEmailMutationKey = () => ["deleteEmail"] as const;
 
 export const getDeleteEmailMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -324,14 +318,14 @@ export const getDeleteEmailMutationOptions = <
 
 export type DeleteEmailMutationResult = NonNullable<Awaited<ReturnType<typeof deleteEmail>>>;
 
-export type DeleteEmailMutationError = ErrorType<void | HTTPValidationError>;
+export type DeleteEmailMutationError = ErrorType<void>;
 export type DeleteEmailMutationVariables = { emailId: number };
 
 /**
  * Delete an email, such as one forwarded by mistake.
  * @summary Delete Email
  */
-export const useDeleteEmail = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const useDeleteEmail = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteEmail>>,
@@ -371,7 +365,7 @@ export const getDownloadEmailQueryKey = (emailId: number) => {
 
 export const getDownloadEmailQueryOptions = <
   TData = Awaited<ReturnType<typeof downloadEmail>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   emailId: number,
   options?: {
@@ -397,7 +391,7 @@ export const getDownloadEmailQueryOptions = <
 };
 
 export type DownloadEmailQueryResult = NonNullable<Awaited<ReturnType<typeof downloadEmail>>>;
-export type DownloadEmailQueryError = ErrorType<void | HTTPValidationError>;
+export type DownloadEmailQueryError = ErrorType<void>;
 
 /**
  * The email exactly as it was received, to open in a mail app.
@@ -405,7 +399,7 @@ export type DownloadEmailQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useDownloadEmail<
   TData = Awaited<ReturnType<typeof downloadEmail>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   emailId: number,
   options: {
@@ -428,7 +422,7 @@ export function useDownloadEmail<
  */
 export function useDownloadEmail<
   TData = Awaited<ReturnType<typeof downloadEmail>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   emailId: number,
   options?: {
@@ -451,7 +445,7 @@ export function useDownloadEmail<
  */
 export function useDownloadEmail<
   TData = Awaited<ReturnType<typeof downloadEmail>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   emailId: number,
   options?: {
@@ -466,7 +460,7 @@ export function useDownloadEmail<
  */
 export function useDownloadEmail<
   TData = Awaited<ReturnType<typeof downloadEmail>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   emailId: number,
   options?: {
@@ -506,7 +500,7 @@ export const getDownloadAttachmentQueryKey = (emailId: number, index: number) =>
 
 export const getDownloadAttachmentQueryOptions = <
   TData = Awaited<ReturnType<typeof downloadAttachment>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   emailId: number,
   index: number,
@@ -535,7 +529,7 @@ export const getDownloadAttachmentQueryOptions = <
 export type DownloadAttachmentQueryResult = NonNullable<
   Awaited<ReturnType<typeof downloadAttachment>>
 >;
-export type DownloadAttachmentQueryError = ErrorType<void | HTTPValidationError>;
+export type DownloadAttachmentQueryError = ErrorType<void>;
 
 /**
  * The email's attachment at ``index`` among its attachments.
@@ -543,7 +537,7 @@ export type DownloadAttachmentQueryError = ErrorType<void | HTTPValidationError>
  */
 export function useDownloadAttachment<
   TData = Awaited<ReturnType<typeof downloadAttachment>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   emailId: number,
   index: number,
@@ -567,7 +561,7 @@ export function useDownloadAttachment<
  */
 export function useDownloadAttachment<
   TData = Awaited<ReturnType<typeof downloadAttachment>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   emailId: number,
   index: number,
@@ -593,7 +587,7 @@ export function useDownloadAttachment<
  */
 export function useDownloadAttachment<
   TData = Awaited<ReturnType<typeof downloadAttachment>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   emailId: number,
   index: number,
@@ -609,7 +603,7 @@ export function useDownloadAttachment<
  */
 export function useDownloadAttachment<
   TData = Awaited<ReturnType<typeof downloadAttachment>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   emailId: number,
   index: number,

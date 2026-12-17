@@ -18,7 +18,7 @@ from seneschal_core.db import WriteSession
 
 async def test_the_hold_reasons_start_with_the_defaults_and_an_admin_changes_them(client, sign_in):
     await sign_in(client)
-    listed = (await client.get("/api/v1/holds/reasons")).json()
+    listed = (await client.get("/api/v1/holds/reasons")).json()["items"]
     assert sorted(reason["key"] for reason in listed) == [
         "awaiting_results",
         "curing",
@@ -26,7 +26,7 @@ async def test_the_hold_reasons_start_with_the_defaults_and_an_admin_changes_the
         "suspect",
     ]
     refused = await client.post("/api/v1/holds/reasons", json={"name": "Mould"})
-    assert (refused.status_code, refused.json()) == (403, {"detail": "ADMIN_ONLY"})
+    assert (refused.status_code, refused.json()["code"]) == (403, "ADMIN_ONLY")
 
     await sign_in(client, admin=True)
     mould = (await client.post("/api/v1/holds/reasons", json={"name": "Mould"})).json()
@@ -36,7 +36,7 @@ async def test_the_hold_reasons_start_with_the_defaults_and_an_admin_changes_the
     )
     removed = await client.delete(f"/api/v1/holds/reasons/{mould['id']}")
 
-    assert (taken.status_code, taken.json()) == (409, {"detail": "NAME_TAKEN"})
+    assert (taken.status_code, taken.json()["code"]) == (409, "NAME_TAKEN")
     assert renamed.json()["name"] == "Lab tests"
     assert removed.status_code == 204
 
@@ -72,7 +72,9 @@ async def test_a_lot_is_held_with_what_was_made_from_it_then_released_or_discard
 
     monkeypatch.setattr(trace, "forward", forward)
     await sign_in(client)
-    reasons = {r["key"]: r["id"] for r in (await client.get("/api/v1/holds/reasons")).json()}
+    reasons = {
+        r["key"]: r["id"] for r in (await client.get("/api/v1/holds/reasons")).json()["items"]
+    }
 
     placed = await client.post(
         "/api/v1/holds",
@@ -85,20 +87,20 @@ async def test_a_lot_is_held_with_what_was_made_from_it_then_released_or_discard
         },
     )
     assert placed.status_code == 201, placed.text
-    first, second = placed.json()
+    first, second = placed.json()["items"]
     assert (first["lot"], first["ready_on"], first["ended"]) == ("F-1", "2026-11-20", None)
     assert (second["lot"], second["from_hold_id"]) == ("D-1", first["id"])
     again = await client.post(
         "/api/v1/holds", json={"lot_id": source.id, "reason_id": reasons["recall"]}
     )
-    assert (again.status_code, again.json()) == (409, {"detail": "LOT_ON_HOLD"})
+    assert (again.status_code, again.json()["code"]) == (409, "LOT_ON_HOLD")
     held = (await client.get(f"/api/v1/lots/{source.id}")).json()
     assert (held["on_hold"], held["hold"]["id"]) == (True, first["id"])
 
     early = await client.post(
         f"/api/v1/holds/{first['id']}/release", json={"ended_on": "2026-11-19"}
     )
-    assert (early.status_code, early.json()) == (409, {"detail": "HOLD_NOT_READY"})
+    assert (early.status_code, early.json()["code"]) == (409, "HOLD_NOT_READY")
     released = await client.post(
         f"/api/v1/holds/{first['id']}/release", json={"ended_on": "2026-11-20"}
     )
@@ -125,7 +127,7 @@ async def test_an_order_with_a_problem_holds_the_lots_it_drew(
     placed = await client.post(f"/api/v1/holds/orders/{order.id}", json={"notes": "Sour"})
 
     assert placed.status_code == 201, placed.text
-    [hold] = placed.json()
+    [hold] = placed.json()["items"]
     suspect = (await db.exec(select(HoldReason).where(HoldReason.key == "suspect"))).one()
     assert (hold["lot_id"], hold["order_id"], hold["reason_id"], hold["notes"]) == (
         drawn.id,

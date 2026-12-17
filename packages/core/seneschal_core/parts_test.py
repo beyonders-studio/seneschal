@@ -134,7 +134,7 @@ async def test_a_hook_naming_an_address_other_than_its_parts_is_refused(
 
     answer = await _hook(client, initiative_stand_in, community_ref, body)
 
-    assert (answer.status_code, answer.json()) == (400, {"detail": "REQUEST_INVALID"})
+    assert (answer.status_code, answer.json()["code"]) == (400, "REQUEST_INVALID")
     assert await _jobs(plugin, organization_id) == []
 
 
@@ -146,7 +146,7 @@ async def test_a_restore_hook_names_its_part_only_by_its_own_addresses(
 
     answer = await _hook(client, initiative_stand_in, community_ref, body)
 
-    assert (answer.status_code, answer.json()) == (400, {"detail": "REQUEST_INVALID"})
+    assert (answer.status_code, answer.json()["code"]) == (400, "REQUEST_INVALID")
     assert await _jobs(plugin, organization_id) == []
 
 

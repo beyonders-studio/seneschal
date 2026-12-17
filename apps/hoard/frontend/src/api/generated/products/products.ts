@@ -21,11 +21,13 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
+  ItemListProductImageRead,
   ListProductsParams,
   PageProductRead,
   ProductDetail,
   ProductImageRead,
+  ProductUpdate,
+  ProductVariationUpdate,
   ProductVariationWrite,
   ProductWrite,
 } from "../hoard.schemas";
@@ -73,7 +75,7 @@ export const getListProductsQueryKey = (params?: ListProductsParams) => {
 
 export const getListProductsQueryOptions = <
   TData = Awaited<ReturnType<typeof listProducts>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListProductsParams,
   options?: {
@@ -96,7 +98,7 @@ export const getListProductsQueryOptions = <
 };
 
 export type ListProductsQueryResult = NonNullable<Awaited<ReturnType<typeof listProducts>>>;
-export type ListProductsQueryError = ErrorType<void | HTTPValidationError>;
+export type ListProductsQueryError = ErrorType<void>;
 
 /**
  * Products by name: those whose name holds ``q``, when it is given, of
@@ -106,7 +108,7 @@ export type ListProductsQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useListProducts<
   TData = Awaited<ReturnType<typeof listProducts>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: undefined | ListProductsParams,
   options: {
@@ -131,7 +133,7 @@ export function useListProducts<
  */
 export function useListProducts<
   TData = Awaited<ReturnType<typeof listProducts>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListProductsParams,
   options?: {
@@ -156,7 +158,7 @@ export function useListProducts<
  */
 export function useListProducts<
   TData = Awaited<ReturnType<typeof listProducts>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListProductsParams,
   options?: {
@@ -173,7 +175,7 @@ export function useListProducts<
  */
 export function useListProducts<
   TData = Awaited<ReturnType<typeof listProducts>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListProductsParams,
   options?: {
@@ -299,7 +301,7 @@ export const getReadProductQueryKey = (productId: number) => {
 
 export const getReadProductQueryOptions = <
   TData = Awaited<ReturnType<typeof readProduct>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   productId: number,
   options?: {
@@ -325,7 +327,7 @@ export const getReadProductQueryOptions = <
 };
 
 export type ReadProductQueryResult = NonNullable<Awaited<ReturnType<typeof readProduct>>>;
-export type ReadProductQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadProductQueryError = ErrorType<void>;
 
 /**
  * A product, with its variations' stock and lots at each location.
@@ -333,7 +335,7 @@ export type ReadProductQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useReadProduct<
   TData = Awaited<ReturnType<typeof readProduct>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   productId: number,
   options: {
@@ -356,7 +358,7 @@ export function useReadProduct<
  */
 export function useReadProduct<
   TData = Awaited<ReturnType<typeof readProduct>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   productId: number,
   options?: {
@@ -379,7 +381,7 @@ export function useReadProduct<
  */
 export function useReadProduct<
   TData = Awaited<ReturnType<typeof readProduct>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   productId: number,
   options?: {
@@ -394,7 +396,7 @@ export function useReadProduct<
  */
 export function useReadProduct<
   TData = Awaited<ReturnType<typeof readProduct>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   productId: number,
   options?: {
@@ -419,16 +421,16 @@ export function useReadProduct<
  */
 export const updateProduct = (
   productId: number,
-  productWrite: BodyType<ProductWrite>,
+  productUpdate: BodyType<ProductUpdate>,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
   return apiMutator<ProductDetail>(
     {
       url: `/api/v1/products/${productId}`,
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      data: productWrite,
+      data: productUpdate,
       signal,
     },
     options
@@ -474,9 +476,9 @@ export const getUpdateProductMutationOptions = <
 };
 
 export type UpdateProductMutationResult = NonNullable<Awaited<ReturnType<typeof updateProduct>>>;
-export type UpdateProductMutationBody = BodyType<ProductWrite>;
+export type UpdateProductMutationBody = BodyType<ProductUpdate>;
 export type UpdateProductMutationError = ErrorType<void>;
-export type UpdateProductMutationVariables = { productId: number; data: BodyType<ProductWrite> };
+export type UpdateProductMutationVariables = { productId: number; data: BodyType<ProductUpdate> };
 
 /**
  * Change a product. A new name or status reaches the synced stores
@@ -684,16 +686,16 @@ export const useCreateProductVariation = <TError = ErrorType<void>, TContext = u
 export const updateProductVariation = (
   productId: number,
   variationId: number,
-  productVariationWrite: BodyType<ProductVariationWrite>,
+  productVariationUpdate: BodyType<ProductVariationUpdate>,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
   return apiMutator<ProductDetail>(
     {
       url: `/api/v1/products/${productId}/variations/${variationId}`,
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      data: productVariationWrite,
+      data: productVariationUpdate,
       signal,
     },
     options
@@ -741,12 +743,12 @@ export const getUpdateProductVariationMutationOptions = <
 export type UpdateProductVariationMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateProductVariation>>
 >;
-export type UpdateProductVariationMutationBody = BodyType<ProductVariationWrite>;
+export type UpdateProductVariationMutationBody = BodyType<ProductVariationUpdate>;
 export type UpdateProductVariationMutationError = ErrorType<void>;
 export type UpdateProductVariationMutationVariables = {
   productId: number;
   variationId: number;
-  data: BodyType<ProductVariationWrite>;
+  data: BodyType<ProductVariationUpdate>;
 };
 
 /**
@@ -868,7 +870,7 @@ export const listProductImages = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<ProductImageRead[]>(
+  return apiMutator<ItemListProductImageRead>(
     { url: `/api/v1/products/${productId}/images`, method: "GET", signal },
     options
   );
@@ -880,7 +882,7 @@ export const getListProductImagesQueryKey = (productId: number) => {
 
 export const getListProductImagesQueryOptions = <
   TData = Awaited<ReturnType<typeof listProductImages>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   productId: number,
   options?: {
@@ -908,7 +910,7 @@ export const getListProductImagesQueryOptions = <
 export type ListProductImagesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listProductImages>>
 >;
-export type ListProductImagesQueryError = ErrorType<void | HTTPValidationError>;
+export type ListProductImagesQueryError = ErrorType<void>;
 
 /**
  * A product's images, first to last.
@@ -916,7 +918,7 @@ export type ListProductImagesQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useListProductImages<
   TData = Awaited<ReturnType<typeof listProductImages>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   productId: number,
   options: {
@@ -939,7 +941,7 @@ export function useListProductImages<
  */
 export function useListProductImages<
   TData = Awaited<ReturnType<typeof listProductImages>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   productId: number,
   options?: {
@@ -962,7 +964,7 @@ export function useListProductImages<
  */
 export function useListProductImages<
   TData = Awaited<ReturnType<typeof listProductImages>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   productId: number,
   options?: {
@@ -977,7 +979,7 @@ export function useListProductImages<
  */
 export function useListProductImages<
   TData = Awaited<ReturnType<typeof listProductImages>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   productId: number,
   options?: {
@@ -1022,7 +1024,7 @@ export const createProductImage = (
 export const getCreateProductImageMutationKey = () => ["createProductImage"] as const;
 
 export const getCreateProductImageMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1061,7 +1063,7 @@ export type CreateProductImageMutationResult = NonNullable<
   Awaited<ReturnType<typeof createProductImage>>
 >;
 export type CreateProductImageMutationBody = BodyType<Blob>;
-export type CreateProductImageMutationError = ErrorType<void | HTTPValidationError>;
+export type CreateProductImageMutationError = ErrorType<void>;
 export type CreateProductImageMutationVariables = { productId: number; data: BodyType<Blob> };
 
 /**
@@ -1070,10 +1072,7 @@ export type CreateProductImageMutationVariables = { productId: number; data: Bod
  * with its own type.
  * @summary Create Product Image
  */
-export const useCreateProductImage = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useCreateProductImage = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createProductImage>>,
@@ -1119,7 +1118,7 @@ export const getReadProductImageQueryKey = (productId: number, imageId: number) 
 
 export const getReadProductImageQueryOptions = <
   TData = Awaited<ReturnType<typeof readProductImage>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   productId: number,
   imageId: number,
@@ -1147,7 +1146,7 @@ export const getReadProductImageQueryOptions = <
 };
 
 export type ReadProductImageQueryResult = NonNullable<Awaited<ReturnType<typeof readProductImage>>>;
-export type ReadProductImageQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadProductImageQueryError = ErrorType<void>;
 
 /**
  * The image itself.
@@ -1155,7 +1154,7 @@ export type ReadProductImageQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useReadProductImage<
   TData = Awaited<ReturnType<typeof readProductImage>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   productId: number,
   imageId: number,
@@ -1179,7 +1178,7 @@ export function useReadProductImage<
  */
 export function useReadProductImage<
   TData = Awaited<ReturnType<typeof readProductImage>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   productId: number,
   imageId: number,
@@ -1203,7 +1202,7 @@ export function useReadProductImage<
  */
 export function useReadProductImage<
   TData = Awaited<ReturnType<typeof readProductImage>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   productId: number,
   imageId: number,
@@ -1219,7 +1218,7 @@ export function useReadProductImage<
  */
 export function useReadProductImage<
   TData = Awaited<ReturnType<typeof readProductImage>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   productId: number,
   imageId: number,
@@ -1256,7 +1255,7 @@ export const deleteProductImage = (
 export const getDeleteProductImageMutationKey = () => ["deleteProductImage"] as const;
 
 export const getDeleteProductImageMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1295,14 +1294,11 @@ export type DeleteProductImageMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteProductImage>>
 >;
 
-export type DeleteProductImageMutationError = ErrorType<void | HTTPValidationError>;
+export type DeleteProductImageMutationError = ErrorType<void>;
 export type DeleteProductImageMutationVariables = { productId: number; imageId: number };
 
 /** @summary Delete Product Image */
-export const useDeleteProductImage = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeleteProductImage = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteProductImage>>,

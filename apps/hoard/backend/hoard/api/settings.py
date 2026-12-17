@@ -63,6 +63,7 @@ from hoard.records import (
     Unit,
 )
 from seneschal_core.api import (
+    ItemList,
     OrganizationDep,
     OrganizationSessionDep,
     PluginDep,
@@ -442,7 +443,7 @@ async def read_settings(db: OrganizationSessionDep, sees_costs: SeesCostsDep) ->
     return _settings(settings or OrganizationSettings(), sees_costs)
 
 
-@router.put("", responses=_CHANGE)
+@router.patch("", responses=_CHANGE)
 async def update_settings(
     body: SettingsUpdate, _admin: AdminDep, db: WriteSessionDep, sees_costs: SeesCostsDep
 ) -> SettingsRead:
@@ -512,7 +513,7 @@ async def _units(db: AsyncSession) -> list[Unit]:
 @router.get("/units", responses=_READ)
 async def list_settings_units(
     db: OrganizationSessionDep, organization: OrganizationDep, plugin: PluginDep
-) -> list[SettingsUnitRead]:
+) -> ItemList[SettingsUnitRead]:
     """The units stock is counted and bought in: Hoard's standard units, which
     an organization that lacks any of them is given, then its own by name."""
     found = await _units(db)
@@ -521,7 +522,7 @@ async def list_settings_units(
         organization, plugin, units.add_standard
     ):
         found = await _units(db)
-    return [_unit(unit) for unit in found]
+    return ItemList(items=[_unit(unit) for unit in found])
 
 
 @router.get("/units/conversion", responses=_READ)
@@ -602,7 +603,7 @@ async def list_settings_types(
     organization: OrganizationDep,
     plugin: PluginDep,
     kind: Annotated[CategoryKind | None, Query()] = None,
-) -> list[SettingsTypeRead]:
+) -> ItemList[SettingsTypeRead]:
     """The types of one kind of record, or of every kind: each kind's default
     first, then the rest by name. An organization that lacks a kind's default
     type is given it."""
@@ -613,7 +614,7 @@ async def list_settings_types(
         organization, plugin, stock.add_default_types
     ):
         found = await _types(db, kind)
-    return found
+    return ItemList(items=found)
 
 
 @router.post("/types", status_code=status.HTTP_201_CREATED, responses=_CHANGE)
@@ -656,15 +657,17 @@ async def delete_settings_type(type_id: int, _admin: AdminDep, db: WriteSessionD
 @router.get("/categories", responses=_READ)
 async def list_settings_categories(
     db: OrganizationSessionDep, kind: Annotated[CategoryKind | None, Query()] = None
-) -> list[SettingsCategoryRead]:
+) -> ItemList[SettingsCategoryRead]:
     """The categories of one kind of record, or of every kind, by name."""
     query = select(Category).order_by(col(Category.kind), col(Category.name))
     if kind is not None:
         query = query.where(Category.kind == kind)
-    return [
-        SettingsCategoryRead.model_validate(category, from_attributes=True)
-        for category in await db.exec(query)
-    ]
+    return ItemList(
+        items=[
+            SettingsCategoryRead.model_validate(category, from_attributes=True)
+            for category in await db.exec(query)
+        ]
+    )
 
 
 @router.post("/categories", status_code=status.HTTP_201_CREATED, responses=_CHANGE)
@@ -708,14 +711,14 @@ async def _locations(db: AsyncSession) -> list[SettingsLocationRead]:
 @router.get("/locations", responses=_READ)
 async def list_settings_locations(
     db: OrganizationSessionDep, organization: OrganizationDep, plugin: PluginDep
-) -> list[SettingsLocationRead]:
+) -> ItemList[SettingsLocationRead]:
     """Where stock is kept: the main location first, then the rest by name."""
     locations = await _locations(db)
     if not any(location.main for location in locations) and await _made_by_hoard(
         organization, plugin, stock.main_location
     ):
         locations = await _locations(db)
-    return locations
+    return ItemList(items=locations)
 
 
 async def _consignee(db: AsyncSession, location: Location) -> None:
@@ -775,14 +778,14 @@ async def _reasons(db: AsyncSession) -> list[SettingsReasonRead]:
 @router.get("/reasons", responses=_READ)
 async def list_settings_reasons(
     db: OrganizationSessionDep, organization: OrganizationDep, plugin: PluginDep
-) -> list[SettingsReasonRead]:
+) -> ItemList[SettingsReasonRead]:
     """Why stock is adjusted by hand: those named, by name, then the default
     reasons nobody has named. An organization that has none yet starts with
     the default reasons."""
     reasons = await _reasons(db)
     if not reasons and await _made_by_hoard(organization, plugin, stock.add_default_reasons):
         reasons = await _reasons(db)
-    return reasons
+    return ItemList(items=reasons)
 
 
 @router.post("/reasons", status_code=status.HTTP_201_CREATED, responses=_CHANGE)

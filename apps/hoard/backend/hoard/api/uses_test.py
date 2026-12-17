@@ -80,12 +80,16 @@ async def test_a_use_is_previewed_recorded_changed_and_deleted(
     used = (await client.get("/api/v1/uses", params={"kit_id": brazilian.id})).json()
     assert used["total"] == 1
 
+    kept = {"kits": [{"kit_id": brazilian.id, "count": 1}]}
+    undated = await client.put(f"/api/v1/uses/{use['id']}", json=kept)
+    assert undated.status_code == 422
     changed = await client.put(
         f"/api/v1/uses/{use['id']}",
-        json={"kits": [{"kit_id": brazilian.id, "count": 1}]},
+        json=kept | {"dated_on": use["dated_on"], "location_id": use["location_id"]},
     )
     assert changed.status_code == 200, changed.text
     assert [Decimal(line["quantity"]) for line in changed.json()["lines"]] == [25]
+    assert changed.json()["notes"] is None
     assert await on_hand(db, cotton.id, main.id) == 100
 
     assert (await client.delete(f"/api/v1/uses/{use['id']}")).status_code == 204
@@ -116,9 +120,9 @@ async def test_a_use_is_refused_when_empty_or_naming_another_items_lot(
     )
     unknown = await client.post("/api/v1/uses", json={"kits": [{"kit_id": 999_999, "count": 1}]})
 
-    assert (empty.status_code, empty.json()) == (422, {"detail": "USE_EMPTY"})
-    assert (mismatched.status_code, mismatched.json()) == (422, {"detail": "USE_LOT_MISMATCH"})
-    assert (unknown.status_code, unknown.json()) == (404, {"detail": "NOT_FOUND"})
+    assert (empty.status_code, empty.json()["code"]) == (422, "USE_EMPTY")
+    assert (mismatched.status_code, mismatched.json()["code"]) == (422, "USE_LOT_MISMATCH")
+    assert (unknown.status_code, unknown.json()["code"]) == (404, "NOT_FOUND")
 
 
 async def test_the_report_reads_what_uses_drew_by_item(
@@ -140,7 +144,9 @@ async def test_the_report_reads_what_uses_drew_by_item(
     await sign_in(client)
     period = {"start": str(monday), "end": str(monday + timedelta(days=6))}
 
-    against = (await client.get("/api/v1/reports/drawn-against-counted", params=period)).json()
+    against = (await client.get("/api/v1/reports/drawn-against-counted", params=period)).json()[
+        "items"
+    ]
     backwards = await client.get(
         "/api/v1/reports/drawn-against-counted",
         params={"start": period["end"], "end": period["start"]},
@@ -149,4 +155,4 @@ async def test_the_report_reads_what_uses_drew_by_item(
     assert [
         (row["item"]["name"], Decimal(row["drawn"]), Decimal(row["missing"])) for row in against
     ] == [("Hard wax", 75, 0)]
-    assert (backwards.status_code, backwards.json()) == (422, {"detail": "PERIOD_INVALID"})
+    assert (backwards.status_code, backwards.json()["code"]) == (422, "PERIOD_INVALID")

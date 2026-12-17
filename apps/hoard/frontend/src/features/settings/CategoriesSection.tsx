@@ -35,7 +35,7 @@ const WARN_DAYS = [0, 7, 14, 30, 60, 90, 180, 365];
  *  flagged. */
 export function CategoriesSection() {
   const { t } = useTranslation(["catalog", "holds"]);
-  const categories = useListSettingsCategories().data;
+  const categories = useListSettingsCategories().data?.items;
   const { typesOf } = useSettingsNames();
   const settings = useReadSettings().data;
   const kinds = useKinds();

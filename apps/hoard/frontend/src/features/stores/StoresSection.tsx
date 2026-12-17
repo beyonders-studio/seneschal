@@ -47,8 +47,8 @@ export function StoresSection() {
       description={t("section.description")}
       tables
     >
-      {stores.data?.length === 0 && <p className="text-sm">{t("section.empty")}</p>}
-      {stores.data?.map((store, index) => (
+      {stores.data?.items.length === 0 && <p className="text-sm">{t("section.empty")}</p>}
+      {stores.data?.items.map((store, index) => (
         <Fragment key={store.id}>
           {index > 0 && <Separator />}
           <StoreCard store={store} />
@@ -144,7 +144,7 @@ function SyncProgress({ store, jobId }: { store: StoreRead; jobId: number }) {
 
 function StoreLocations({ store, changes }: { store: StoreRead; changes: boolean }) {
   const { t } = useTranslation("stores");
-  const locations = useListSettingsLocations().data ?? [];
+  const locations = useListSettingsLocations().data?.items ?? [];
   const locationName = useLocationName();
   const queryClient = useQueryClient();
   const map = useMapStoreLocation({

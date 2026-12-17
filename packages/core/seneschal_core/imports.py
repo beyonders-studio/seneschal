@@ -44,6 +44,7 @@ from starlette.datastructures import UploadFile
 from seneschal_core import jobs, organizations
 from seneschal_core.api import (
     ErrorCode,
+    ItemList,
     OrganizationDep,
     OrganizationSessionDep,
     Plugin,
@@ -400,18 +401,20 @@ def router(importers: Sequence[Importer]) -> APIRouter:
         )
 
     @routes.get("", responses={401: _REFUSALS[401], 403: _REFUSALS[403]})
-    async def list_importers(_admin: AdminSessionDep) -> list[ImporterRead]:
+    async def list_importers(_admin: AdminSessionDep) -> ItemList[ImporterRead]:
         """The app's importers, and the files each takes."""
-        return [
-            ImporterRead(
-                id=importer.id,
-                files=[
-                    ImportFileRead(name=file.name, required=file.required)
-                    for file in importer.files
-                ],
-            )
-            for importer in importers
-        ]
+        return ItemList(
+            items=[
+                ImporterRead(
+                    id=importer.id,
+                    files=[
+                        ImportFileRead(name=file.name, required=file.required)
+                        for file in importer.files
+                    ],
+                )
+                for importer in importers
+            ]
+        )
 
     @routes.post("/{importer_id}/check", responses=_REFUSALS, openapi_extra=upload)
     async def check_import(

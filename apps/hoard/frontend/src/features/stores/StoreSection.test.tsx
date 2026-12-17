@@ -59,11 +59,11 @@ const HELD: StoreProductRead = {
 const opened = (listings: ListingRead[]) => ({
   ...SETTINGS,
   "GET /api/v1/products/7": { status: 200, data: productDetail() },
-  "GET /api/v1/products/7/images": { status: 200, data: [] },
-  "GET /api/v1/stores": { status: 200, data: [STORE] },
+  "GET /api/v1/products/7/images": { status: 200, data: { items: [] } },
+  "GET /api/v1/stores": { status: 200, data: { items: [STORE] } },
   "GET /api/v1/listings": { status: 200, data: { items: listings, total: listings.length } },
   "GET /api/v1/stores/3/products/p1": { status: 200, data: HELD },
-  "PUT /api/v1/stores/3/products/p1": { status: 200, data: HELD },
+  "PATCH /api/v1/stores/3/products/p1": { status: 200, data: HELD },
   "POST /api/v1/stores/3/products": { status: 201, data: HELD },
 });
 
@@ -84,7 +84,7 @@ describe("StoreSection", () => {
     fireEvent.click(within(store).getByRole("button", { name: "Save to the store" }));
 
     await waitFor(() => {
-      const sent = asked.find((request) => request.method === "put");
+      const sent = asked.find((request) => request.method === "patch");
       expect(JSON.parse(String(sent?.data))).toEqual({
         updated_at: "2026-11-14T09:00:00Z",
         title: "Masala chai",
@@ -102,9 +102,9 @@ describe("StoreSection", () => {
     await openSignedIn("/stock/products/7", signedIn(), {
       ...opened([LISTING]),
       "GET /api/v1/stores/3/products/p1": read,
-      "PUT /api/v1/stores/3/products/p1": {
+      "PATCH /api/v1/stores/3/products/p1": {
         status: 409,
-        data: { detail: "STORE_PRODUCT_CHANGED" },
+        data: { code: "STORE_PRODUCT_CHANGED" },
       },
     });
     const store = await screen.findByRole("region", { name: "Tea House" });
@@ -127,7 +127,7 @@ describe("StoreSection", () => {
   it("adds a product to no store that isn't synced", async () => {
     await openSignedIn("/stock/products/7", signedIn(), {
       ...opened([]),
-      "GET /api/v1/stores": { status: 200, data: [{ ...STORE, state: "pending" }] },
+      "GET /api/v1/stores": { status: 200, data: { items: [{ ...STORE, state: "pending" }] } },
     });
 
     await screen.findByText("This product isn't listed in a connected store.");

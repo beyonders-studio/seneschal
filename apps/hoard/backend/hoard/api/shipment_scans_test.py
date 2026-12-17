@@ -92,7 +92,7 @@ async def test_a_lot_holding_less_than_the_line_takes_what_it_holds_and_leaves_t
     again = await client.post(f"/api/v1/shipments/{shipment}/scans", json={"text": label("C-1")})
     assert (again.status_code, again.json()["split"]) == (200, False)
     done = await client.post(f"/api/v1/shipments/{shipment}/scans", json={"text": label("C-3")})
-    assert (done.status_code, done.json()) == (409, {"detail": "SCAN_ITEM_DONE"})
+    assert (done.status_code, done.json()["code"]) == (409, "SCAN_ITEM_DONE")
 
 
 async def test_a_scan_says_why_it_placed_no_lot(
@@ -114,11 +114,11 @@ async def test_a_scan_says_why_it_placed_no_lot(
     no_such = await client.post(path, json={"text": label("NOPE")})
     ambiguous = await client.post(path, json={"text": f"01{GTIN}10C-117270630"})
 
-    assert (on_hold.status_code, on_hold.json()) == (409, {"detail": "LOT_ON_HOLD"})
-    assert (not_here.status_code, not_here.json()) == (422, {"detail": "SCAN_NOT_ON_SHIPMENT"})
-    assert no_lot.json() == {"detail": "SCAN_NAMES_NO_LOT"}
-    assert no_such.json() == {"detail": "SCAN_LOT_NOT_FOUND"}
-    assert ambiguous.json() == {"detail": "SCAN_AMBIGUOUS"}
+    assert (on_hold.status_code, on_hold.json()["code"]) == (409, "LOT_ON_HOLD")
+    assert (not_here.status_code, not_here.json()["code"]) == (422, "SCAN_NOT_ON_SHIPMENT")
+    assert no_lot.json()["code"] == "SCAN_NAMES_NO_LOT"
+    assert no_such.json()["code"] == "SCAN_LOT_NOT_FOUND"
+    assert ambiguous.json()["code"] == "SCAN_AMBIGUOUS"
 
 
 async def test_where_a_category_requires_a_scan_only_a_scan_or_an_admin_chooses_the_lot(
@@ -136,8 +136,8 @@ async def test_where_a_category_requires_a_scan_only_a_scan_or_an_admin_chooses_
     await client.patch(f"/api/v1/shipments/{shipment}/lines/{line_id}", json={"lot_id": one.id})
     chosen = await client.post(f"/api/v1/shipments/{shipment}/ship", json=SHIPPED_ON)
 
-    assert (assumed.status_code, assumed.json()) == (409, {"detail": "LOT_SCAN_REQUIRED"})
-    assert chosen.json() == {"detail": "LOT_SCAN_REQUIRED"}
+    assert (assumed.status_code, assumed.json()["code"]) == (409, "LOT_SCAN_REQUIRED")
+    assert chosen.json()["code"] == "LOT_SCAN_REQUIRED"
 
     await sign_in(client, admin=True)
     by_admin = await client.patch(

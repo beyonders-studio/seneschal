@@ -58,10 +58,10 @@ export function useSettingsNames() {
   const unitName = useUnitName();
   const typeName = useTypeName();
   const locationName = useLocationName();
-  const unitsRead = useListSettingsUnits().data;
-  const categoriesRead = useListSettingsCategories().data;
-  const typesRead = useListSettingsTypes().data;
-  const locationsRead = useListSettingsLocations().data;
+  const unitsRead = useListSettingsUnits().data?.items;
+  const categoriesRead = useListSettingsCategories().data?.items;
+  const typesRead = useListSettingsTypes().data?.items;
+  const locationsRead = useListSettingsLocations().data?.items;
   // The same answer until the settings or the language change, so a table
   // whose columns name them keeps its cells.
   return useMemo(() => {

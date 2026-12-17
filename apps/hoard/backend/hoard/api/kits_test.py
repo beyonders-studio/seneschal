@@ -51,7 +51,7 @@ async def test_a_kit_is_added_read_with_its_cost_changed_and_deleted(
     )
 
     taken = await client.post("/api/v1/kits", json={"name": "Brazilian"})
-    assert (taken.status_code, taken.json()) == (409, {"detail": "KIT_NAME_TAKEN"})
+    assert (taken.status_code, taken.json()["code"]) == (409, "KIT_NAME_TAKEN")
     repeated = await client.post(
         "/api/v1/kits",
         json={
@@ -59,7 +59,7 @@ async def test_a_kit_is_added_read_with_its_cost_changed_and_deleted(
             "lines": [{"item_id": wax.id, "written": "1"}, {"item_id": wax.id, "written": "2"}],
         },
     )
-    assert (repeated.status_code, repeated.json()) == (422, {"detail": "RECIPE_LINE_REPEATED"})
+    assert (repeated.status_code, repeated.json()["code"]) == (422, "RECIPE_LINE_REPEATED")
 
     changed = await client.put(
         f"/api/v1/kits/{kit['id']}",
@@ -67,14 +67,14 @@ async def test_a_kit_is_added_read_with_its_cost_changed_and_deleted(
     )
     assert changed.status_code == 200, changed.text
     assert (changed.json()["name"], changed.json()["lines"]) == ("Brazilian wax", [])
-    assert (await client.get("/api/v1/kits")).json() == []
-    listed = (await client.get("/api/v1/kits", params={"include_archived": True})).json()
+    assert (await client.get("/api/v1/kits")).json()["items"] == []
+    listed = (await client.get("/api/v1/kits", params={"include_archived": True})).json()["items"]
     assert [each["name"] for each in listed] == ["Brazilian wax"]
 
     deleted = await client.delete(f"/api/v1/kits/{kit['id']}")
     assert deleted.status_code == 204
     missing = await client.get(f"/api/v1/kits/{kit['id']}")
-    assert (missing.status_code, missing.json()) == (404, {"detail": "NOT_FOUND"})
+    assert (missing.status_code, missing.json()["code"]) == (404, "NOT_FOUND")
 
 
 async def test_a_kit_reads_no_cost_to_a_member_who_doesnt_see_costs(
@@ -110,7 +110,7 @@ async def test_a_kits_recipe_is_read_only_with_it_and_a_draft_is_worked_out_with
 
     assert (await client.get("/api/v1/recipes")).json()["items"] == []
     missing = await client.get(f"/api/v1/recipes/{recipe.id}")
-    assert (missing.status_code, missing.json()) == (404, {"detail": "NOT_FOUND"})
+    assert (missing.status_code, missing.json()["code"]) == (404, "NOT_FOUND")
     # Working a draft out changes nothing, so it is answered while making is off.
     worked = await client.post(
         "/api/v1/recipes/preview", json={"lines": [{"item_id": wax.id, "written": "5"}]}
@@ -118,4 +118,4 @@ async def test_a_kits_recipe_is_read_only_with_it_and_a_draft_is_worked_out_with
     assert worked.status_code == 200, worked.text
     assert Decimal(worked.json()["lines"][0]["quantity"]) == 5
     refused = await client.post("/api/v1/recipes", json={"base_id": wax.id, "lines": []})
-    assert (refused.status_code, refused.json()) == (409, {"detail": "MAKING_OFF"})
+    assert (refused.status_code, refused.json()["code"]) == (409, "MAKING_OFF")

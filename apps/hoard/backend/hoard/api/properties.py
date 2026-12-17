@@ -41,6 +41,7 @@ from hoard.records import (
 )
 from hoard.store_fields import StoreFieldRefused
 from seneschal_core.api import (
+    ItemList,
     OrganizationSessionDep,
     Plugin,
     PluginDep,
@@ -356,14 +357,16 @@ async def _sent(
 
 
 @router.get("", responses=_READ)
-async def list_properties(kind: RecordKind, db: OrganizationSessionDep) -> list[HoardPropertyRead]:
+async def list_properties(
+    kind: RecordKind, db: OrganizationSessionDep
+) -> ItemList[HoardPropertyRead]:
     """A kind's properties, in the order they were added."""
     definitions = await db.exec(
         select(PropertyDefinition)
         .where(PropertyDefinition.kind == kind)
         .order_by(col(PropertyDefinition.id))
     )
-    return [_read(definition) for definition in definitions]
+    return ItemList(items=[_read(definition) for definition in definitions])
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, responses=_CHANGE)
@@ -403,7 +406,7 @@ async def delete_property(property_id: int, _admin: AdminDep, db: WriteSessionDe
     await db.commit()
 
 
-@router.post("/{property_id}/options", responses=_CHANGE)
+@router.post("/{property_id}/options", status_code=status.HTTP_201_CREATED, responses=_CHANGE)
 async def add_property_option(
     property_id: int, body: HoardOptionCreate, _admin: AdminDep, db: WriteSessionDep
 ) -> HoardPropertyOption:
@@ -418,7 +421,7 @@ async def add_property_option(
     return HoardPropertyOption.model_validate(option)
 
 
-@router.put("/values/{kind}/{record_id}", responses=_SET)
+@router.patch("/values/{kind}/{record_id}", responses=_SET)
 async def set_property_values(
     kind: RecordKind,
     record_id: int,
@@ -426,14 +429,14 @@ async def set_property_values(
     session: SessionDep,
     db: WriteSessionDep,
     plugin: PluginDep,
-) -> list[HoardPropertySummary]:
+) -> ItemList[HoardPropertySummary]:
     """Set, take off and step a record's values, answering with every value
     it then holds. A product's value a store's field holds is written to the
     store first, and kept as the store answers it."""
     await found(db, RECORDS[kind][0], record_id)
     await set_values(db, plugin, session.community_ref, session.member_ref, kind, record_id, body)
     await db.commit()
-    return (await values_of(db, kind, [record_id]))[record_id]
+    return ItemList(items=(await values_of(db, kind, [record_id]))[record_id])
 
 
 async def set_values(

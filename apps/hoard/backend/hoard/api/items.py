@@ -20,11 +20,11 @@ from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func
 from sqlalchemy import select as sa_select
-from sqlmodel import col, select
+from sqlmodel import SQLModel, col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from hoard import summary, units
-from hoard.api.adjustments import describe_items, location_or_main
+from hoard.api.adjustments import changes, describe_items, location_or_main
 from hoard.api.deps import HoardError
 from hoard.api.properties import HoardPropertySummary, values_of
 from hoard.api.settings import SettingsError, found
@@ -101,7 +101,7 @@ async def gtin_written(
 class ItemGtin(BaseModel):
     """An item's GTIN: 8, 12, 13 or 14 digits, kept as 14; null clears it."""
 
-    gtin: str | None = Field(default=None, max_length=14)
+    gtin: str | None = Field(max_length=14)
 
 
 class ItemGtinRead(BaseModel):
@@ -156,6 +156,17 @@ OpenDays = Annotated[int, Field(ge=0, le=MOST_OPEN_DAYS)]
 CureDays = Annotated[int, Field(gt=0, le=3650)]
 #: Words someone writes about a record.
 Notes = Annotated[str, Field(max_length=2000)]
+
+
+def edited[W: BaseModel](write: type[W], record: SQLModel, body: BaseModel) -> W:
+    """``record`` as an edit leaves it: what ``body`` sends, and what
+    ``record`` holds of the rest of ``write``. Only what may be left empty may
+    be sent as null."""
+    nullable = {name for name, field in write.model_fields.items() if field.default is None}
+    held = record.model_dump(include=set(write.model_fields))
+    return write.model_construct(
+        set(body.model_fields_set), **held | changes(body, nullable=nullable)
+    )
 
 
 class ItemStamps(BaseModel):

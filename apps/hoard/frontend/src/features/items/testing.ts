@@ -27,31 +27,48 @@ export const SETTINGS: Record<string, Answer> = {
   },
   "GET /api/v1/settings/units": {
     status: 200,
-    data: [{ id: 1, name: "g", standard: "gram", measure: "mass", aliases: ["g", "grams"] }],
+    data: {
+      items: [{ id: 1, name: "g", standard: "gram", measure: "mass", aliases: ["g", "grams"] }],
+    },
   },
   "GET /api/v1/settings/categories": {
     status: 200,
-    data: [
-      { id: 2, kind: "material", name: "Tea", picking: "earliest_expiry", default_type_id: null },
-      { id: 3, kind: "product", name: "Drinks", picking: "earliest_expiry", default_type_id: null },
-    ],
+    data: {
+      items: [
+        { id: 2, kind: "material", name: "Tea", picking: "earliest_expiry", default_type_id: null },
+        {
+          id: 3,
+          kind: "product",
+          name: "Drinks",
+          picking: "earliest_expiry",
+          default_type_id: null,
+        },
+      ],
+    },
   },
   "GET /api/v1/settings/types": {
     status: 200,
-    data: [
-      { id: 30, kind: "material", name: null, shape: "ingredient", is_default: true },
-      { id: 31, kind: "base", name: null, shape: "base", is_default: true },
-      { id: 32, kind: "product", name: null, shape: "made", is_default: true },
-    ],
+    data: {
+      items: [
+        { id: 30, kind: "material", name: null, shape: "ingredient", is_default: true },
+        { id: 31, kind: "base", name: null, shape: "base", is_default: true },
+        { id: 32, kind: "product", name: null, shape: "made", is_default: true },
+      ],
+    },
   },
   "GET /api/v1/settings/locations": {
     status: 200,
-    data: [
-      { id: 10, name: null, main: true, contact_id: null },
-      { id: 11, name: "Back room", main: false, contact_id: null },
-    ],
+    data: {
+      items: [
+        { id: 10, name: null, main: true, contact_id: null },
+        { id: 11, name: "Back room", main: false, contact_id: null },
+      ],
+    },
   },
-  "GET /api/v1/members": { status: 200, data: [{ member_ref: "member-ref", name: "Ada" }] },
+  "GET /api/v1/members": {
+    status: 200,
+    data: { items: [{ member_ref: "member-ref", name: "Ada" }] },
+  },
 };
 
 /** The windows usage is read over, each with nothing received or used. */

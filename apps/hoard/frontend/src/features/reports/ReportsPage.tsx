@@ -128,14 +128,14 @@ function ReorderReport() {
       },
     ];
   }, [t, quantity]);
-  const state = useReportState()(query, query.data?.length === 0, t("reorder.empty"));
+  const state = useReportState()(query, query.data?.items.length === 0, t("reorder.empty"));
   return (
     <Report title={t("reorder.title")} description={t("reorder.description")} level={2}>
       {state ?? (
         <DataTable
           shownFrom={{ kind: "sm" }}
           columns={columns}
-          data={query.data ?? []}
+          data={query.data?.items ?? []}
           getRowId={(row) => `${row.kind}-${row.id}`}
         />
       )}

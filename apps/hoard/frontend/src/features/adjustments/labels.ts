@@ -16,7 +16,7 @@ export function useMovementLabels() {
   const { t, i18n } = useTranslation("movements");
   const locale = i18n.resolvedLanguage;
   const names = useSettingsNames();
-  const reasons = useListSettingsReasons().data;
+  const reasons = useListSettingsReasons().data?.items;
   const reasonName = useReasonName();
   const { location, category } = names;
 

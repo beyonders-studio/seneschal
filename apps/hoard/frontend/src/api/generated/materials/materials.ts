@@ -21,11 +21,10 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   ListMaterialsParams,
   MaterialCreate,
   MaterialDetail,
-  MaterialWrite,
+  MaterialUpdate,
   PageMaterialRead,
 } from "../hoard.schemas";
 
@@ -72,7 +71,7 @@ export const getListMaterialsQueryKey = (params?: ListMaterialsParams) => {
 
 export const getListMaterialsQueryOptions = <
   TData = Awaited<ReturnType<typeof listMaterials>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListMaterialsParams,
   options?: {
@@ -95,7 +94,7 @@ export const getListMaterialsQueryOptions = <
 };
 
 export type ListMaterialsQueryResult = NonNullable<Awaited<ReturnType<typeof listMaterials>>>;
-export type ListMaterialsQueryError = ErrorType<void | HTTPValidationError>;
+export type ListMaterialsQueryError = ErrorType<void>;
 
 /**
  * Materials by name: those whose name or SKU holds ``q``, when it is
@@ -105,7 +104,7 @@ export type ListMaterialsQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useListMaterials<
   TData = Awaited<ReturnType<typeof listMaterials>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params: undefined | ListMaterialsParams,
   options: {
@@ -130,7 +129,7 @@ export function useListMaterials<
  */
 export function useListMaterials<
   TData = Awaited<ReturnType<typeof listMaterials>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListMaterialsParams,
   options?: {
@@ -155,7 +154,7 @@ export function useListMaterials<
  */
 export function useListMaterials<
   TData = Awaited<ReturnType<typeof listMaterials>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListMaterialsParams,
   options?: {
@@ -172,7 +171,7 @@ export function useListMaterials<
  */
 export function useListMaterials<
   TData = Awaited<ReturnType<typeof listMaterials>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   params?: ListMaterialsParams,
   options?: {
@@ -298,7 +297,7 @@ export const getReadMaterialQueryKey = (materialId: number) => {
 
 export const getReadMaterialQueryOptions = <
   TData = Awaited<ReturnType<typeof readMaterial>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   materialId: number,
   options?: {
@@ -324,7 +323,7 @@ export const getReadMaterialQueryOptions = <
 };
 
 export type ReadMaterialQueryResult = NonNullable<Awaited<ReturnType<typeof readMaterial>>>;
-export type ReadMaterialQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadMaterialQueryError = ErrorType<void>;
 
 /**
  * A material, with its stock and lots at each location.
@@ -332,7 +331,7 @@ export type ReadMaterialQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useReadMaterial<
   TData = Awaited<ReturnType<typeof readMaterial>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   materialId: number,
   options: {
@@ -355,7 +354,7 @@ export function useReadMaterial<
  */
 export function useReadMaterial<
   TData = Awaited<ReturnType<typeof readMaterial>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   materialId: number,
   options?: {
@@ -378,7 +377,7 @@ export function useReadMaterial<
  */
 export function useReadMaterial<
   TData = Awaited<ReturnType<typeof readMaterial>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   materialId: number,
   options?: {
@@ -393,7 +392,7 @@ export function useReadMaterial<
  */
 export function useReadMaterial<
   TData = Awaited<ReturnType<typeof readMaterial>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   materialId: number,
   options?: {
@@ -416,16 +415,16 @@ export function useReadMaterial<
  */
 export const updateMaterial = (
   materialId: number,
-  materialWrite: BodyType<MaterialWrite>,
+  materialUpdate: BodyType<MaterialUpdate>,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
   return apiMutator<MaterialDetail>(
     {
       url: `/api/v1/materials/${materialId}`,
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      data: materialWrite,
+      data: materialUpdate,
       signal,
     },
     options
@@ -471,9 +470,12 @@ export const getUpdateMaterialMutationOptions = <
 };
 
 export type UpdateMaterialMutationResult = NonNullable<Awaited<ReturnType<typeof updateMaterial>>>;
-export type UpdateMaterialMutationBody = BodyType<MaterialWrite>;
+export type UpdateMaterialMutationBody = BodyType<MaterialUpdate>;
 export type UpdateMaterialMutationError = ErrorType<void>;
-export type UpdateMaterialMutationVariables = { materialId: number; data: BodyType<MaterialWrite> };
+export type UpdateMaterialMutationVariables = {
+  materialId: number;
+  data: BodyType<MaterialUpdate>;
+};
 
 /** @summary Update Material */
 export const useUpdateMaterial = <TError = ErrorType<void>, TContext = unknown>(

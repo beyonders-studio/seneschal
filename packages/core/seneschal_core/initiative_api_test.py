@@ -140,16 +140,16 @@ async def test_a_token_narrowed_to_an_initiative_is_kept_apart(
 async def test_a_call_acts_for_a_member_once_they_consent(
     api: InitiativeApi, initiative_stand_in: InitiativeStandIn, community_ref: str
 ):
-    initiative_stand_in.routes[("GET", "/files/")] = lambda request: httpx2.Response(
+    initiative_stand_in.routes[("GET", "/files")] = lambda request: httpx2.Response(
         200, json={"member": initiative_stand_in.member_of(request)}
     )
 
     with pytest.raises(ConsentRequired):
-        await api.call(community_ref, "GET", "/files/", acting_for="ref-ada")
+        await api.call(community_ref, "GET", "/files", acting_for="ref-ada")
     asked = await api.ask_consent(community_ref, "ref-ada", "Find files to link")
     initiative_stand_in.consents.add((community_ref, "ref-ada"))
-    acting = await api.call(community_ref, "GET", "/files/", acting_for="ref-ada")
-    own = await api.call(community_ref, "GET", "/files/")
+    acting = await api.call(community_ref, "GET", "/files", acting_for="ref-ada")
+    own = await api.call(community_ref, "GET", "/files")
 
     assert asked["status"] == "pending"
     assert initiative_stand_in.consent_requests == [
@@ -176,17 +176,17 @@ async def test_it_emits_events_and_keeps_values_on_items_as_the_install(
     assert (kept, cleared) == ({"x.status": "in_progress"}, {})
 
 
-async def test_an_error_answer_is_a_refusal_with_its_detail(
+async def test_an_error_answer_is_a_refusal_with_its_code(
     api: InitiativeApi, initiative_stand_in: InitiativeStandIn, community_ref: str
 ):
-    initiative_stand_in.routes[("POST", "/contacts/")] = lambda _request: httpx2.Response(
-        403, json={"detail": "PLUGIN_SCOPE_REQUIRED"}
+    initiative_stand_in.routes[("POST", "/contacts")] = lambda _request: httpx2.Response(
+        403, json={"code": "PLUGIN_SCOPE_REQUIRED"}
     )
 
     with pytest.raises(InitiativeRefused) as refused:
-        await api.call(community_ref, "POST", "/contacts/", body={"name": "Mill"})
+        await api.call(community_ref, "POST", "/contacts", body={"name": "Mill"})
 
-    assert (refused.value.status_code, refused.value.detail) == (403, "PLUGIN_SCOPE_REQUIRED")
+    assert (refused.value.status_code, refused.value.code) == (403, "PLUGIN_SCOPE_REQUIRED")
 
 
 async def test_without_a_registered_key_initiative_cannot_be_called(

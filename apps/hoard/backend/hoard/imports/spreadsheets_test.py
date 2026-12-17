@@ -386,7 +386,7 @@ async def test_the_check_names_each_problem_by_file_and_row(
         ("VALUE_INVALID", "materials", 3, "status"),
     ]
     refused = await client.post("/api/v1/imports/spreadsheets", **_files(**files))
-    assert (refused.status_code, refused.json()["detail"]) == (409, "IMPORT_PROBLEMS")
+    assert (refused.status_code, refused.json()["code"]) == (409, "IMPORT_PROBLEMS")
     assert (await db.exec(select(Unit).where(Unit.name == "pinch"))).all() == []
 
 

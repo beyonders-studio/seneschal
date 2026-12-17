@@ -20,13 +20,7 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type {
-  HTTPValidationError,
-  ItemBin,
-  ItemGtin,
-  ItemGtinRead,
-  ItemPictureRead,
-} from "../hoard.schemas";
+import type { ItemBin, ItemGtin, ItemGtinRead, ItemPictureRead } from "../hoard.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType, BodyType } from "../../mutator";
@@ -74,7 +68,7 @@ export const setItemBin = (
 export const getSetItemBinMutationKey = () => ["setItemBin"] as const;
 
 export const getSetItemBinMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -111,7 +105,7 @@ export const getSetItemBinMutationOptions = <
 
 export type SetItemBinMutationResult = NonNullable<Awaited<ReturnType<typeof setItemBin>>>;
 export type SetItemBinMutationBody = BodyType<ItemBin>;
-export type SetItemBinMutationError = ErrorType<void | HTTPValidationError>;
+export type SetItemBinMutationError = ErrorType<void>;
 export type SetItemBinMutationVariables = {
   itemId: number;
   locationId: number;
@@ -122,7 +116,7 @@ export type SetItemBinMutationVariables = {
  * Set where an item sits at a location. One with no part removes it.
  * @summary Set Item Bin
  */
-export const useSetItemBin = <TError = ErrorType<void | HTTPValidationError>, TContext = unknown>(
+export const useSetItemBin = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setItemBin>>,
@@ -167,7 +161,7 @@ export const setItemPicture = (
 export const getSetItemPictureMutationKey = () => ["setItemPicture"] as const;
 
 export const getSetItemPictureMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -204,7 +198,7 @@ export const getSetItemPictureMutationOptions = <
 
 export type SetItemPictureMutationResult = NonNullable<Awaited<ReturnType<typeof setItemPicture>>>;
 export type SetItemPictureMutationBody = BodyType<Blob>;
-export type SetItemPictureMutationError = ErrorType<void | HTTPValidationError>;
+export type SetItemPictureMutationError = ErrorType<void>;
 export type SetItemPictureMutationVariables = { itemId: number; data: BodyType<Blob> };
 
 /**
@@ -212,10 +206,7 @@ export type SetItemPictureMutationVariables = { itemId: number; data: BodyType<B
  * is the image itself, sent with its own type.
  * @summary Set Item Picture
  */
-export const useSetItemPicture = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useSetItemPicture = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setItemPicture>>,
@@ -251,7 +242,7 @@ export const deleteItemPicture = (
 export const getDeleteItemPictureMutationKey = () => ["deleteItemPicture"] as const;
 
 export const getDeleteItemPictureMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -290,14 +281,11 @@ export type DeleteItemPictureMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteItemPicture>>
 >;
 
-export type DeleteItemPictureMutationError = ErrorType<void | HTTPValidationError>;
+export type DeleteItemPictureMutationError = ErrorType<void>;
 export type DeleteItemPictureMutationVariables = { itemId: number };
 
 /** @summary Delete Item Picture */
-export const useDeleteItemPicture = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeleteItemPicture = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteItemPicture>>,
@@ -343,7 +331,7 @@ export const getReadItemPictureQueryKey = (itemId: number, pictureId: number) =>
 
 export const getReadItemPictureQueryOptions = <
   TData = Awaited<ReturnType<typeof readItemPicture>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   itemId: number,
   pictureId: number,
@@ -371,7 +359,7 @@ export const getReadItemPictureQueryOptions = <
 };
 
 export type ReadItemPictureQueryResult = NonNullable<Awaited<ReturnType<typeof readItemPicture>>>;
-export type ReadItemPictureQueryError = ErrorType<void | HTTPValidationError>;
+export type ReadItemPictureQueryError = ErrorType<void>;
 
 /**
  * The picture itself.
@@ -379,7 +367,7 @@ export type ReadItemPictureQueryError = ErrorType<void | HTTPValidationError>;
  */
 export function useReadItemPicture<
   TData = Awaited<ReturnType<typeof readItemPicture>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   itemId: number,
   pictureId: number,
@@ -403,7 +391,7 @@ export function useReadItemPicture<
  */
 export function useReadItemPicture<
   TData = Awaited<ReturnType<typeof readItemPicture>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   itemId: number,
   pictureId: number,
@@ -427,7 +415,7 @@ export function useReadItemPicture<
  */
 export function useReadItemPicture<
   TData = Awaited<ReturnType<typeof readItemPicture>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   itemId: number,
   pictureId: number,
@@ -443,7 +431,7 @@ export function useReadItemPicture<
  */
 export function useReadItemPicture<
   TData = Awaited<ReturnType<typeof readItemPicture>>,
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
 >(
   itemId: number,
   pictureId: number,

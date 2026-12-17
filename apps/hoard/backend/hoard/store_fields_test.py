@@ -324,7 +324,7 @@ async def test_differing_values_are_listed_and_sent_only_when_asked(
     assert shop.field_writes == []
 
     await sign_in(client, admin=True)
-    listed = (await client.get(f"/api/v1/stores/{synced.id}/fields/differing")).json()
+    listed = (await client.get(f"/api/v1/stores/{synced.id}/fields/differing")).json()["items"]
     assert [(row["product_name"], row["hoard"], row["store"]) for row in listed] == [
         ("Chai", ["Tree nuts"], ["Milk"]),
         ("Chai", ["Almond milk"], []),
@@ -382,7 +382,7 @@ async def test_a_mapped_property_is_written_through_and_read_back(
     ).one()
     await sign_in(client)
 
-    answer = await client.put(
+    answer = await client.patch(
         f"/api/v1/properties/values/product/{chai.id}",
         json={"values": [{"property_id": origin.id, "value": "Darjeeling"}]},
     )
@@ -414,12 +414,12 @@ async def test_a_value_the_store_refuses_is_not_kept(
     shop.refuse = channels.ConnectError.STORE_UNREACHABLE
     await sign_in(client)
 
-    answer = await client.put(
+    answer = await client.patch(
         f"/api/v1/properties/values/product/{chai.id}",
         json={"values": [{"property_id": origin.id, "value": "Darjeeling"}]},
     )
 
-    assert (answer.status_code, answer.json()["detail"]) == (502, "STORE_UNREACHABLE")
+    assert (answer.status_code, answer.json()["code"]) == (502, "STORE_UNREACHABLE")
     assert (await _properties(db))[("Chai", "Origin")] == "Assam"
 
 
@@ -430,7 +430,7 @@ async def test_a_field_mapped_later_is_read_in_as_a_job(
     shop.field_store["p-mug"]["custom.grade"] = "First"
     await sign_in(client, admin=True)
 
-    listed = (await client.get(f"/api/v1/stores/{synced.id}/fields")).json()
+    listed = (await client.get(f"/api/v1/stores/{synced.id}/fields")).json()["items"]
     grade = next(row for row in listed if row["handle"] == "custom.grade")
     assert (grade["suggested"], grade["mapped"], grade["property_type"]) == (None, None, "text")
     answer = await client.put(

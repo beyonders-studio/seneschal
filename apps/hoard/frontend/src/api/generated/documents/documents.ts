@@ -25,7 +25,7 @@ import type {
   DocumentCreate,
   DocumentRead,
   DocumentUpdate,
-  HTTPValidationError,
+  ItemListDocumentRead,
   ListDocumentsParams,
 } from "../hoard.schemas";
 
@@ -59,7 +59,7 @@ export const listDocuments = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<DocumentRead[]>(
+  return apiMutator<ItemListDocumentRead>(
     { url: `/api/v1/documents`, method: "GET", params, signal },
     options
   );
@@ -387,7 +387,7 @@ export const unlinkDocument = (
 export const getUnlinkDocumentMutationKey = () => ["unlinkDocument"] as const;
 
 export const getUnlinkDocumentMutationOptions = <
-  TError = ErrorType<void | HTTPValidationError>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -424,17 +424,14 @@ export const getUnlinkDocumentMutationOptions = <
 
 export type UnlinkDocumentMutationResult = NonNullable<Awaited<ReturnType<typeof unlinkDocument>>>;
 
-export type UnlinkDocumentMutationError = ErrorType<void | HTTPValidationError>;
+export type UnlinkDocumentMutationError = ErrorType<void>;
 export type UnlinkDocumentMutationVariables = { documentId: number };
 
 /**
  * Unlink a file; the file stays in Initiative.
  * @summary Unlink Document
  */
-export const useUnlinkDocument = <
-  TError = ErrorType<void | HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUnlinkDocument = <TError = ErrorType<void>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof unlinkDocument>>,
@@ -474,7 +471,7 @@ export const getReadBackupPeriodQueryKey = () => {
 
 export const getReadBackupPeriodQueryOptions = <
   TData = Awaited<ReturnType<typeof readBackupPeriod>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readBackupPeriod>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -494,7 +491,7 @@ export const getReadBackupPeriodQueryOptions = <
 };
 
 export type ReadBackupPeriodQueryResult = NonNullable<Awaited<ReturnType<typeof readBackupPeriod>>>;
-export type ReadBackupPeriodQueryError = ErrorType<unknown>;
+export type ReadBackupPeriodQueryError = ErrorType<void>;
 
 /**
  * How long the rules the organization keeps records for ask them kept:
@@ -503,7 +500,7 @@ export type ReadBackupPeriodQueryError = ErrorType<unknown>;
  */
 export function useReadBackupPeriod<
   TData = Awaited<ReturnType<typeof readBackupPeriod>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readBackupPeriod>>, TError, TData>> &
@@ -526,7 +523,7 @@ export function useReadBackupPeriod<
  */
 export function useReadBackupPeriod<
   TData = Awaited<ReturnType<typeof readBackupPeriod>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readBackupPeriod>>, TError, TData>> &
@@ -549,7 +546,7 @@ export function useReadBackupPeriod<
  */
 export function useReadBackupPeriod<
   TData = Awaited<ReturnType<typeof readBackupPeriod>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readBackupPeriod>>, TError, TData>>;
@@ -564,7 +561,7 @@ export function useReadBackupPeriod<
  */
 export function useReadBackupPeriod<
   TData = Awaited<ReturnType<typeof readBackupPeriod>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readBackupPeriod>>, TError, TData>>;

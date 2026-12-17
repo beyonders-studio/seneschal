@@ -21,7 +21,7 @@ export function UnitsSection() {
     <SettingsSection id="units" title={t("settings.units.title")} tables>
       <NamedList
         words="units"
-        items={useListSettingsUnits().data}
+        items={useListSettingsUnits().data?.items}
         queryKey={getListSettingsUnitsQueryKey()}
         nameOf={(unit) => (unit.standard ? t(`hoard:units.names.${unit.standard}`) : unit.name)}
         fixed={(unit) => unit.standard !== null}
