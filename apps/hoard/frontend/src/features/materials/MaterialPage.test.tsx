@@ -149,6 +149,37 @@ describe("MaterialPage", () => {
     });
   });
 
+  it("adjusts a material's stock from its page", async () => {
+    const asked = await openSignedIn("/stock/materials/5", signedIn(), {
+      ...opened,
+      "POST /api/v1/adjustments": { status: 201, data: {} },
+    });
+
+    await screen.findByRole("heading", { name: "Oolong" });
+    fireEvent.click(await screen.findByRole("button", { name: "Adjust stock" }));
+    const dialog = await screen.findByRole("dialog", { name: "Adjust stock" });
+    // It is this material's stock that changes: no other is offered.
+    expect(within(dialog).queryByText("Item")).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText(/Change/), { target: { value: "-2" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      const added = asked.find(
+        (request) => request.method === "post" && request.url === "/api/v1/adjustments"
+      );
+      expect(JSON.parse(added?.data ?? "{}")).toMatchObject({ item_id: 5, change: "-2" });
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("doesn't offer to adjust stock while Hoard is read-only", async () => {
+    await openSignedIn("/stock/materials/5", signedIn({ read_only: true }), opened);
+
+    await screen.findByRole("heading", { name: "Oolong" });
+    await screen.findAllByRole("table");
+    expect(screen.queryByRole("button", { name: "Adjust stock" })).toBeNull();
+  });
+
   it("shows what is on order, its usage and the recipes it goes into", async () => {
     const usage = (received: string, used: string) => ({ received, used });
     await openSignedIn("/stock/materials/5", signedIn(), {

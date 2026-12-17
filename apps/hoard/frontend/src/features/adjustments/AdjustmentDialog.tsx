@@ -31,19 +31,33 @@ import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
 import { Textarea } from "@/ui/textarea";
 
+/** An item a change may be added to from its own page: a material, a base
+ *  or a variation, named where a product has several. */
+export interface Adjustable {
+  id: number;
+  name?: string;
+}
+
 /**
  * Adds a change to stock by hand, or changes `adjustment`, a manual or
  * starting one. A starting adjustment's unit cost is typed in by a member who
- * sees costs. Closing it drops what was typed.
+ * sees costs. With `items`, the change is to one of them, as from an item's
+ * own page: the one, or a variation picked among several, rather than any
+ * item searched for. `onSaved` follows saving it. Closing it drops what was
+ * typed.
  */
 export function AdjustmentDialog({
   open,
   onOpenChange,
   adjustment,
+  items,
+  onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   adjustment?: AdjustmentRead;
+  items?: Adjustable[];
+  onSaved?: () => void;
 }) {
   const { t } = useTranslation("movements");
   return (
@@ -54,7 +68,14 @@ export function AdjustmentDialog({
             {adjustment ? t("adjustments.editTitle") : t("adjustments.addTitle")}
           </DialogTitle>
         </DialogHeader>
-        <AdjustmentForm adjustment={adjustment} onSaved={() => onOpenChange(false)} />
+        <AdjustmentForm
+          adjustment={adjustment}
+          items={items}
+          onSaved={() => {
+            onOpenChange(false);
+            onSaved?.();
+          }}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -62,9 +83,11 @@ export function AdjustmentDialog({
 
 function AdjustmentForm({
   adjustment,
+  items,
   onSaved,
 }: {
   adjustment?: AdjustmentRead;
+  items?: Adjustable[];
   onSaved: () => void;
 }) {
   const { t } = useTranslation("movements");
@@ -72,7 +95,7 @@ function AdjustmentForm({
   const seesCosts = useSeesCosts();
   const reasons = useListSettingsReasons().data?.items ?? [];
   const reasonName = useReasonName();
-  const [item, setItem] = useState(adjustment?.item.id ?? null);
+  const [item, setItem] = useState(adjustment?.item.id ?? items?.[0]?.id ?? null);
   const [location, setLocation] = useState(adjustment?.location_id ?? null);
   const [datedOn, setDatedOn] = useState(adjustment?.dated_on ?? today());
   const [change, setChange] = useState(inField(adjustment?.change));
@@ -114,7 +137,18 @@ function AdjustmentForm({
   return (
     <form onSubmit={submit} className="contents">
       <DialogBody className="space-y-4">
-        {!adjustment && <ItemField label={t("adjustments.item")} value={item} onChange={setItem} />}
+        {!adjustment && !items && (
+          <ItemField label={t("adjustments.item")} value={item} onChange={setItem} />
+        )}
+        {!adjustment && items && items.length > 1 && (
+          <Field label={t("catalog:products.variation")}>
+            <IdSelect
+              value={item}
+              options={items.map((each) => ({ id: each.id, name: each.name ?? "" }))}
+              onChange={setItem}
+            />
+          </Field>
+        )}
         <div className="grid grid-cols-pair gap-4">
           <Field label={t("adjustments.change")} hint={t("adjustments.changeHint")}>
             <Input

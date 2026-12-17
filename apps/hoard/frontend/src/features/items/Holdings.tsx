@@ -1,9 +1,10 @@
-import { ArrowRightLeft, MapPin, Pencil } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ArrowRightLeft, Diff, MapPin, Pencil } from "lucide-react";
+import { Suspense, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ItemStockRead } from "@/api/generated/hoard.schemas";
 import { DataTable } from "@/components/DataTable";
+import { AdjustmentDialog } from "@/features/adjustments/AdjustmentDialog";
 import { useMovementLabels } from "@/features/adjustments/labels";
 import { BinDialog, useBinLabel } from "@/features/items/bins";
 import { useQuantity } from "@/features/items/format";
@@ -25,8 +26,8 @@ type StockRow = OfVariation<ItemStockRead>;
  * variations, with what of it consignees hold, when a stocktake last counted
  * it there and, for an item with a recipe, what it could make there. With
  * `bins`, each location's bin for the item too, which is set here while Hoard
- * may change; with `moves`, stock of those items is moved between locations
- * here.
+ * may change; with `moves`, stock of those items is adjusted by hand, and
+ * moved between locations once there is some, here.
  */
 export function StockTable({
   stock,
@@ -48,9 +49,10 @@ export function StockTable({
   // The row whose bin is being set, or null for a location picked in the dialog.
   const [binning, setBinning] = useState<ItemStockRead | null | undefined>(undefined);
   const [moving, setMoving] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
+  const adjustsStock = moves !== undefined && !read_only;
   const editsBins = bins !== undefined && !read_only;
-  const movesStock =
-    moves !== undefined && !read_only && stock.some((row) => Number(row.quantity) > 0);
+  const movesStock = adjustsStock && stock.some((row) => Number(row.quantity) > 0);
   const columns = useMemo((): AppColumnDef<StockRow>[] => {
     const withUnit = (amount: string) => [quantity(amount), unit].filter(Boolean).join(" ");
     return [
@@ -135,12 +137,18 @@ export function StockTable({
           }}
         />
       )}
-      {(editsBins || movesStock) && (
+      {(editsBins || adjustsStock) && (
         <div className="flex flex-wrap gap-2">
           {editsBins && (
             <Button variant="outline" size="sm" onClick={() => setBinning(null)}>
               <MapPin aria-hidden />
               {t("items.bin.add")}
+            </Button>
+          )}
+          {adjustsStock && (
+            <Button variant="outline" size="sm" onClick={() => setAdjusting(true)}>
+              <Diff aria-hidden />
+              {t("items.adjust")}
             </Button>
           )}
           {movesStock && (
@@ -150,6 +158,17 @@ export function StockTable({
             </Button>
           )}
         </div>
+      )}
+      {/* Its words load apart from the page's; until they do, the table stays as it is. */}
+      {adjustsStock && (
+        <Suspense fallback={null}>
+          <AdjustmentDialog
+            items={moves.items}
+            open={adjusting}
+            onOpenChange={setAdjusting}
+            onSaved={moves.onChanged}
+          />
+        </Suspense>
       )}
       {moves && (
         <TransferDialog
