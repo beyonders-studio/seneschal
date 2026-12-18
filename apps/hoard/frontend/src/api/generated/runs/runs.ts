@@ -391,7 +391,8 @@ export function useReadRun<TData = Awaited<ReturnType<typeof readRun>>, TError =
 }
 
 /**
- * Change a run. A completed run's code and expiry carry to the lot it made.
+ * Change a run. A completed run's code and expiry carry to the lot it
+ * made; an expiry cleared there leaves the lot the one its lines' lots give.
  * @summary Update Run
  */
 export const updateRun = (
@@ -456,7 +457,8 @@ export type UpdateRunMutationError = ErrorType<void>;
 export type UpdateRunMutationVariables = { runId: number; data: BodyType<RunUpdate> };
 
 /**
- * Change a run. A completed run's code and expiry carry to the lot it made.
+ * Change a run. A completed run's code and expiry carry to the lot it
+ * made; an expiry cleared there leaves the lot the one its lines' lots give.
  * @summary Update Run
  */
 export const useUpdateRun = <TError = ErrorType<void>, TContext = unknown>(

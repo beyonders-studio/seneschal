@@ -35,7 +35,9 @@ too little to plan a batch, goes short: making one never refuses the run.
 Reopening the run leaves the runs that made them completed.
 
 Only completing a run moves stock: each line out, and the quantity made in,
-into its output lot, numbered with the run's code. ``hoard.costing`` costs it.
+into its output lot, numbered with the run's code. The output lot expires on
+the run's expiry, or, for a run given none, on the earliest expiry among the
+lots its lines consume (:func:`output_expiry`). ``hoard.costing`` costs it.
 When what it made cures, its lot goes on hold, curing, until its cure time
 has passed.
 A completed run can be reopened, which takes those adjustments and the output
@@ -466,6 +468,18 @@ async def _make_bases(db: WriteSession, run: ProductionRun, made_on: date) -> No
             )
 
 
+async def output_expiry(db: WriteSession, run: ProductionRun) -> date | None:
+    """When what ``run`` makes expires: its own expiry, or, given none, the
+    earliest among the lots its lines name. None when neither gives one."""
+    if run.expires_on is not None:
+        return run.expires_on
+    lot_ids = [line.lot_id for line in await lines(db, run.id) if line.lot_id is not None]
+    if not lot_ids:
+        return None
+    found = await db.exec(select(func.min(Lot.expires_on)).where(col(Lot.id).in_(lot_ids)))
+    return found.one()
+
+
 async def complete(
     db: WriteSession,
     run: ProductionRun,
@@ -506,7 +520,7 @@ async def complete(
         location_id=run.location_id,
         number=run.code,
         dated_on=completed_on,
-        expires_on=run.expires_on,
+        expires_on=await output_expiry(db, run),
     )
     db.add(lot)
     await db.flush()
