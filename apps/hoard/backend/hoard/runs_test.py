@@ -213,6 +213,40 @@ async def test_a_line_assumes_the_earliest_expiry_then_the_first_in(
     assert refused.value.code is runs.RunError.RUN_LOT_MISMATCH
 
 
+async def test_a_run_given_no_expiry_takes_its_earliest_lots(
+    db: WriteSession, main: Location, material, base
+):
+    flour, salt, water = await material("Flour"), await material("Salt"), await material("Water")
+    await _lot(db, flour.id, main, "A", "2", date(2026, 11, 1), date(2026, 12, 10))
+    await _lot(db, flour.id, main, "B", "8", date(2026, 11, 2), date(2027, 1, 1))
+    await _lot(db, salt.id, main, "S", "5", date(2026, 11, 1), date(2026, 12, 20))
+    await _lot(db, water.id, main, "W", "5", date(2026, 11, 1))
+    dough = await base("Dough")
+    await _recipe(db, (flour, "4"), (salt, "1"), (water, "1"), base_id=dough.id)
+
+    # The earliest of the lots its lines drew, the lot that never expires aside.
+    run = await _complete(db, await _open(db, dough.id, main), "4", 3)
+    lot = await db.get_one(Lot, run.output_lot_id)
+    assert (run.expires_on, lot.expires_on) == (None, date(2026, 12, 10))
+
+    # Reopened and completed again, it infers afresh.
+    await runs.reopen(db, run)
+    run = await _complete(db, run, "4", 4)
+    assert (await db.get_one(Lot, run.output_lot_id)).expires_on == date(2026, 12, 10)
+
+    # Its own expiry wins.
+    given = await _complete(
+        db, await _open(db, dough.id, main, expires_on=date(2027, 6, 1)), "4", 5
+    )
+    assert (await db.get_one(Lot, given.output_lot_id)).expires_on == date(2027, 6, 1)
+
+    # Drawing only on lots that never expire, it never expires.
+    plain = await base("Plain")
+    await _recipe(db, (water, "1"), base_id=plain.id)
+    run = await _complete(db, await _open(db, plain.id, main), "1", 3)
+    assert (await db.get_one(Lot, run.output_lot_id)).expires_on is None
+
+
 async def test_more_than_the_lots_hold_draws_the_rest_on_no_lot(
     db: WriteSession, main: Location, material, base
 ):

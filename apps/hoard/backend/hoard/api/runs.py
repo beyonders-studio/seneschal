@@ -789,7 +789,8 @@ class RunUpdate(BaseModel):
 async def update_run(
     db: WriteSessionDep, sees_costs: SeesCostsDep, run_id: int, body: RunUpdate
 ) -> RunRead:
-    """Change a run. A completed run's code and expiry carry to the lot it made."""
+    """Change a run. A completed run's code and expiry carry to the lot it
+    made; an expiry cleared there leaves the lot the one its lines' lots give."""
     sent = changes(
         body, nullable={"deadline_on", "expires_on", "assignee_ref", "labour_minutes", "notes"}
     )
@@ -808,7 +809,9 @@ async def update_run(
         setattr(run, name, value)
     if run.output_lot_id is not None:
         lot = await db.get_one(Lot, run.output_lot_id)
-        lot.number, lot.expires_on = run.code, run.expires_on
+        lot.number = run.code
+        if "expires_on" in sent:
+            lot.expires_on = await runs.output_expiry(db, run)
     await db.commit()
     return await _read(db, run.id, sees_costs)
 

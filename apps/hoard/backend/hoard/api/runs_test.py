@@ -91,12 +91,18 @@ async def test_a_run_is_opened_completed_and_reopened(
     again = await client.post(f"{RUNS}/{run['id']}/start", json={})
     assert (again.status_code, again.json()["code"]) == (409, "RUN_STARTED")
 
+    flour_lot = await db.get_one(Lot, offered["id"])
+    flour_lot.expires_on = date(2026, 12, 1)
+    await db.commit()
+
     completed = await client.post(
         f"{RUNS}/{run['id']}/complete",
         json={"actual_quantity": "8", "completed_on": "2026-11-03"},
     )
     assert completed.status_code == 200, completed.text
     done = completed.json()
+    # Given no expiry, what it made takes its flour's.
+    assert (done["expires_on"], done["output_lot"]["expires_on"]) == (None, "2026-12-01")
     assert (done["status"], done["output_lot"]["number"], done["output_lot"]["balance"]) == (
         "completed",
         done["code"],
@@ -110,6 +116,12 @@ async def test_a_run_is_opened_completed_and_reopened(
     assert (changing.status_code, changing.json()["code"]) == (409, "RUN_COMPLETED")
     renamed = await client.patch(f"{RUNS}/{run['id']}", json={"code": "DOUGH-1"})
     assert renamed.json()["output_lot"]["number"] == "DOUGH-1"
+    # Another change leaves the expiry it took; one given, then cleared, returns to it.
+    assert renamed.json()["output_lot"]["expires_on"] == "2026-12-01"
+    given = await client.patch(f"{RUNS}/{run['id']}", json={"expires_on": "2027-01-01"})
+    assert given.json()["output_lot"]["expires_on"] == "2027-01-01"
+    cleared = await client.patch(f"{RUNS}/{run['id']}", json={"expires_on": None})
+    assert cleared.json()["output_lot"]["expires_on"] == "2026-12-01"
 
     listed = await client.get(RUNS, params={"status": "completed"})
     assert [(summary["code"], summary["cost"]) for summary in listed.json()["items"]] == [
