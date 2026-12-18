@@ -11,7 +11,11 @@ allowBuilds:
 
 # Transitive packages of the UI kit's dependencies, held where Initiative holds
 # them (its frontend/pnpm-workspace.yaml), so this workspace resolves the same.
+# css-what is @capacitor/assets's, through css-select 4, which asks for 6; 8
+# keeps its API and is ESM-only, which css-select loads with Node's require().
 overrides:
+  css-what@<8.1.0: ^8.1.0
+  katex@<0.18.2: ^0.18.2
   lodash-es@<4.17.24: ^4.17.24
   nanoid@<3.3.18: ^3.3.18
   nanoid@>=4.0.0 <5.0.9: ^5.0.9
