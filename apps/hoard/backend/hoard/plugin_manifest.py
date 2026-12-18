@@ -1073,8 +1073,9 @@ WEBHOOKS: dict[str, Any] = {
 }
 
 #: The oldest plug-in API contract whose routes Hoard calls: contacts and files
-#: without an ending slash, and an error's ``code``, are 11.8's.
-MIN_PLUGIN_API = "11.8"
+#: without an ending slash, and an error's ``code``, are 11.8's, and a server
+#: runs only a plug-in of its own major, which is 12 since.
+MIN_PLUGIN_API = "12.0"
 
 #: What Initiative runs for each community: each store reconciled, and its
 #: subscriptions kept.
