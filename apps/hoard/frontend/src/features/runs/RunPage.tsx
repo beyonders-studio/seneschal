@@ -144,6 +144,8 @@ function Run({ run }: { run: RunRead }) {
   const money = useMoney();
   const { date, location, item, quantity } = useMovementLabels();
   const memberName = useMemberNames([run.assignee_ref, run.created_by]);
+  // A run given no expiry shows the one its output lot took from its lines' lots.
+  const expires = run.expires_on ?? run.output_lot?.expires_on;
   const [editing, setEditing] = useState(false);
   const [completing, setCompleting] = useState(false);
   const [reopening, setReopening] = useState(false);
@@ -295,7 +297,7 @@ function Run({ run }: { run: RunRead }) {
           [t("runs.started"), run.started_on && date(run.started_on)],
           [t("runs.deadline"), run.deadline_on && date(run.deadline_on)],
           [t("runs.completed"), run.completed_on && date(run.completed_on)],
-          [t("runs.expires"), run.expires_on && date(run.expires_on)],
+          [t("runs.expires"), expires && date(expires)],
           [t("runs.outputLot"), run.output_lot?.number],
           [t("runs.labour"), run.labour_minutes?.toString()],
         ]}
