@@ -6,6 +6,8 @@ All notable changes to Hoard are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-20
+
 ### Added
 
 - **Adjust stock from an item's page.** A material's, base's or product's stock table has an **Adjust stock** button beside **Move stock**, which adds a change by hand to that item, or to a variation picked on a product's page, without searching for it.
