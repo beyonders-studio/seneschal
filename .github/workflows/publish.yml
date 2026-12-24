@@ -1,29 +1,42 @@
 name: Publish images
 
-# Pushes each app's image to ghcr.io/<owner>/<app>, then scans the image pushed
+# Pushes each app's image to ghcr.io/<owner>/<app>, and scans what it pushes
 # with Trivy.
 #
 #   push to dev          every app's image, as :dev and :sha-<short commit>
-#   tag <app>-v<x.y.z>   that app's image, as :<x.y.z>; the version must be the
-#                        one apps/<app>/VERSION holds. Then its release: the
-#                        GitHub Release, carrying its registry source built for
-#                        that image by digest, and the request that
+#   push to release/<app>-v<x.y.z>
+#                        that app's release candidate, signed with the release
+#                        key: pushed as :unchecked-<tree>, then tagged
+#                        :candidate-<tree> once its scan passes. Nothing else
+#                        is published.
+#   tag <app>-v<x.y.z>   that app's release: the candidate of the tagged tree,
+#                        or, when that tree has none, one built, signed and
+#                        scanned here the same way, published as :<x.y.z>.
+#                        Then the GitHub Release, carrying its registry source
+#                        built for that image by digest, and the request that
 #                        initiative-packages pin it into the packages our
 #                        deployments read.
+#
+# A release's tag names its branch's last commit (tag-release.yml), so the
+# tagged tree is the one the candidate was built from, and what is published
+# is what was scanned. The tree, not the commit, names a candidate so that the
+# tag finds it by what it holds. A release branch's or tag's version must be
+# the one apps/<app>/VERSION holds.
 on:
   push:
-    branches: [dev]
+    branches: [dev, "release/*-v*"]
     # One pattern per app with an image.
     tags:
       - "hoard-v*"
 
 permissions: {}
 
-# :dev only ever means the newest dev, so a newer push to dev replaces a build
-# still running. A version's build is never cancelled.
+# :dev only ever means the newest dev, and a release branch's candidate its
+# newest commit, so a newer push to either replaces a build still running. A
+# version's build is never cancelled.
 concurrency:
   group: publish-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/dev' }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 jobs:
   apps:
@@ -32,22 +45,38 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      packages: read # the candidate a release tag looks for
     outputs:
       apps: ${{ steps.apps.outputs.apps }}
+      # A release's, on its branch or its tag; empty on dev.
+      version: ${{ steps.apps.outputs.version }}
+      image: ${{ steps.apps.outputs.image }}
+      tree: ${{ steps.apps.outputs.tree }}
+      # On a release tag, its tree's candidate; empty when there is none.
+      digest: ${{ steps.apps.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Log in to GHCR
+        if: github.ref_type == 'tag'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: List the apps to build
         id: apps
         env:
           REF: ${{ github.ref }}
           REF_NAME: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
         run: |
-          if [[ "$REF" == refs/tags/* ]]; then
-            if [[ ! "$REF_NAME" =~ ^([a-z0-9-]+)-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-              echo "::error::$REF_NAME is not <app>-v<major>.<minor>.<patch>."
+          if [[ "$REF" == refs/tags/* || "$REF" == refs/heads/release/* ]]; then
+            if [[ ! "${REF_NAME#release/}" =~ ^([a-z0-9-]+)-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+              echo "::error::$REF_NAME is not [release/]<app>-v<major>.<minor>.<patch>."
               exit 1
             fi
             app="${BASH_REMATCH[1]}"
@@ -61,6 +90,26 @@ jobs:
               exit 1
             fi
             apps=$(jq -cn --arg app "$app" '[$app]')
+            image="ghcr.io/${OWNER,,}/$app"
+            tree=$(git rev-parse 'HEAD^{tree}' | cut -c1-12)
+            digest=""
+            # Resolved once, here: what is published is this digest, whatever
+            # candidate-<tree> points at by then.
+            if [[ "$REF" == refs/tags/* ]]; then
+              if digest=$(docker buildx imagetools inspect "$image:candidate-$tree" \
+                  --format '{{json .Manifest}}' 2>/dev/null | jq -er .digest); then
+                echo "Publishing candidate-$tree ($digest)."
+              else
+                digest=""
+                echo "No candidate for this tree ($tree): building, signing and scanning one."
+              fi
+            fi
+            {
+              echo "version=$version"
+              echo "image=$image"
+              echo "tree=$tree"
+              echo "digest=$digest"
+            } >> "$GITHUB_OUTPUT"
           else
             apps=$(for file in apps/*/Dockerfile; do basename "$(dirname "$file")"; done | jq -cnR '[inputs]')
           fi
@@ -70,6 +119,8 @@ jobs:
   image:
     name: Image (${{ matrix.app }})
     needs: apps
+    # A release tag whose tree has a candidate builds nothing.
+    if: needs.apps.outputs.digest == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -82,9 +133,9 @@ jobs:
       fail-fast: false
       matrix:
         app: ${{ fromJSON(needs.apps.outputs.apps) }}
-    # A tag builds one app, so the one image a release names.
+    # A release builds one app, so the one image it names.
     outputs:
-      image: ${{ steps.name.outputs.image }}@${{ steps.build.outputs.digest }}
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,54 +146,56 @@ jobs:
         env:
           APP: ${{ matrix.app }}
           OWNER: ${{ github.repository_owner }}
-          REF: ${{ github.ref }}
-          REF_NAME: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
+          VERSION: ${{ needs.apps.outputs.version }}
+          TREE: ${{ needs.apps.outputs.tree }}
         run: |
           image="ghcr.io/${OWNER,,}/$APP"
-          if [[ "$REF" == refs/tags/* ]]; then
-            version="${REF_NAME#"$APP"-v}"
-            tags="$image:$version"
+          if [[ -n "$VERSION" ]]; then
+            # A release, on its branch or its tag: unchecked until its scan passes.
+            version="$VERSION"
+            tags="$image:unchecked-$TREE"
+            key=release
           else
             # The version a dev image is on its way to, and the commit it is.
             version="$(cat "apps/$APP/VERSION")-dev.${SHA::7}"
             tags="$image:dev"$'\n'"$image:sha-${SHA::7}"
             suffix="-dev.${SHA::7}"
+            key=dev
           fi
           {
             echo "image=$image"
             echo "version=$version"
             echo "ota_suffix=${suffix:-}"
+            echo "key=$key"
             echo "tags<<EOF"
             echo "$tags"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
       # The phone app's bundle is signed with the project's update key: the
-      # release key on a release tag, the dev key on dev, each in Secret
-      # Manager, which Google hands only to this workflow on those pushes
-      # (the infra repository's terraform/ci). Until the keys exist and the
-      # repository's OTA_SIGNING variable is on, the bundle ships unsigned,
+      # release key on a release branch or tag, the dev key on dev, each in
+      # Secret Manager, which Google hands only to this workflow on those
+      # pushes (the infra repository's terraform/ci). Until the keys exist and
+      # the repository's OTA_SIGNING variable is on, the bundle ships unsigned,
       # and no phone app installs it.
       - name: Sign in to Google Cloud for the update key
         if: vars.OTA_SIGNING == 'on'
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           workload_identity_provider: ${{ vars.SENESCHAL_PUBLISH_PROVIDER }}
-          service_account: seneschal-ota-${{ startsWith(github.ref, 'refs/tags/') && 'release' || 'dev' }}@initiative-prod-510320.iam.gserviceaccount.com
+          service_account: seneschal-ota-${{ steps.name.outputs.key }}@initiative-prod-510320.iam.gserviceaccount.com
 
       - name: Read the update key
         if: vars.OTA_SIGNING == 'on'
         env:
-          REF: ${{ github.ref }}
+          KEY: ${{ steps.name.outputs.key }}
         run: |
           umask 077
-          kind=dev
-          [[ "$REF" == refs/tags/* ]] && kind=release
           # Memory only: the key never reaches the runner's disk.
           mkdir -p /dev/shm/ota
           gcloud secrets versions access latest \
-            --secret "seneschal-ota-$kind" --project initiative-prod-510320 > /dev/shm/ota/key.pem
+            --secret "seneschal-ota-$KEY" --project initiative-prod-510320 > /dev/shm/ota/key.pem
           # Its id, the SHA-256 of its public half, which the image build is
           # handed in the open: the build signs with that key or fails.
           id="$(openssl pkey -in /dev/shm/ota/key.pem -pubout -outform DER | sha256sum | cut -d' ' -f1)"
@@ -201,21 +254,54 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
 
+      # By digest, so another build of the same tree moving unchecked-<tree>
+      # cannot change what is tagged.
+      - name: Tag it candidate-<tree>
+        if: steps.name.outputs.key == 'release'
+        env:
+          IMAGE: ${{ steps.name.outputs.image }}
+          TREE: ${{ needs.apps.outputs.tree }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          [[ "$DIGEST" == sha256:* ]] || { echo "::error::The build reported no digest."; exit 1; }
+          docker buildx imagetools create -t "$IMAGE:candidate-$TREE" "$IMAGE@$DIGEST"
+
   release:
     name: GitHub Release
     needs: [apps, image]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: >-
+      ${{ !cancelled() && github.ref_type == 'tag'
+      && (needs.apps.outputs.digest != '' || needs.image.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
+      packages: write
     outputs:
       app: ${{ steps.source.outputs.app }}
       sha256: ${{ steps.source.outputs.sha256 }}
+    env:
+      IMAGE: ${{ needs.apps.outputs.image }}
+      # The scanned image: the tree's candidate, or the one built above.
+      DIGEST: ${{ needs.apps.outputs.digest || needs.image.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag the image as this release
+        env:
+          VERSION: ${{ needs.apps.outputs.version }}
+        run: |
+          [[ "$DIGEST" == sha256:* ]] || { echo "::error::No scanned image to publish."; exit 1; }
+          docker buildx imagetools create -t "$IMAGE:$VERSION" "$IMAGE@$DIGEST"
 
       - name: Install uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
@@ -237,10 +323,9 @@ jobs:
         id: source
         env:
           APPS: ${{ needs.apps.outputs.apps }}
-          IMAGE: ${{ needs.image.outputs.image }}
         run: |
           app="$(jq -r '.[0]' <<<"$APPS")"
-          sha256="$(scripts/release/registry-source.sh "$app" "$IMAGE" "$app-registry-source.tar.gz")"
+          sha256="$(scripts/release/registry-source.sh "$app" "$IMAGE@$DIGEST" "$app-registry-source.tar.gz")"
           {
             echo "app=$app"
             echo "sha256=$sha256"
@@ -258,6 +343,9 @@ jobs:
   pin:
     name: Pin the release in the packages
     needs: release
+    # The release runs after an image job a candidate skipped, which would
+    # skip this too without a condition of its own.
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

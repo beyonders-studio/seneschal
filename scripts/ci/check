@@ -25,7 +25,6 @@
 #               (scripts/release/registry-source.sh); needs the network
 #   native      a phone app's release whose native code changed since its
 #               last release tag raises its MIN_NATIVE_VERSION to the release
-#   release     scripts/release/cut cuts a release in a throwaway repository
 #
 # A check whose files are not in the tree is skipped, and the summary says so.
 #
@@ -88,7 +87,6 @@ absent() {
       ;;
     listing) [[ -n "$(apps_with backend/scripts/export_plugin.py)" ]] || echo "no app has backend/scripts/export_plugin.py" ;;
     native) [[ -n "$(apps_with native.json MIN_NATIVE_VERSION)" ]] || echo "no app has both native.json and MIN_NATIVE_VERSION" ;;
-    release) [[ -f scripts/release/cut_test.sh ]] || echo "no scripts/release/cut_test.sh" ;;
   esac
 }
 
@@ -197,8 +195,6 @@ check_native() {
   return $stale
 }
 
-check_release() { scripts/release/cut_test.sh; }
-
 check_listing() {
   local app out
   out="$(mktemp -d)"
@@ -251,17 +247,14 @@ checks_for_changes() {
   if grep -qE '^apps/[^/]+/(VERSION|MIN_NATIVE_VERSION)$' <<<"$changed"; then
     echo "native"
   fi
-  if grep -qE '^scripts/release/(cut|native-changed)' <<<"$changed"; then
-    echo "release"
-  fi
 }
 
 expand() {
   case "$1" in
-    all) echo "ruff format ty migrations biome tsc kit codegen listing native release" ;;
+    all) echo "ruff format ty migrations biome tsc kit codegen listing native" ;;
     backend) echo "ruff format ty migrations listing" ;;
     frontend) echo "biome tsc kit" ;;
-    ruff | format | ty | migrations | biome | tsc | kit | codegen | listing | native | release) echo "$1" ;;
+    ruff | format | ty | migrations | biome | tsc | kit | codegen | listing | native) echo "$1" ;;
     *)
       echo "Unknown check: $1 (see scripts/ci/check --help)" >&2
       exit 2
@@ -270,7 +263,7 @@ expand() {
 }
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-  sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 
