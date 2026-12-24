@@ -44,25 +44,33 @@ Each app has its own Docker image, database, plug-in manifest, `VERSION` and
 
 ## Releasing an app
 
-1. **Actions → Release** (`release.yml`): pick the app and how its version
-   moves, or a dry run. A code owner approves the run (the `release`
-   environment), which runs `scripts/release/cut` as the release app: from
-   `dev`, a branch `release/<app>-v<version>` that sets `apps/<app>/VERSION`,
-   names the changelog's `[Unreleased]` section `[<version>] - <date>` under a
-   new empty one, raises `MIN_NATIVE_VERSION` when native code changed, and
-   regenerates the API client, whose files carry the version; then its pull
-   request into `dev`. Anything else the release needs, such as a newer
-   `MIN_APP_VERSION` in the backend's `scripts/export_plugin.py`, is committed
-   to that branch. An admin can run the script by hand
-   (`scripts/release/cut hoard minor --dry-run`).
-2. Once it merges, `tag-release.yml` tags each app whose `VERSION` on `dev`
-   has no tag yet `<app>-v<version>` (`hoard-v0.10.0`): the commit the pull
-   request reviewed when it merged with a merge commit, the merge's otherwise.
-   It tags as the release app, whose tag push starts the workflows a
-   workflow's own token would not, and deletes the branch. A version that
-   reaches `dev` another way is released the same. Only the release app and
-   the organization's admins create
-   `release/*` branches and `*-v*` tags (the repository's rulesets).
+1. **Actions → Release** (`release.yml`): pick the app and what to do; tick
+   **dry-run** to see it first. It runs the release workflow every Beyonders
+   Studio repository shares (`beyonders-studio/.github`) as the release app,
+   once a code owner approves the run (the `release` environment).
+   - **patch**, **minor** or **major** cuts `release/<app>-v<version>` from
+     `dev`: it sets `apps/<app>/VERSION`, names the changelog's `[Unreleased]`
+     section `[<version>] - <date>` under a new empty one, and runs
+     `scripts/release/prepare`, which raises `MIN_NATIVE_VERSION` when native
+     code changed (or **force-native** is ticked) and regenerates the API
+     client, whose files carry the version. Then it opens the pull request
+     into `dev`.
+   - **backport** brings pull requests already merged into `dev`
+     (**pull-requests**: `160, 164`) into an open release (**into**:
+     `release/hoard-v0.13.0`): it cherry-picks them onto a `backport/` branch,
+     runs `prepare` again, and opens a pull request into the release branch.
+     A fix's changelog entry joins the release's own section.
+
+   Anything else the release needs, such as a newer `MIN_APP_VERSION` in the
+   backend's `scripts/export_plugin.py`, merges into `dev` before the cut, or
+   is backported after it.
+2. Once it merges, `tag-release.yml` tags it `<app>-v<version>`
+   (`hoard-v0.12.0`) as the release app, whose tag push starts the workflows a
+   workflow's own token would not: the release branch's last commit when the
+   pull request merged with a merge commit, the merge's otherwise. It then
+   deletes the branch. Only the release app and the organization's admins
+   create `release/*` branches and `*-v*` tags, and a release branch changes
+   only through a pull request (the repository's rulesets).
    `publish.yml` builds and scans the image, makes the GitHub Release
    with the app's registry source (`scripts/release/registry-source.sh`: its
    listing, built by the plug-in SDK for that image by digest), and asks
@@ -89,7 +97,7 @@ that app (`packages/app/src/native/otaTrust.ts`: release apps trust the
 release key and its backup, `.dev` apps the dev key), and asks for a newer app
 instead when the bundle needs native code it lacks. `apps/<app>/MIN_NATIVE_VERSION`
 is that oldest phone app: a release whose native code changed since the app's
-last release tag raises it to the release's version: `scripts/release/cut`
+last release tag raises it to the release's version: `scripts/release/prepare`
 raises it, and `scripts/ci/check native` checks it on the release pull
 request.
 

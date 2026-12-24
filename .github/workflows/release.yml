@@ -1,10 +1,14 @@
 name: Release
 
-# scripts/release/cut behind a button: Actions → Release → Run workflow. It
-# runs as the release app, so the pull request it opens gets its CI, as one a
-# person opened would; one opened with the workflow's own token starts none.
-# Every run waits for a code owner's approval (the release environment).
-# Merging the pull request releases the app (tag-release.yml).
+# Actions → Release → Run workflow, for one app. A patch, minor or major cuts
+# release/<app>-v<version> from dev and opens its pull request into dev; a
+# backport brings pull requests merged into dev into an open release through a
+# pull request into its branch. Both run the shared release workflow
+# (beyonders-studio/.github) as the release app, so what they open gets its
+# CI, as one a person opened would. scripts/release/prepare raises the app's
+# MIN_NATIVE_VERSION and regenerates its API client. Every run waits for a
+# code owner's approval (the release environment). Merging the release's pull
+# request releases the app (tag-release.yml).
 
 on:
   workflow_dispatch:
@@ -15,12 +19,24 @@ on:
         # One per app.
         options: [hoard]
       kind:
-        description: How its version moves
+        description: patch, minor or major cuts a release; backport brings fixes into one
         type: choice
-        options: [patch, minor, major]
+        options: [patch, minor, major, backport]
         default: patch
+      pull-requests:
+        description: "Backport: the merged pull requests into dev, by number (160, 164)"
+        type: string
+        default: ""
+      into:
+        description: "Backport: the open release's branch (release/hoard-v0.13.0)"
+        type: string
+        default: ""
+      force-native:
+        description: Raise the app's MIN_NATIVE_VERSION even when no native change is detected
+        type: boolean
+        default: false
       dry-run:
-        description: Show what would be released, and change nothing
+        description: Show what would happen, and change nothing
         type: boolean
         default: false
 
@@ -31,75 +47,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  cut:
-    name: Cut ${{ inputs.app }} (${{ inputs.kind }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    environment: release
+  release:
+    uses: beyonders-studio/.github/.github/workflows/release.yml@38de1c784104cbe48467c6eaa3515b252f861ff9
+    with:
+      kind: ${{ inputs.kind }}
+      same-branch: true
+      package: apps/${{ inputs.app }}
+      name: ${{ inputs.app }}
+      pull-requests: ${{ inputs.pull-requests }}
+      into: ${{ inputs.into }}
+      force-native: ${{ inputs.force-native }}
+      dry-run: ${{ inputs.dry-run }}
     permissions:
       contents: read
-    env:
-      # The pull request's CI runs the checks the pre-push hook would.
-      HUSKY: "0"
-    steps:
-      # The release branch is cut from dev, the default branch, so its
-      # workflows are dev's and the push needs no workflows grant.
-      - name: Get the release app's token
-        id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-
-      # The whole history and the tags: the cut finds the app's last release.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: dev
-          fetch-depth: 0
-          token: ${{ steps.app.outputs.token }}
-
-      # The cut regenerates the API client, whose files carry the version.
-      - name: Install uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          version: "0.11.21"
-          python-version: "3.12"
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-
-      - name: Install the Python workspace
-        run: uv sync --locked
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "26.12.1"
-          cache: pnpm
-
-      - name: Install the pnpm workspace
-        run: pnpm install --frozen-lockfile
-
-      - name: Commit as the release app
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          SLUG: ${{ steps.app.outputs.app-slug }}
-        run: |
-          id=$(gh api "users/${SLUG}[bot]" --jq .id)
-          git config --global user.name "${SLUG}[bot]"
-          git config --global user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
-
-      - name: scripts/release/cut
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          APP: ${{ inputs.app }}
-          KIND: ${{ inputs.kind }}
-          DRY_RUN: ${{ inputs.dry-run }}
-        run: |
-          args=("$APP" "$KIND")
-          if [[ "$DRY_RUN" == true ]]; then args+=(--dry-run); fi
-          scripts/release/cut "${args[@]}"
+    secrets: inherit

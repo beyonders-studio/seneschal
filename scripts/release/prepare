@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# What an app's release changes besides its VERSION and CHANGELOG.md. The
+# shared Release workflow (beyonders-studio/.github) runs it on the release
+# branch once the version moves, and again after a backport; what it changes
+# is committed with the release. Running it twice changes nothing the second
+# time.
+#
+#   RELEASE_VERSION       the version being released
+#   RELEASE_PACKAGE       the app's folder, apps/<app>
+#   RELEASE_NAME          the app, whose tags are <app>-v<version>
+#   RELEASE_FORCE_NATIVE  true to raise MIN_NATIVE_VERSION without a native change
+#
+# Needs the Python workspace synced and the pnpm workspace installed
+# (.github/actions/release-setup).
+
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+cd "$(git rev-parse --show-toplevel)"
+version="${RELEASE_VERSION:?}"
+app="${RELEASE_NAME:?}"
+dir="${RELEASE_PACKAGE:?}"
+if [[ "$dir" != "apps/$app" ]]; then
+  echo "::error::$app releases from apps/$app, not $dir." >&2
+  exit 1
+fi
+
+# A phone app's MIN_NATIVE_VERSION moves to the release when its native code
+# changed since the app's last release, so installed apps that lack it are
+# asked to update rather than take the bundle (scripts/ci/check native holds
+# the release pull request to it). A floor never moves back.
+if [[ -f "$dir/native.json" && -f "$dir/MIN_NATIVE_VERSION" ]]; then
+  floor=$(tr -d '[:space:]' <"$dir/MIN_NATIVE_VERSION")
+  last=$(git describe --tags --abbrev=0 --match "$app-v*" HEAD 2>/dev/null || true)
+  why=""
+  if [[ "${RELEASE_FORCE_NATIVE:-false}" == true ]]; then
+    why="force-native"
+  elif [[ -n "$last" ]] && "$here/native-changed" "$app" "$last" HEAD; then
+    why="its native code changed since $last"
+  fi
+  if [[ -n "$why" ]]; then
+    echo "$version" >"$dir/MIN_NATIVE_VERSION"
+    echo "MIN_NATIVE_VERSION $floor → $version ($why): older phone apps are asked to update."
+  else
+    echo "No native code changed since ${last:-its first release}: MIN_NATIVE_VERSION stays $floor."
+  fi
+fi
+
+# Every file of the API client carries the version, so a release regenerates
+# it, and a backport what a fix's schema change brought in.
+if [[ -f "$dir/backend/scripts/export_openapi.py" && -f "$dir/frontend/orval.config.ts" ]]; then
+  (cd "$dir/backend" && uv run --no-sync python scripts/export_openapi.py "$PWD/../frontend/openapi.json")
+  (cd "$dir/frontend" && pnpm run generate:api)
+fi

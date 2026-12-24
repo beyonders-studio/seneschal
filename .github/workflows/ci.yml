@@ -1,11 +1,11 @@
 name: CI
 
-# On pull requests into dev, and on every push to dev. The fast checks
-# are scripts/ci/check, which the pre-push hook also runs; the tests and the
-# image build are here alone.
+# On pull requests into dev or into an open release (a backport), and on
+# every push to dev. The fast checks are scripts/ci/check, which the pre-push
+# hook also runs; the tests and the image build are here alone.
 on:
   pull_request:
-    branches: [dev]
+    branches: [dev, "release/*"]
   push:
     branches: [dev]
 

@@ -4,7 +4,7 @@ name: Phone apps
 #
 #   pull request        a debug build, unsigned, so a change to an app's phone
 #                       app, or to what every phone app shares, is proven to
-#                       build
+#                       build; into dev, or into an open release (a backport)
 #   push to dev         each app's dev app (<appId>.dev, "<Name> Dev"),
 #                       signed with its dev key, kept as a workflow artifact
 #   tag <app>-v<x.y.z>  that app's release: an APK signed with its release
@@ -23,7 +23,7 @@ name: Phone apps
 # the signing jobs stay in this file and run on push alone.
 on:
   pull_request:
-    branches: [dev]
+    branches: [dev, "release/*"]
     paths:
       - "apps/*/native.json"
       - "apps/*/VERSION"
