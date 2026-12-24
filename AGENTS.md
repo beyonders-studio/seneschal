@@ -54,7 +54,7 @@ Each app has its own Docker image, database, plug-in manifest, `VERSION` and
      `scripts/release/prepare`, which raises `MIN_NATIVE_VERSION` when native
      code changed (or **force-native** is ticked) and regenerates the API
      client, whose files carry the version. Then it opens the pull request
-     into `dev`.
+     into `dev`, set to merge itself.
    - **backport** brings pull requests already merged into `dev`
      (**pull-requests**: `160, 164`) into an open release (**into**:
      `release/hoard-v0.13.0`): it cherry-picks them onto a `backport/` branch,
@@ -64,15 +64,19 @@ Each app has its own Docker image, database, plug-in manifest, `VERSION` and
    Anything else the release needs, such as a newer `MIN_APP_VERSION` in the
    backend's `scripts/export_plugin.py`, merges into `dev` before the cut, or
    is backported after it.
-2. Once it merges, `tag-release.yml` tags it `<app>-v<version>`
-   (`hoard-v0.12.0`) as the release app, whose tag push starts the workflows a
-   workflow's own token would not: the release branch's last commit when the
-   pull request merged with a merge commit, the merge's otherwise. It then
-   deletes the branch. Only the release app and the organization's admins
+2. Each push to the release branch builds the app's release candidate
+   (`publish.yml`): its image, with the phone app's bundle signed with the
+   release key, scanned and tagged `candidate-<tree>`, after the commit's tree.
+   The release pull request merges itself, as a merge commit, once it is
+   approved and its checks pass. `tag-release.yml` then tags the release
+   branch's last commit `<app>-v<version>` (`hoard-v0.12.0`) as the release
+   app, whose tag push starts the workflows a workflow's own token would not,
+   and deletes the branch. Only the release app and the organization's admins
    create `release/*` branches and `*-v*` tags, and a release branch changes
    only through a pull request (the repository's rulesets).
-   `publish.yml` builds and scans the image, makes the GitHub Release
-   with the app's registry source (`scripts/release/registry-source.sh`: its
+   On the tag, `publish.yml` publishes the tagged tree's candidate as
+   `:<version>` (building, signing and scanning one first when the tree has
+   none), makes the GitHub Release with the app's registry source (`scripts/release/registry-source.sh`: its
    listing, built by the plug-in SDK for that image by digest), and asks
    initiative-packages to pin it. The pin puts it in the packages our
    deployments read; each runs it on its next deploy.
@@ -90,7 +94,7 @@ that setup, and its tag pattern in `native.yml`, before its first release.
 **Over the air.** An app's image carries its phone app's pages as a bundle,
 with a statement of it (the app, version, SHA-256 and the oldest phone app it
 runs on) signed with the project's update key: the release key on a release
-tag, the dev key on `dev`, read from Secret Manager in `publish.yml` once the
+branch or tag, the dev key on `dev`, read from Secret Manager in `publish.yml` once the
 repository's `OTA_SIGNING` variable is `on`. A phone app takes a newer bundle
 from its server (`seneschal_core.native`) when a key it trusts signed it for
 that app (`packages/app/src/native/otaTrust.ts`: release apps trust the

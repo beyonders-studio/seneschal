@@ -1,14 +1,15 @@
 name: Release
 
 # Actions → Release → Run workflow, for one app. A patch, minor or major cuts
-# release/<app>-v<version> from dev and opens its pull request into dev; a
-# backport brings pull requests merged into dev into an open release through a
-# pull request into its branch. Both run the shared release workflow
+# release/<app>-v<version> from dev and opens its pull request into dev, set
+# to merge itself as a merge commit once it is approved and its checks pass;
+# a backport brings pull requests merged into dev into an open release
+# through a pull request into its branch. Both run the shared release workflow
 # (beyonders-studio/.github) as the release app, so what they open gets its
-# CI, as one a person opened would. scripts/release/prepare raises the app's
-# MIN_NATIVE_VERSION and regenerates its API client. Every run waits for a
-# code owner's approval (the release environment). Merging the release's pull
-# request releases the app (tag-release.yml).
+# CI, as one a person opened would, and the release branch its candidate
+# (publish.yml). scripts/release/prepare raises the app's MIN_NATIVE_VERSION
+# and regenerates its API client. Every run waits for a code owner's approval
+# (the release environment). The merge releases the app (tag-release.yml).
 
 on:
   workflow_dispatch:
@@ -48,7 +49,7 @@ concurrency:
 
 jobs:
   release:
-    uses: beyonders-studio/.github/.github/workflows/release.yml@38de1c784104cbe48467c6eaa3515b252f861ff9
+    uses: beyonders-studio/.github/.github/workflows/release.yml@2b4b8e1342459255212335d8d544bf7c70f5063f
     with:
       kind: ${{ inputs.kind }}
       same-branch: true

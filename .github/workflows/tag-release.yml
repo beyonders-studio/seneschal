@@ -3,10 +3,10 @@ name: Tag releases
 # A push to dev that merged a release pull request is that app's release: the
 # shared tag workflow (beyonders-studio/.github) tags it <app>-v<version> as
 # the release app, which starts the app's release (publish.yml, native.yml),
-# as a tag pushed with the workflow's own token would not. When the pull
-# request merged with a merge commit, the tag names the release branch's last
-# commit, so nothing merged into dev after the cut ships unlisted; otherwise
-# it names the merge. It then deletes the release branch. A release branch
+# as a tag pushed with the workflow's own token would not. The tag names the
+# release branch's last commit, which the pull request reviewed and
+# publish.yml built as the candidate, so nothing merged into dev after the
+# cut ships unlisted. It then deletes the release branch. A release branch
 # whose pull request closed unmerged is deleted by the next cut.
 
 on:
@@ -20,7 +20,7 @@ permissions: {}
 
 jobs:
   tag:
-    uses: beyonders-studio/.github/.github/workflows/release-tag.yml@38de1c784104cbe48467c6eaa3515b252f861ff9
+    uses: beyonders-studio/.github/.github/workflows/release-tag.yml@2b4b8e1342459255212335d8d544bf7c70f5063f
     with:
       same-branch: true
     permissions:
