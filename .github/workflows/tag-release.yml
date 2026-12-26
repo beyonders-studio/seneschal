@@ -20,7 +20,7 @@ permissions: {}
 
 jobs:
   tag:
-    uses: beyonders-studio/.github/.github/workflows/release-tag.yml@2b4b8e1342459255212335d8d544bf7c70f5063f
+    uses: beyonders-studio/.github/.github/workflows/release-tag.yml@e515a8ad9dc75d4dd82d30acd83bf64850621254
     with:
       same-branch: true
     permissions:
